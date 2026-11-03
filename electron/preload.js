@@ -57,6 +57,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   updater: {
     checkForUpdates: (options) => ipcRenderer.invoke('updater:check-for-updates', options),
     startDownload: () => ipcRenderer.invoke('updater:start-download'),
+    cancelDownload: () => ipcRenderer.invoke('updater:cancel-download'),
     quitAndInstall: () => ipcRenderer.invoke('updater:quit-and-install'),
     getStatus: () => ipcRenderer.invoke('updater:get-status'),
     onUpdateAvailable: (cb) => {
@@ -83,6 +84,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
       const handler = (_e, payload) => cb(payload);
       ipcRenderer.on('updater:error', handler);
       return () => ipcRenderer.removeListener('updater:error', handler);
+    },
+    onDownloadCancelled: (cb) => {
+      const handler = (_e, payload) => cb(payload);
+      ipcRenderer.on('updater:download-cancelled', handler);
+      return () => ipcRenderer.removeListener('updater:download-cancelled', handler);
+    },
+    onConnectionStatus: (cb) => {
+      const handler = (_e, payload) => cb(payload);
+      ipcRenderer.on('updater:connection-status', handler);
+      return () => ipcRenderer.removeListener('updater:connection-status', handler);
     },
   },
 
