@@ -13,6 +13,7 @@ let panelDrag = null;
 let previousFocus = null;
 let downloadRequested = false;
 let userInitiated = false;
+let simulatedTimer = null;
 let _isDownloading = false;
 
 function element(id) {
@@ -97,6 +98,47 @@ function showRestartModal(update = currentUpdate || {}) {
   requestAnimationFrame(() => element('app-update-restart-now')?.focus());
 }
 
+/** The panel is download-only, so stopping it never hides the persistent update card. */
+function stopPanel() {
+  downloadRequested = false;
+  userInitiated = false;
+  hideDownloadPanel();
+}
+
+function restoreAvailableCard() {
+  stopPanel();
+  currentUpdate = { ...currentUpdate, state: 'available' };
+  document.dispatchEvent(new CustomEvent('toolceo:app-update-downloaded', { detail: { state: 'available' } }));
+}
+
+function announceCancellation() {
+  pushNotification({
+    type: 'info',
+    message: 'Update download cancelled',
+    detail: 'The new version is still available. Press Download again whenever you are ready.',
+    actionLabel: 'Download again',
+    onAction: () => requestDownload(currentUpdate || { state: 'available' }),
+    allowDuringRestore: true,
+  });
+}
+
+function requestCancel() {
+  if (simulatedTimer) {
+    clearInterval(simulatedTimer);
+    simulatedTimer = null;
+    restoreAvailableCard();
+    announceCancellation();
+    return;
+  }
+  const cancel = window.electronAPI?.updater?.cancelDownload;
+  if (!cancel) {
+    restoreAvailableCard();
+    announceCancellation();
+    return;
+  }
+  cancel().catch(() => {});
+}
+
 async function requestDownload(update) {
   if (downloadRequested) return;
   downloadRequested = true;
@@ -114,11 +156,12 @@ async function requestDownload(update) {
   if (!electronResult || electronResult.state === 'disabled' || !window.electronAPI?.updater) {
     const total = totalBytes(currentUpdate) || 48.2 * 1024 * 1024;
     let currentPct = 0;
-    const interval = setInterval(() => {
+    simulatedTimer = setInterval(() => {
       currentPct += Math.floor(Math.random() * 12) + 8;
       if (currentPct >= 100) {
         currentPct = 100;
-        clearInterval(interval);
+        clearInterval(simulatedTimer);
+        simulatedTimer = null;
         updateProgress({
           percent: 100,
           transferred: total,
@@ -126,10 +169,8 @@ async function requestDownload(update) {
           bytesPerSecond: 20 * 1024 * 1024,
         });
         setTimeout(() => {
-          downloadRequested = false;
-          _isDownloading = false;
+          stopPanel();
           currentUpdate = { ...currentUpdate, state: 'ready_to_install' };
-          hideDownloadPanel();
           showRestartModal(currentUpdate);
           document.dispatchEvent(new CustomEvent('toolceo:app-update-downloaded', { detail: currentUpdate }));
         }, 400);
@@ -183,6 +224,9 @@ function createUI() {
       </span>
       <span class="mod-dl-title" id="app-update-dl-title">Downloading <strong>ToolCEO Update</strong></span>
       <span class="mod-dl-drag-grip" aria-hidden="true"><svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor"><circle cx="2" cy="2" r="1.2"/><circle cx="8" cy="2" r="1.2"/><circle cx="2" cy="6" r="1.2"/><circle cx="8" cy="6" r="1.2"/><circle cx="2" cy="10" r="1.2"/><circle cx="8" cy="10" r="1.2"/><circle cx="2" cy="14" r="1.2"/><circle cx="8" cy="14" r="1.2"/></svg></span>
+      <button class="dl-panel-close app-update-dl-cancel" id="app-update-dl-cancel" type="button" title="Cancel download" aria-label="Cancel download">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+      </button>
     </div>
     <div class="mod-dl-bar-row"><div class="mod-dl-bar-wrap"><div class="mod-dl-bar-fill mod-dl-bar-fill--download" id="app-update-dl-bar"></div></div><span class="mod-dl-percent" id="app-update-dl-percent">0%</span></div>
     <div class="mod-dl-footer"><span class="mod-dl-size" id="app-update-dl-detail">Preparing download…</span></div>`;
@@ -207,6 +251,7 @@ function createUI() {
     getOtherPanel: () => document.getElementById('mod-dl-panel'),
   });
   bindRestartModal();
+  element('app-update-dl-cancel')?.addEventListener('click', requestCancel);
 }
 
 export function initAppUpdateDownload() {
@@ -239,13 +284,8 @@ export function initAppUpdateDownload() {
     showRestartModal(currentUpdate);
   });
   updater.onError((payload) => {
-    const wasPendingDownload = downloadRequested;
-    downloadRequested = false;
-    const shouldNotify = userInitiated && wasPendingDownload;
-    userInitiated = false;
-    hideDownloadPanel();
-    currentUpdate = { ...currentUpdate, state: 'available' };
-    document.dispatchEvent(new CustomEvent('toolceo:app-update-downloaded', { detail: { state: 'available' } }));
+    const shouldNotify = userInitiated && downloadRequested;
+    restoreAvailableCard();
     if (!shouldNotify) return;
     pushNotification({
       type: 'error',
@@ -255,5 +295,17 @@ export function initAppUpdateDownload() {
       onAction: () => requestDownload(currentUpdate || { state: 'available' }),
       allowDuringRestore: true,
     });
+  });
+  updater.onDownloadCancelled(() => {
+    restoreAvailableCard();
+    announceCancellation();
+  });
+  updater.onConnectionStatus(({ reason }) => {
+    if (reason === 'connection-restored') {
+      showDownloadPanel();
+      updateProgress({ percent: 0, transferred: 0, total: totalBytes(), bytesPerSecond: 0 });
+      return;
+    }
+    stopPanel();
   });
 }

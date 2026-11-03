@@ -337,6 +337,32 @@ export function initNavigation() {
       if (!announce) return;
       pushNotification({ type: 'error', message: 'Update check failed', detail: message || 'Please try again later.', allowDuringRestore: true });
     });
+    updater.onDownloadCancelled(() => {
+      updater.getStatus().then(renderUpdaterStatus).catch(() => {});
+    });
+    updater.onConnectionStatus((payload) => {
+      const { reason, announce } = payload || {};
+      updater.getStatus().then(renderUpdaterStatus).catch(() => {});
+      if (reason === 'connection-restored') {
+        pushNotification({
+          type: 'info',
+          message: 'Connection restored',
+          detail: 'Retrying the update download…',
+          allowDuringRestore: true,
+        });
+        return;
+      }
+      if (!announce) return;
+      const lost = reason === 'connection-lost';
+      pushNotification({
+        type: 'warning',
+        message: lost ? 'Connection lost during update download' : 'No internet connection',
+        detail: lost
+          ? 'ToolCEO will retry the download automatically once you are back online.'
+          : 'Connect to the internet to check for or download updates.',
+        allowDuringRestore: true,
+      });
+    });
   }
 
   // Bind View All link on dashboard recent panel
