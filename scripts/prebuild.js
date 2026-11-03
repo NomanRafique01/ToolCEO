@@ -169,13 +169,30 @@ try {
     }
   }
 
-  // Also sync clean reset modules.json to dist/ if previous unpacked build exists
-  const distModulesPath = path.join(rootDir, 'dist', 'win-unpacked', 'modules.json');
-  if (fs.existsSync(distModulesPath)) {
+  // Sync the reset modules.json into previously built unpacked apps (dist/<version>/
+  // win-unpacked, or the older flat dist/win-unpacked) so running one of those builds
+  // does not report stale module state.
+  const distRoot = path.join(rootDir, 'dist');
+  const unpackedRoots = [path.join(distRoot, 'win-unpacked')];
+  if (fs.existsSync(distRoot)) {
+    for (const entry of fs.readdirSync(distRoot, { withFileTypes: true })) {
+      if (entry.isDirectory() && !entry.name.startsWith('_') && !entry.name.startsWith('.')) {
+        unpackedRoots.push(path.join(distRoot, entry.name, 'win-unpacked'));
+      }
+    }
+  }
+  const distModulesPaths = unpackedRoots
+    .map((dir) => path.join(dir, 'modules.json'))
+    .filter((file) => fs.existsSync(file));
+  if (distModulesPaths.length > 0) {
     try {
       const raw = fs.readFileSync(modulesJsonPath, 'utf8');
-      fs.writeFileSync(distModulesPath, raw, 'utf8');
-      console.log('[prebuild] ✓ Synced reset modules.json to dist/win-unpacked/modules.json');
+      for (const file of distModulesPaths) {
+        try {
+          fs.writeFileSync(file, raw, 'utf8');
+        } catch (_) {}
+      }
+      console.log(`[prebuild] ✓ Synced reset modules.json to ${distModulesPaths.length} unpacked build(s)`);
     } catch (_) {}
   }
 } catch (modErr) {

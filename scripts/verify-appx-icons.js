@@ -60,6 +60,15 @@ for (const size of TARGET_SIZES) {
   EXPECTED_IMAGES.push([`assets/AppList.targetsize-${size}_altform-lightunplated.png`, size, size]);
 }
 
+function candidateDirs() {
+  const rootEntries = fs.existsSync(DIST) ? fs.readdirSync(DIST, { withFileTypes: true }) : [];
+  // electron-builder's staged build dirs (`__appx-x64`, `win-unpacked`) are not artifact dirs.
+  const versionDirs = rootEntries
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('_') && !entry.name.startsWith('.'))
+    .map((entry) => path.join(DIST, entry.name));
+  return [DIST, ...versionDirs];
+}
+
 function findAppx() {
   const requested = process.argv[2];
   if (requested) {
@@ -70,10 +79,16 @@ function findAppx() {
     return fullPath;
   }
 
-  const appxFiles = fs
-    .readdirSync(DIST)
-    .filter((name) => name.toLowerCase().endsWith('.appx'))
-    .map((name) => path.join(DIST, name))
+  const appxFiles = candidateDirs()
+    .flatMap((dir) => {
+      try {
+        return fs.readdirSync(dir)
+          .filter((name) => name.toLowerCase().endsWith('.appx'))
+          .map((name) => path.join(dir, name));
+      } catch (_) {
+        return [];
+      }
+    })
     .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
 
   if (appxFiles.length === 0) {
