@@ -23,10 +23,20 @@ const args = process.argv.slice(2);
 const builderArgs = args.length > 0 ? args : ['--win', '--x64'];
 
 // Each build gets its own dist/<version>/ folder so releases do not pile up or
-// overwrite one another. electron-builder does not expand ${version} inside
-// directories.output, hence computing it here instead of in package.json.
+// overwrite one another. Clean any stale temporary unpack folders from previous runs.
+const appVersion = require('../package.json').version;
+const versionDist = path.join(__dirname, '..', 'dist', appVersion);
+if (fs.existsSync(versionDist)) {
+  const tmpStage = path.join(versionDist, 'win-unpacked.tmp');
+  if (fs.existsSync(tmpStage)) {
+    try {
+      fs.rmSync(tmpStage, { recursive: true, force: true });
+    } catch (_) {}
+  }
+}
+
 if (!builderArgs.some((arg) => arg.includes('directories.output'))) {
-  builderArgs.push(`--config.directories.output=dist/${require('../package.json').version}`);
+  builderArgs.push(`--config.directories.output=dist/${appVersion}`);
 }
 
 const electronBuilderCli = path.join(
