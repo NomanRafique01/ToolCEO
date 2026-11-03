@@ -22,6 +22,13 @@ if (process.platform === 'win32') {
 const args = process.argv.slice(2);
 const builderArgs = args.length > 0 ? args : ['--win', '--x64'];
 
+// Each build gets its own dist/<version>/ folder so releases do not pile up or
+// overwrite one another. electron-builder does not expand ${version} inside
+// directories.output, hence computing it here instead of in package.json.
+if (!builderArgs.some((arg) => arg.includes('directories.output'))) {
+  builderArgs.push(`--config.directories.output=dist/${require('../package.json').version}`);
+}
+
 const electronBuilderCli = path.join(
   __dirname,
   '..',
