@@ -53,50 +53,6 @@ contextBridge.exposeInMainWorld('toolceo', {
 contextBridge.exposeInMainWorld('electronAPI', {
   appVersion: process.env.npm_package_version || require('../package.json').version,
 
-  // ── Application updates ───────────────────────────────────────────────────
-  updater: {
-    checkForUpdates: (options) => ipcRenderer.invoke('updater:check-for-updates', options),
-    startDownload: () => ipcRenderer.invoke('updater:start-download'),
-    cancelDownload: () => ipcRenderer.invoke('updater:cancel-download'),
-    quitAndInstall: () => ipcRenderer.invoke('updater:quit-and-install'),
-    getStatus: () => ipcRenderer.invoke('updater:get-status'),
-    onUpdateAvailable: (cb) => {
-      const handler = (_e, payload) => cb(payload);
-      ipcRenderer.on('updater:update-available', handler);
-      return () => ipcRenderer.removeListener('updater:update-available', handler);
-    },
-    onUpdateNotAvailable: (cb) => {
-      const handler = (_e, payload) => cb(payload);
-      ipcRenderer.on('updater:update-not-available', handler);
-      return () => ipcRenderer.removeListener('updater:update-not-available', handler);
-    },
-    onDownloadProgress: (cb) => {
-      const handler = (_e, payload) => cb(payload);
-      ipcRenderer.on('updater:download-progress', handler);
-      return () => ipcRenderer.removeListener('updater:download-progress', handler);
-    },
-    onUpdateDownloaded: (cb) => {
-      const handler = (_e, payload) => cb(payload);
-      ipcRenderer.on('updater:update-downloaded', handler);
-      return () => ipcRenderer.removeListener('updater:update-downloaded', handler);
-    },
-    onError: (cb) => {
-      const handler = (_e, payload) => cb(payload);
-      ipcRenderer.on('updater:error', handler);
-      return () => ipcRenderer.removeListener('updater:error', handler);
-    },
-    onDownloadCancelled: (cb) => {
-      const handler = (_e, payload) => cb(payload);
-      ipcRenderer.on('updater:download-cancelled', handler);
-      return () => ipcRenderer.removeListener('updater:download-cancelled', handler);
-    },
-    onConnectionStatus: (cb) => {
-      const handler = (_e, payload) => cb(payload);
-      ipcRenderer.on('updater:connection-status', handler);
-      return () => ipcRenderer.removeListener('updater:connection-status', handler);
-    },
-  },
-
   // Status read/write
   readModulesJson:  ()                    => ipcRenderer.invoke('read-modules-json'),
   writeModulesJson: (moduleId, status)    => ipcRenderer.invoke('write-modules-json', moduleId, status),
