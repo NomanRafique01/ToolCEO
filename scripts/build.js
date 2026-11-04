@@ -27,7 +27,13 @@ const builderArgs = args.length > 0 ? args : ['--win', '--x64'];
 // ToolCEO instance launched from that directory is still running.
 const outputOverride = builderArgs.some((arg) => arg.startsWith('--config.directories.output'));
 if (!outputOverride) {
-  const buildOutput = path.join(rootDir, 'dist', `build-${Date.now()}-${process.pid}`);
+  let version = '3.0.0';
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
+    if (pkg && pkg.version) version = pkg.version;
+  } catch (_) {}
+  const folderName = `featurephone-v${version}`;
+  const buildOutput = path.join(rootDir, 'dist', folderName);
   builderArgs.push(`--config.directories.output=${buildOutput}`);
   console.log(`[build] Writing artifacts to ${buildOutput}`);
 }

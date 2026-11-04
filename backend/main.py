@@ -84,7 +84,7 @@ from tools.images.svg_convertor.router import router as svg_convertor_router
 from tools.archives.router import router as archives_router
 from routers.mobile_upload import router as mobile_upload_router
 
-app = FastAPI(title="ToolCEO Backend")
+app = FastAPI(title="ToolCEO Backend", version="3.0.0")
 
 app.add_middleware(
     CORSMiddleware,

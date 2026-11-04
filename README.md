@@ -66,7 +66,7 @@ Web converters force you to upload private documents to someone else's server, q
 ## Download
 
 <p align="center">
-  <a href="https://github.com/NomanRafique01/ToolCEO/releases/latest/download/ToolCEO.Setup.2.0.0.exe">
+  <a href="https://github.com/NomanRafique01/ToolCEO/releases/latest/download/ToolCEO.Setup.3.0.0.exe">
     <img src="https://img.shields.io/badge/Download-Windows%20x64%20Installer-00f5d4?style=for-the-badge&logo=windows&logoColor=white&labelColor=1a1a24" alt="Download Windows installer"/>
   </a>
   <a href="https://github.com/NomanRafique01/ToolCEO/releases/latest">
@@ -86,6 +86,7 @@ The latest version is always available on the [releases page](https://github.com
 ### Power-user workflow
 - **Drag & drop anywhere** — drop files onto the window to instantly load them into the active tool
 - **Clipboard paste** — load files straight from the clipboard with one click
+- **Phone Transfer (QR Link)** — beam files wirelessly from your mobile phone straight into the active desktop tool via local Wi-Fi pairing
 - **Batch queues** — convert many files at once with live per-file progress, drag-to-reorder support for image-to-PDF tools, and graceful handling of large queues
 - **Background job engine** — conversions run in a worker pool with Server-Sent Events streaming frame-accurate progress from 0% to 100%, so the UI never freezes
 - **Persistent state** — your selected files survive navigation between tools
@@ -105,7 +106,7 @@ Pre-built packages are available for 64-bit Windows.
 
 | Package | Description | Download |
 |---|---|---|
-| **Installer** (`.exe`) | Setup wizard with Start Menu entry, desktop shortcut, and uninstaller | [Download](https://github.com/NomanRafique01/ToolCEO/releases/latest/download/ToolCEO.Setup.2.0.0.exe) |
+| **Installer** (`.exe`) | Setup wizard with Start Menu entry, desktop shortcut, and uninstaller | [Download](https://github.com/NomanRafique01/ToolCEO/releases/latest/download/ToolCEO.Setup.3.0.0.exe) |
 
 ### System Requirements
 
