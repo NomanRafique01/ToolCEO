@@ -1895,6 +1895,10 @@ app.whenReady().then(async () => {
     app.setAppUserModelId('com.nythris.toolceo');
     syncWindowsStartMenuShortcut();
   }
+  // ── Pre-warm qrcode module so first 'generate-qr-code' IPC call ───────────
+  // ── is instant (cold require does disk I/O + V8 compile on first open) ──────
+  try { require('qrcode'); } catch (_) {}
+
   // ── Initialize SQLite History Database ─────────────────────────────────────
   try {
     historyDb.initDatabase(app);

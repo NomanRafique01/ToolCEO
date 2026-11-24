@@ -78,7 +78,7 @@ function _notifyDisconnectBeforeLoad(requestedName) {
   });
 }
 
-async function _fetchBackendWithRetry(url, options, attempts = 8) {
+async function _fetchBackendWithRetry(url, options, attempts = 15) {
   let lastError = null;
 
   for (let attempt = 0; attempt < attempts; attempt += 1) {
@@ -345,6 +345,10 @@ export async function openMobileTransferModal() {
     const statusText = document.getElementById('dz-phone-status-text');
 
     if (qrImg) {
+      // Wire handlers BEFORE setting src. For base64 data URLs Chromium
+      // resolves the image synchronously — if src is set first the 'load'
+      // event can fire before the onload handler is attached (first-click
+      // race) leaving the spinner stuck and the QR image hidden forever.
       qrImg.onload = () => {
         if (qrLoader) qrLoader.style.display = 'none';
         qrImg.style.display = 'block';
@@ -359,6 +363,16 @@ export async function openMobileTransferModal() {
         if (statusText) statusText.textContent = 'Could not load QR code. Please try again.';
       };
       qrImg.src = qrDataUrl;
+
+      // Safety net: data URLs can decode so fast that 'load' fires in the
+      // same microtask as the src assignment, before the JS engine returns
+      // to the event-listener queue. If img.complete is already true after
+      // setting src, the onload callback will never fire — reveal manually.
+      if (qrImg.complete && qrImg.naturalWidth > 0) {
+        if (qrLoader) qrLoader.style.display = 'none';
+        qrImg.style.display = 'block';
+        if (statusText) statusText.textContent = 'Waiting for phone to scan…';
+      }
     }
 
     // Start polling
