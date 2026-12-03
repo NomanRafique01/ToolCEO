@@ -26,10 +26,11 @@
 import { getActiveTool, setActiveTool } from '../../../scripts/toolstate.js';
 import { clearToolFileState }           from '../../../scripts/fileState.js';
 import { pushNotification }             from '../../../scripts/notificationStore.js';
-import { resetZoneContent }             from '../../shared/progress.js';
+import { restoreCustomToolsCard }       from '../../../scripts/customTools.js';
+import { resetZoneContent, showProgress, showDownloadBlobCard } from '../../shared/progress.js';
 
 const _backend    = () => window.TOOLCEO_BACKEND_URL || 'http://127.0.0.1:8765';
-const SLICE_COLOR = '#818CF8';
+const SLICE_COLOR = '#C49A6C';
 const MIN_CROP_PX = 4;
 
 // ── module state ──────────────────────────────────────────────────────────────
@@ -137,8 +138,12 @@ function _injectDropZonePreview(file) {
 
   wrap.querySelector('.dz-img-preview-remove').addEventListener('click', (e) => {
     e.stopPropagation();
+    const prev = _sessionId;
+    if (prev) _deleteSession(prev);
+    _clearAssetUrls();
     clearToolFileState('slice-cutter');
     removeSliceCutterPanel();
+    restoreCustomToolsCard('slice-cutter');
     // Restore tool-selected appearance
     const tool = getActiveTool();
     if (tool) setActiveTool({ ...tool });
@@ -630,6 +635,12 @@ async function _downloadZip() {
   if (_busy || !_sessionId || !_assets.length) return;
   _setBusy(true);
   _setStatus('Preparing ZIP…');
+
+  const zone = document.getElementById('drop-zone');
+  const mainContent = document.getElementById('main-content');
+  if (mainContent) mainContent.scrollTo({ top: 0, behavior: 'smooth' });
+  if (zone) showProgress(zone, 55, SLICE_COLOR, 'Preparing ZIP…', 'slice-cutter');
+
   try {
     const res = await fetch(`${_backend()}/api/slice-cutter/sessions/${_sessionId}/export`);
     if (!res.ok) {
@@ -637,14 +648,32 @@ async function _downloadZip() {
       throw new Error((data.detail && data.detail.error) || 'Could not create ZIP.');
     }
     const blob = await res.blob();
-    const url  = URL.createObjectURL(blob);
-    const a    = document.createElement('a');
-    a.href = url; a.download = 'slice-cutter-assets.zip';
-    document.body.appendChild(a); a.click(); a.remove();
-    URL.revokeObjectURL(url);
-    _setStatus('Download started: slice-cutter-assets.zip');
+
+    const prev = _sessionId;
+    _sessionId = null;
+    _clearAssetUrls();
+    if (prev) _deleteSession(prev);
+    clearToolFileState('slice-cutter');
+    removeSliceCutterPanel();
+    restoreCustomToolsCard('slice-cutter');
+
+    if (zone) {
+      const onReset = () => {
+        clearToolFileState('slice-cutter');
+        const tool = getActiveTool();
+        if (tool) setActiveTool({ ...tool });
+        restoreCustomToolsCard('slice-cutter');
+      };
+      showDownloadBlobCard(zone, blob, 'slice-cutter-assets.zip', SLICE_COLOR, onReset, 'slice-cutter');
+    }
   } catch (err) {
+    if (zone) {
+      resetZoneContent(zone);
+      const tool = getActiveTool();
+      if (tool) setActiveTool({ ...tool });
+    }
     _setStatus(err.message || 'ZIP download failed.', true);
+    pushNotification({ type: 'error', message: 'Export failed', detail: err.message });
   } finally {
     _setBusy(false);
   }
@@ -659,6 +688,7 @@ async function _clearSession() {
   if (prev) _deleteSession(prev);
   clearToolFileState('slice-cutter');
   removeSliceCutterPanel();
+  restoreCustomToolsCard('slice-cutter');
   const tool = getActiveTool();
   if (tool) setActiveTool({ ...tool });
 }

@@ -8,6 +8,7 @@ import { setBreadcrumb } from './navigation.js';
 import { setActiveTool } from './toolstate.js';
 
 let _navigateToModule = null;
+let _lastActivateNav  = null;
 export function setNavigateToModule(fn) { _navigateToModule = fn; }
 
 // ── Tool definitions ──────────────────────────────────────────────────────────
@@ -18,8 +19,8 @@ export const SLICE_CUTTER_TOOL = {
   id:       'slice-cutter',
   label:    'Slice Cutter',
   family:   'custom',
-  color:    '#818CF8',
-  bg:       'rgba(129,140,248,0.12)',
+  color:    '#C49A6C',
+  bg:       'rgba(196,154,108,0.14)',
   mainText: 'Drop an image to start slicing',
   subText:  'or click to browse',
   tag:      'Custom',
@@ -39,6 +40,8 @@ export function getAllCustomTools() {
 }
 
 export function renderCustomTools(container, activateNav) {
+  if (typeof activateNav === 'function') _lastActivateNav = activateNav;
+  const navFn = activateNav || _lastActivateNav || (() => {});
   setBreadcrumb(['Dashboard', 'Custom Tools']);
   container.innerHTML = `
     <div class="explore-header">
@@ -48,7 +51,7 @@ export function renderCustomTools(container, activateNav) {
             stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       </button>
-      <div class="fmt-category-icon" style="background:rgba(129,140,248,0.15);color:#818CF8">
+      <div class="fmt-category-icon" style="background:rgba(196,154,108,0.15);color:#C49A6C">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
           <line x1="2" y1="4" x2="14" y2="4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
           <circle cx="5" cy="4" r="1.5" fill="#0d1b18" stroke="currentColor" stroke-width="1.2"/>
@@ -65,7 +68,7 @@ export function renderCustomTools(container, activateNav) {
       <div class="fmt-card"
            data-id="slice-cutter"
            data-family="custom"
-           style="--fmt-color:#818CF8;--fmt-bg:rgba(129,140,248,0.12)"
+           style="--fmt-color:#C49A6C;--fmt-bg:rgba(196,154,108,0.14)"
            tabindex="0"
            role="button"
            aria-label="Slice Cutter — Precision slice &amp; cut utility">
@@ -81,14 +84,14 @@ export function renderCustomTools(container, activateNav) {
         </div>
         <div class="fmt-label">Slice Cutter</div>
         <div class="fmt-desc">Precision slice &amp; cut utility</div>
-        <div class="fmt-tag" style="color:#818CF8;font-family:var(--font-mono);font-size:var(--fs-subtitle);margin-top:6px;">Custom</div>
+        <div class="fmt-tag" style="color:#C49A6C;font-family:var(--font-mono);font-size:var(--fs-subtitle);margin-top:6px;">Custom</div>
       </div>
     </div>
   `;
 
   // Back button → restore the Explore Tools grid
   container.querySelector('.fmt-back-btn').addEventListener('click', () => {
-    activateNav('Dashboard');
+    navFn('Dashboard');
   });
 
   // Card click → activate tool (which morphs the drop-zone via toolstate)
@@ -107,6 +110,16 @@ export function renderCustomTools(container, activateNav) {
     card.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); }
     });
+  }
+}
+
+export function restoreCustomToolsCard(selectedToolId = 'slice-cutter') {
+  const container = document.getElementById('explore-section');
+  if (!container) return;
+  renderCustomTools(container, _lastActivateNav);
+  if (selectedToolId) {
+    const card = container.querySelector(`.fmt-card[data-id="${selectedToolId}"]`);
+    if (card) card.classList.add('selected');
   }
 }
 
