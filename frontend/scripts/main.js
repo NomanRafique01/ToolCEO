@@ -33,12 +33,4 @@ document.addEventListener('DOMContentLoaded', () => {
   // Register Electron IPC listener for .tceo double-click / CLI open events.
   // navContext is passed so the handler can drive the sidebar navigation.
   initVaultFileHandler({ activateNav });
-
-  // Temporary test button for the Floating Quick-Launch Square
-  const tempQuickLaunchBtn = document.getElementById('temp-quick-launch-btn');
-  if (tempQuickLaunchBtn) {
-    tempQuickLaunchBtn.addEventListener('click', () => {
-      window.toolceo?.openQuickLaunch?.(null);
-    });
-  }
 });

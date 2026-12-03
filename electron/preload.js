@@ -7,7 +7,7 @@
 
 'use strict';
 
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('toolceo', {
   // ── File saving ──────────────────────────────────────────────────────────────
@@ -49,14 +49,28 @@ contextBridge.exposeInMainWorld('toolceo', {
   },
 
   // ── Floating Quick-Launch Square ──────────────────────────────────────────────
-  openQuickLaunch: (filePath) =>
-    ipcRenderer.invoke('quick-launch:open', filePath),
+  getPathForFile: (file) => {
+    try {
+      return webUtils?.getPathForFile ? webUtils.getPathForFile(file) : (file?.path || '');
+    } catch (_) {
+      return file?.path || '';
+    }
+  },
+
+  openQuickLaunch: (filePaths) =>
+    ipcRenderer.invoke('quick-launch:open', filePaths),
 
   closeQuickLaunch: () =>
     ipcRenderer.invoke('quick-launch:close'),
 
+  ensureQuickLaunchBackend: () =>
+    ipcRenderer.invoke('quick-launch:ensure-backend'),
+
   pickPdfForQuickLaunch: () =>
     ipcRenderer.invoke('quick-launch:pick-pdf'),
+
+  pickMultiplePdfsForQuickLaunch: () =>
+    ipcRenderer.invoke('quick-launch:pick-pdfs'),
 
   saveQuickLaunchOutput: (payload) =>
     ipcRenderer.invoke('quick-launch:save-output', payload),
@@ -68,6 +82,16 @@ contextBridge.exposeInMainWorld('toolceo', {
     const handler = (_event, payload) => callback(payload);
     ipcRenderer.on('quick-launch:init', handler);
     return () => ipcRenderer.removeListener('quick-launch:init', handler);
+  },
+
+  // ── Desktop Notification Banner ───────────────────────────────────────────────
+  closeNotifyBanner: () =>
+    ipcRenderer.invoke('notify-banner:close'),
+
+  onNotifyBannerUpdate: (callback) => {
+    const handler = (_event, payload) => callback(payload);
+    ipcRenderer.on('notify-banner:update', handler);
+    return () => ipcRenderer.removeListener('notify-banner:update', handler);
   },
 });
 

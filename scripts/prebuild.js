@@ -184,9 +184,10 @@ try {
 
 // 5. Ensure main_backend.exe exists (rebuild if missing or if REBUILD_BACKEND=1)
 try {
-  const backendExe = path.join(rootDir, 'engines', 'python', 'main_backend.exe');
-  if (!fs.existsSync(backendExe) || process.env.REBUILD_BACKEND === '1') {
-    console.log('[prebuild] Building main_backend.exe...');
+  const onedirExe = path.join(rootDir, 'engines', 'python', 'main_backend', 'main_backend.exe');
+  const onefileExe = path.join(rootDir, 'engines', 'python', 'main_backend.exe');
+  if ((!fs.existsSync(onedirExe) && !fs.existsSync(onefileExe)) || process.env.REBUILD_BACKEND === '1') {
+    console.log('[prebuild] Building main_backend (--onedir)...');
     const buildBackendScript = path.join(rootDir, 'scripts', 'build_backend.js');
     const bRes = spawnSync(process.execPath, [buildBackendScript], { stdio: 'inherit' });
     if (bRes.status !== 0) {
