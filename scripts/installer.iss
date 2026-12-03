@@ -23,6 +23,7 @@ OutputDir={#OutputDir}
 OutputBaseFilename=ToolCEO-{#MyAppVersion}-Inno-Setup
 SetupIconFile=..\assets\icon.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
+WizardSmallImageFile=..\assets\installer-small.bmp
 Compression=lzma2/normal
 SolidCompression=yes
 WizardStyle=modern

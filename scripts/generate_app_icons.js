@@ -315,6 +315,13 @@ async function main() {
     await generateIco(finalImg, icoPath);
   }
 
+  // 2b. Generate Inno Setup WizardSmallImageFile (110x116 BMP on white background)
+  const smallWizard = new Jimp({ width: 110, height: 116, color: 0xffffffff });
+  const smallIcon = finalImg.clone().resize({ w: 100, h: 100 });
+  smallWizard.composite(smallIcon, 5, 8);
+  await smallWizard.write(path.join(ROOT, 'assets', 'installer-small.bmp'));
+  console.log(`[icons] ✓ Updated Inno Setup small wizard BMP: assets/installer-small.bmp`);
+
   // 3. Generate Microsoft Store / MSIX / AppX visual assets
   console.log('[icons] Generating Microsoft Store / AppX visual assets from transparent icon...');
   const storeScript = path.join(ROOT, 'scripts', 'generate_store_icons.js');
