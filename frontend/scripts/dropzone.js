@@ -1362,9 +1362,27 @@ async function _downloadFile(jobId, filename, color, wrap) {
 
 // ─── GENERIC SUBMIT FILE ──────────────────────────────────────────────────────
 
+function _tryOpenMultiPdfQuickMerge(files) {
+  const fileArray = Array.from(files || []);
+  if (fileArray.length < 2) return false;
+  if (!fileArray.every((f) => _isPdfFile(f))) return false;
+  const paths = fileArray
+    .map((f) => window.toolceo?.getPathForFile?.(f) || f.path || '')
+    .filter(Boolean);
+  if (paths.length >= 2 && window.toolceo?.openQuickLaunch) {
+    window.toolceo.openQuickLaunch(paths);
+    return true;
+  }
+  return false;
+}
+
 async function _submitFile(files) {
   const tool = getActiveTool();
-  if (!tool) { showNoToolWarning(); return; }
+  if (!tool) {
+    if (_tryOpenMultiPdfQuickMerge(files)) return;
+    showNoToolWarning();
+    return;
+  }
 
   const fileArray = Array.from(files);
   if (fileArray.length === 0) return;
@@ -2058,7 +2076,11 @@ export function initDropZone() {
       '.imgcmp-panel, .dz-imgcmp-add-btn, .dz-imgcmp-card-remove, ' +
       '.dz-arc-conv-thumb-wrap, .dz-extract-thumb-wrap'
     )) return;
-    if (!getActiveTool()) { showNoToolWarning(); return; }
+    if (!getActiveTool()) {
+      if (_tryOpenMultiPdfQuickMerge(e.dataTransfer?.files)) return;
+      showNoToolWarning();
+      return;
+    }
     // If already processing, scanning, done, or a file thumbnail is currently loaded, do not open file window
     if (dropZone.classList.contains('dz-state-processing')) return;
     if (dropZone.classList.contains('dz-state-scanning')) return;
@@ -2244,7 +2266,11 @@ export function initDropZone() {
   dropZone.addEventListener('drop', (e) => {
     e.preventDefault();
     dropZone.classList.remove('drag-active');
-    if (!getActiveTool()) { showNoToolWarning(); return; }
+    if (!getActiveTool()) {
+      if (_tryOpenMultiPdfQuickMerge(e.dataTransfer?.files)) return;
+      showNoToolWarning();
+      return;
+    }
     if (dropZone.classList.contains('dz-state-processing')) return;
     if (dropZone.classList.contains('dz-state-scanning')) return;
     if (dropZone.classList.contains('dz-state-done')) return;

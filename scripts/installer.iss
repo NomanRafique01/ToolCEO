@@ -20,10 +20,12 @@ PrivilegesRequired=lowest
 OutputDir={#OutputDir}
 OutputBaseFilename=ToolCEO-{#MyAppVersion}-Inno-Setup
 SetupIconFile=..\assets\icon.ico
-UninstallDisplayIcon={app}\{#MyAppExeName}
+UninstallDisplayIcon={app}\app_icon_{#MyAppVersion}.ico
+WizardImageFile=..\assets\installer-sidebar.bmp
 WizardSmallImageFile=..\assets\installer-small.bmp
 Compression=lzma2/normal
-SolidCompression=yes
+SolidCompression=no
+InternalCompressLevel=none
 WizardStyle=modern
 ChangesAssociations=yes
 CloseApplications=yes
@@ -34,14 +36,24 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
+Name: "startmenuicon"; Description: "Create a Start Menu shortcut"; GroupDescription: "{cm:AdditionalIcons}"
+Name: "pintotaskbar"; Description: "Pin ToolCEO to Taskbar"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+
+[InstallDelete]
+Type: files; Name: "{userprograms}\ToolCEO.lnk"
+Type: files; Name: "{commonprograms}\ToolCEO.lnk"
+Type: filesandordirs; Name: "{userprograms}\ToolCEO"
+Type: filesandordirs; Name: "{commonprograms}\ToolCEO"
+Type: files; Name: "{autodesktop}\ToolCEO.lnk"
 
 [Files]
 Source: "{#UnpackedDir}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "..\assets\icon.ico"; DestDir: "{app}"; DestName: "app_icon_{#MyAppVersion}.ico"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\icon.ico"
-Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\icon.ico"; Tasks: desktopicon
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\app_icon_{#MyAppVersion}.ico"; Tasks: startmenuicon
+Name: "{group}\{cm:UninstallProgram,{#MyAppName}}"; Filename: "{uninstallexe}"; IconFilename: "{app}\app_icon_{#MyAppVersion}.ico"; Tasks: startmenuicon
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\app_icon_{#MyAppVersion}.ico"; Tasks: desktopicon
 
 [Registry]
 ; Register .tceo file association
@@ -52,13 +64,22 @@ Root: HKA; Subkey: "Software\Classes\ToolCEO.Vault\shell\open\command"; ValueTyp
 
 ; Register Windows Explorer right-click context menu for .pdf files at the TOP
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.pdf\shell\ToolCEOConvert"; ValueType: string; ValueName: ""; ValueData: "Convert with ToolCEO"; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.pdf\shell\ToolCEOConvert"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\icon.ico,0"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.pdf\shell\ToolCEOConvert"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\app_icon_{#MyAppVersion}.ico,0"
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.pdf\shell\ToolCEOConvert"; ValueType: string; ValueName: "Position"; ValueData: "Top"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.pdf\shell\ToolCEOConvert"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.pdf\shell\ToolCEOConvert\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" --quick-convert ""%1"""
 
 [Run]
-Filename: "ie4uinit.exe"; Parameters: "-show"; Flags: runhidden
+Filename: "ie4uinit.exe"; Parameters: "-ClearIconCache"; Flags: runhidden nowait
+Filename: "ie4uinit.exe"; Parameters: "-show"; Flags: runhidden nowait
+Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command ""$shell = New-Object -ComObject Shell.Application; $folder = $shell.Namespace('{app}'); $item = $folder.ParseName('{#MyAppExeName}'); if ($item) {{ $verb = $item.Verbs() | Where-Object {{ $_.Name.Replace('&','') -match 'Pin to taskbar' }}; if ($verb) {{ $verb.DoIt() }} }}"""; Tasks: pintotaskbar; Flags: runhidden nowait
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+
+[UninstallDelete]
+Type: files; Name: "{userprograms}\ToolCEO.lnk"
+Type: files; Name: "{commonprograms}\ToolCEO.lnk"
+Type: files; Name: "{autodesktop}\ToolCEO.lnk"
+Type: filesandordirs; Name: "{group}"
 
 [UninstallRun]
 Filename: "taskkill"; Parameters: "/F /IM ""main_backend.exe"" /T"; Flags: runhidden waituntilterminated

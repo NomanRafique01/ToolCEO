@@ -126,12 +126,16 @@ const LINUX_MIME_ICON_DEST = path.join(LINUX_MIME_ICON_DIR, 'application-x-tceo.
 
 let mainWindow     = null;
 let quickLaunchWindow = null;
+let notifyBannerWindow = null;
 let backendProcess = null;
 
 /** .tceo path queued before the window was ready (cold-start or second-instance). */
 let _pendingVaultFile = null;
-/** File path queued via --quick-convert for headless floating square launch. */
-let _pendingQuickConvertFile = null;
+/** File path(s) queued via --quick-convert for headless floating square launch. */
+let _pendingQuickConvertFiles = [];
+let _quickConvertBatch = [];
+let _quickConvertBatchTimer = null;
+let _activeQuickLaunchFiles = [];
 
 // ─── WINDOWS APP USER MODEL ID ───────────────────────────────────────────────
 if (IS_WIN) {
@@ -166,18 +170,54 @@ function extractTceoPath(argv) {
   ) || null;
 }
 
-function extractQuickConvertPath(argv) {
+function extractQuickConvertPaths(argv) {
+  const results = [];
+  const hasQuickFlag = argv.some((a) => a === '--quick-convert' || a.startsWith('--quick-convert='));
+  if (!hasQuickFlag) return results;
+
+  const appRoot = path.resolve(path.join(__dirname, '..'));
+  const execPath = path.resolve(process.execPath);
+
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === '--quick-convert' && argv[i + 1] && !argv[i + 1].startsWith('-')) {
-      return argv[i + 1];
-    }
+    if (!arg) continue;
     if (arg.startsWith('--quick-convert=')) {
       const val = arg.slice('--quick-convert='.length).replace(/^"|"$/g, '');
-      if (val) return val;
+      if (val && !results.includes(val)) results.push(val);
+      continue;
+    }
+    if (arg.startsWith('-')) continue;
+    const resolved = path.resolve(arg);
+    if (resolved === appRoot || resolved === execPath) continue;
+    if (i === 0 && arg.toLowerCase().endsWith('.exe')) continue;
+    if (!results.includes(arg)) results.push(arg);
+  }
+  return results;
+}
+
+function queueQuickConvertFiles(paths) {
+  if (!paths || !paths.length) return;
+  for (const p of paths) {
+    if (p && !_quickConvertBatch.includes(p)) {
+      _quickConvertBatch.push(p);
     }
   }
-  return null;
+  if (_quickConvertBatchTimer) clearTimeout(_quickConvertBatchTimer);
+  _quickConvertBatchTimer = setTimeout(() => {
+    _quickConvertBatchTimer = null;
+    const batch = _quickConvertBatch.slice();
+    _quickConvertBatch = [];
+    if (!batch.length) return;
+    if (quickLaunchWindow && !quickLaunchWindow.isDestroyed()) {
+      const merged = [..._activeQuickLaunchFiles];
+      for (const p of batch) {
+        if (!merged.includes(p)) merged.push(p);
+      }
+      openQuickLaunchWindow(merged);
+    } else {
+      openQuickLaunchWindow(batch);
+    }
+  }, 450);
 }
 
 // Capture any .tceo or --quick-convert path present at cold-start, before app is ready.
@@ -185,14 +225,20 @@ function extractQuickConvertPath(argv) {
 // In packaged mode: argv = [ToolCEO.exe, ...extra-args]
 // Scan from index 1 so packaged mode (--quick-convert at argv[1]) is never skipped.
 _pendingVaultFile = extractTceoPath(process.argv.slice(1));
-_pendingQuickConvertFile = extractQuickConvertPath(process.argv.slice(1));
+_pendingQuickConvertFiles = extractQuickConvertPaths(process.argv.slice(1));
 
 // ─── SECOND-INSTANCE: already running, user opened another .tceo or quick-convert ──
 
 app.on('second-instance', (_event, commandLine) => {
-  const quickPath = extractQuickConvertPath(commandLine);
-  if (quickPath) {
-    openQuickLaunchWindow(quickPath);
+  const quickPaths = extractQuickConvertPaths(commandLine);
+  if (quickPaths.length) {
+    if (app.isReady()) {
+      queueQuickConvertFiles(quickPaths);
+    } else {
+      for (const p of quickPaths) {
+        if (!_pendingQuickConvertFiles.includes(p)) _pendingQuickConvertFiles.push(p);
+      }
+    }
     return;
   }
 
@@ -374,9 +420,15 @@ function getBundledAssetPath(relativePath) {
 }
 
 function resolveAppIconPath() {
+  const execDir = path.dirname(process.execPath);
+  try {
+    const versioned = fs.readdirSync(execDir).find((f) => /^app_icon_.*\.ico$/i.test(f));
+    if (versioned) return path.join(execDir, versioned);
+  } catch (_) {}
+
   const candidates = [
     // In packaged app, icon.ico is copied to the root of the app directory (next to ToolCEO.exe)
-    path.join(path.dirname(process.execPath), 'icon.ico'),
+    path.join(execDir, 'icon.ico'),
     path.join(process.resourcesPath, '..', 'icon.ico'),
     // In dev mode
     path.join(__dirname, '..', 'assets', 'icon.ico'),
@@ -390,14 +442,22 @@ function resolveAppIconPath() {
 }
 
 function syncWindowsStartMenuShortcut() {
-  if (!IS_WIN) return;
+  if (!IS_WIN || !app.isPackaged) return;
   try {
     const iconPath = resolveAppIconPath();
-    const startMenuLnk = path.join(
-      app.getPath('appData'),
-      'Microsoft', 'Windows', 'Start Menu', 'Programs', 'ToolCEO.lnk'
-    );
-    shell.writeShortcutLink(startMenuLnk, 'create', {
+    const programsDir = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs');
+    const installerLnk = path.join(programsDir, 'ToolCEO', 'ToolCEO.lnk');
+    const rootLnk = path.join(programsDir, 'ToolCEO.lnk');
+
+    // Only update an existing Start Menu shortcut; do not recreate one if the user opted out.
+    if (!fs.existsSync(installerLnk) && !fs.existsSync(rootLnk)) return;
+
+    const targetLnk = fs.existsSync(installerLnk) ? installerLnk : rootLnk;
+    if (targetLnk === installerLnk && fs.existsSync(rootLnk)) {
+      try { fs.unlinkSync(rootLnk); } catch (_) {}
+    }
+
+    shell.writeShortcutLink(targetLnk, 'create', {
       target: process.execPath,
       args: app.isPackaged ? '' : `"${path.join(__dirname, '..')}"`,
       appUserModelId: 'com.nythris.toolceo',
@@ -728,8 +788,9 @@ function runCmd(cmd, args) {
  * Fire-and-forget — failures are logged but never crash the app.
  */
 async function registerWindowsPdfContextMenu() {
-  if (!IS_WIN || !app.isPackaged) return;
+  if (!IS_WIN) return;
   const exePath = process.execPath;
+  const appArg = app.isPackaged ? '' : `"${path.join(__dirname, '..')}" `;
   const iconPath = resolveAppIconPath();
   const baseKey = 'HKCU\\Software\\Classes\\SystemFileAssociations\\.pdf\\shell\\ToolCEOConvert';
   const cmdKey = `${baseKey}\\command`;
@@ -738,10 +799,11 @@ async function registerWindowsPdfContextMenu() {
   });
   await runReg(['add', baseKey, '/ve', '/d', 'Convert with ToolCEO', '/f']);
   await runReg(['add', baseKey, '/v', 'Position', '/t', 'REG_SZ', '/d', 'Top', '/f']);
+  await runReg(['add', baseKey, '/v', 'MultiSelectModel', '/t', 'REG_SZ', '/d', 'Player', '/f']);
   if (fs.existsSync(iconPath)) {
     await runReg(['add', baseKey, '/v', 'Icon', '/t', 'REG_SZ', '/d', `${iconPath},0`, '/f']);
   }
-  await runReg(['add', cmdKey, '/ve', '/d', `"${exePath}" --quick-convert "%1"`, '/f']);
+  await runReg(['add', cmdKey, '/ve', '/d', `"${exePath}" ${appArg}--quick-convert "%1"`, '/f']);
 }
 
 async function registerFileAssociation() {
@@ -805,10 +867,15 @@ function startBackend() {
 }
 
 function _spawnBackend() {
-  const backendExePath = path.join(
+  const onedirExePath = path.join(
+    process.resourcesPath,
+    'engines', 'python', 'main_backend', 'main_backend.exe'
+  );
+  const onefileExePath = path.join(
     process.resourcesPath,
     'engines', 'python', 'main_backend.exe'
   );
+  const backendExePath = fs.existsSync(onedirExePath) ? onedirExePath : onefileExePath;
 
   const userEnginesDir = _getUserEnginesDir();
   const enginesDir = app.isPackaged
@@ -827,17 +894,24 @@ function _spawnBackend() {
     console.log('[backend] Bundled engines dir:', enginesDir);
     console.log('[backend] User engines dir:', userEnginesDir);
 
-    // Pre-authorize firewall rule silently to guarantee no Windows Firewall prompt appears
+    // Pre-authorize firewall rule once per userData instead of spawning netsh on every launch
     if (IS_WIN) {
       try {
-        execFile('netsh', [
-          'advfirewall', 'firewall', 'add', 'rule',
-          'name=ToolCEO Backend',
-          'dir=in',
-          'action=allow',
-          `program=${backendExePath}`,
-          'enable=yes'
-        ], { windowsHide: true }, () => {});
+        const fwFlag = path.join(app.getPath('userData'), 'firewall_rule_added.flag');
+        if (!fs.existsSync(fwFlag)) {
+          execFile('netsh', [
+            'advfirewall', 'firewall', 'add', 'rule',
+            'name=ToolCEO Backend',
+            'dir=in',
+            'action=allow',
+            `program=${backendExePath}`,
+            'enable=yes'
+          ], { windowsHide: true }, (err) => {
+            if (!err) {
+              try { fs.writeFileSync(fwFlag, backendExePath, 'utf8'); } catch (_) {}
+            }
+          });
+        }
       } catch (_) {}
     }
 
@@ -1006,18 +1080,38 @@ function createWindow() {
     }
   });
 
-  mainWindow.on('closed', () => { mainWindow = null; });
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+    if (notifyBannerWindow && !notifyBannerWindow.isDestroyed()) {
+      notifyBannerWindow.close();
+    }
+  });
 }
 
-function openQuickLaunchWindow(filePath = null) {
+function openQuickLaunchWindow(fileInput = null) {
+  const filePaths = Array.isArray(fileInput)
+    ? fileInput.filter(Boolean)
+    : (fileInput ? [fileInput] : []);
+  _activeQuickLaunchFiles = filePaths;
+  const primaryFile = filePaths[0] || null;
+
   if (quickLaunchWindow && !quickLaunchWindow.isDestroyed()) {
-    if (filePath) {
-      quickLaunchWindow.webContents.send('quick-launch:init', {
-        filePath,
-        port: BACKEND_PORT,
-      });
+    const sendInit = () => {
+      if (quickLaunchWindow && !quickLaunchWindow.isDestroyed()) {
+        quickLaunchWindow.webContents.send('quick-launch:init', {
+          filePath: _activeQuickLaunchFiles[0] || null,
+          filePaths: _activeQuickLaunchFiles,
+          port: BACKEND_PORT,
+        });
+      }
+    };
+    if (quickLaunchWindow.webContents.isLoading()) {
+      quickLaunchWindow.webContents.once('did-finish-load', sendInit);
+    } else {
+      sendInit();
     }
     if (quickLaunchWindow.isMinimized()) quickLaunchWindow.restore();
+    quickLaunchWindow.show();
     quickLaunchWindow.focus();
     return;
   }
@@ -1059,7 +1153,8 @@ function openQuickLaunchWindow(filePath = null) {
   });
 
   const query = { port: String(BACKEND_PORT) };
-  if (filePath) query.file = filePath;
+  if (primaryFile) query.file = primaryFile;
+  if (filePaths.length) query.files = JSON.stringify(filePaths);
 
   quickLaunchWindow.loadFile(
     path.join(__dirname, '..', 'frontend', 'quick-launch.html'),
@@ -1075,6 +1170,7 @@ function openQuickLaunchWindow(filePath = null) {
 
   quickLaunchWindow.on('closed', () => {
     quickLaunchWindow = null;
+    _activeQuickLaunchFiles = [];
   });
 }
 
@@ -1527,28 +1623,27 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
     if (fs.existsSync(c)) { found7z = c; break; }
   }
 
-  // Smooth simulated progress ticker for native extraction processes (tar, PowerShell)
-  const startProgressTicker = (startPct = 8, endPct = 94) => {
-    let current = startPct;
-    onProgress(current, 'Installing module files…');
-    // Calibrate extraction pace to module archive size
-    const isLarge = moduleId === 'office' || moduleId === 'ebook';
-    const estDurationMs = isLarge ? 24000 : 8000;
-    const intervalMs = 250;
-    const totalTicks = estDurationMs / intervalMs;
-    const baseIncrement = (endPct - startPct) / totalTicks;
-
-    const timer = setInterval(() => {
-      if (current < endPct) {
-        const remaining = endPct - current;
-        const step = current < 75
-          ? baseIncrement
-          : Math.max(0.08, remaining * 0.04);
-        current = Math.min(endPct, current + step);
-        onProgress(Math.round(current), 'Installing module files…');
+  // Pre-read ZIP central directory metadata (headers only, no decompression)
+  // so tar/PowerShell tiers can compute exact byte-weighted Inno Setup progress.
+  const readZipManifest = () => {
+    try {
+      const zip = new AdmZip(zipPath);
+      const entries = zip.getEntries();
+      const sizeMap = new Map();
+      let totalBytes = 0;
+      let totalFiles = 0;
+      for (const entry of entries) {
+        if (entry.isDirectory) continue;
+        const sz = entry.header && entry.header.size ? entry.header.size : 0;
+        const norm = String(entry.entryName || '').replace(/\\/g, '/').replace(/^\.\//, '');
+        sizeMap.set(norm, sz);
+        totalBytes += sz;
+        totalFiles++;
       }
-    }, intervalMs);
-    return () => clearInterval(timer);
+      return { sizeMap, totalBytes: Math.max(1, totalBytes), totalFiles: Math.max(1, totalFiles) };
+    } catch (_) {
+      return null;
+    }
   };
 
   // Helper to throttle child process priority so UI stays 100% responsive and system never lags
@@ -1566,26 +1661,56 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
     try {
       console.log(`[extract] Attempting 7-Zip extraction for ${moduleId} using: ${found7z}`);
       await new Promise((resolve, reject) => {
-        // -mmt=2 limits worker threads so system CPU never spikes to 100%
-        const child = spawn(found7z, ['x', zipPath, `-o${enginesDir}`, '-y', '-aoa', '-bsp1', '-mmt=2'], { windowsHide: true });
+        // -bsp1 streams percentage, -bb1 streams extracted file names, -mmt=2 caps CPU usage
+        const child = spawn(found7z, ['x', zipPath, `-o${enginesDir}`, '-y', '-aoa', '-bsp1', '-bb1', '-mmt=2'], { windowsHide: true });
         if (_activeInstall) _activeInstall.child = child;
         throttleChildPriority(child);
 
         let lastPct = 0;
         let lastEmit = 0;
+        let lastFile = '';
+        let lineBuf = '';
 
         const parseProgress = (chunk) => {
           if (isCancelled()) return;
-          const str = chunk.toString();
-          const matches = str.match(/([0-9]{1,3})%/g);
-          if (matches && matches.length > 0) {
-            const p = parseInt(matches[matches.length - 1], 10);
-            const now = Date.now();
-            if (!isNaN(p) && p >= lastPct && (now - lastEmit >= 100 || p >= 96)) {
-              lastPct = p;
-              lastEmit = now;
-              onProgress(Math.min(96, Math.max(5, p)), 'Installing module files…');
+          lineBuf += chunk.toString();
+          const parts = lineBuf.split(/[\r\n]+/);
+          lineBuf = parts.pop() || '';
+
+          let dirtyFile = false;
+          let dirtyPct = false;
+
+          for (const rawLine of parts) {
+            const line = rawLine.trim();
+            if (!line) continue;
+
+            // Percentage line: e.g. " 42%" or " 42% 12 - path\to\file"
+            const pctMatch = line.match(/^([0-9]{1,3})%/);
+            if (pctMatch) {
+              const p = parseInt(pctMatch[1], 10);
+              if (!isNaN(p) && p > lastPct) {
+                lastPct = Math.min(97, Math.max(1, p));
+                dirtyPct = true;
+              }
+              const dashIdx = line.indexOf(' - ');
+              if (dashIdx !== -1) {
+                const f = line.slice(dashIdx + 3).trim();
+                if (f) { lastFile = f; dirtyFile = true; }
+              }
+              continue;
             }
+
+            // -bb1 file line: "- path\to\extracted\file"
+            if (line.startsWith('- ')) {
+              const f = line.slice(2).trim();
+              if (f) { lastFile = f; dirtyFile = true; }
+            }
+          }
+
+          const now = Date.now();
+          if ((dirtyPct || dirtyFile) && (now - lastEmit >= 65 || lastPct >= 97)) {
+            lastEmit = now;
+            onProgress(Math.max(1, lastPct), 'Extracting files…', lastFile);
           }
         };
 
@@ -1606,7 +1731,7 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
 
       if (!isCancelled() && _isModuleInstalled(moduleId)) {
         extracted = true;
-        onProgress(97, 'Verifying extracted files…');
+        onProgress(98, 'Finishing installation…', '');
       }
     } catch (err) {
       console.warn('[extract] 7-Zip extraction skipped or failed:', err.message);
@@ -1617,66 +1742,155 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
   if (!extracted && !isCancelled() && hasTar) {
     try {
       console.log(`[extract] Attempting native tar extraction for ${moduleId}...`);
-      const stopTicker = startProgressTicker(15, 94, 200);
-      try {
-        await new Promise((resolve, reject) => {
-          const child = spawn(tarExe, ['-xf', zipPath, '-C', enginesDir], { windowsHide: true });
-          if (_activeInstall) _activeInstall.child = child;
-          throttleChildPriority(child);
+      const manifest = readZipManifest();
+      onProgress(1, 'Extracting files…', '');
 
-          child.on('close', (code) => {
-            if (isCancelled()) return resolve();
-            if (code === 0 || code === 1 || _isModuleInstalled(moduleId)) resolve();
-            else reject(new Error(`tar extraction exited with code ${code}`));
-          });
-          child.on('error', reject);
+      await new Promise((resolve, reject) => {
+        const child = spawn(tarExe, ['-xvf', zipPath, '-C', enginesDir], { windowsHide: true });
+        if (_activeInstall) _activeInstall.child = child;
+        throttleChildPriority(child);
+
+        let extractedBytes = 0;
+        let extractedFiles = 0;
+        let lastPct = 1;
+        let lastEmit = 0;
+        let lastFile = '';
+        let lineBuf = '';
+
+        const parseTarOutput = (chunk) => {
+          if (isCancelled()) return;
+          lineBuf += chunk.toString();
+          const parts = lineBuf.split(/[\r\n]+/);
+          lineBuf = parts.pop() || '';
+
+          for (const rawLine of parts) {
+            let line = rawLine.trim();
+            if (!line) continue;
+            // bsdtar (Windows/macOS) prefixes verbose lines with "x "
+            if (line.startsWith('x ')) line = line.slice(2).trim();
+            if (!line || line.endsWith('/')) continue;
+
+            lastFile = line;
+            extractedFiles++;
+            if (manifest) {
+              const norm = line.replace(/\\/g, '/').replace(/^\.\//, '');
+              extractedBytes += manifest.sizeMap.get(norm) || 0;
+            }
+          }
+
+          const now = Date.now();
+          if (lastFile && (now - lastEmit >= 65)) {
+            lastEmit = now;
+            let pct = lastPct;
+            if (manifest) {
+              const bytePct = Math.round((extractedBytes / manifest.totalBytes) * 97);
+              const filePct = Math.round((extractedFiles / manifest.totalFiles) * 97);
+              pct = Math.min(97, Math.max(lastPct, manifest.totalBytes > 1 ? bytePct : filePct));
+            } else {
+              pct = Math.min(95, Math.max(lastPct, lastPct + 1));
+            }
+            lastPct = pct;
+            onProgress(pct, 'Extracting files…', lastFile);
+          }
+        };
+
+        if (child.stdout) child.stdout.on('data', parseTarOutput);
+        if (child.stderr) child.stderr.on('data', parseTarOutput);
+
+        child.on('close', (code) => {
+          if (isCancelled()) return resolve();
+          if (code === 0 || code === 1 || _isModuleInstalled(moduleId)) resolve();
+          else reject(new Error(`tar extraction exited with code ${code}`));
         });
-      } finally {
-        stopTicker();
-      }
+        child.on('error', reject);
+      });
 
       if (!isCancelled() && _isModuleInstalled(moduleId)) {
         extracted = true;
+        onProgress(98, 'Finishing installation…', '');
       }
     } catch (err) {
       console.warn('[extract] Native tar extraction failed:', err.message);
     }
   }
 
-  // ─── Tier 3: PowerShell Expand-Archive (Windows fallback) ──────────────────
+  // ─── Tier 3: PowerShell .NET ZipFile (Windows fallback with live streaming) ──
   if (!extracted && !isCancelled() && IS_WIN) {
     try {
-      console.log(`[extract] Attempting PowerShell Expand-Archive fallback for ${moduleId}...`);
-      const stopTicker = startProgressTicker(20, 92, 350);
-      try {
-        await new Promise((resolve, reject) => {
-          const psArgs = [
-            '-NoProfile',
-            '-NonInteractive',
-            '-ExecutionPolicy', 'Bypass',
-            '-Command',
-            `Expand-Archive -LiteralPath '${zipPath.replace(/'/g, "''")}' -DestinationPath '${enginesDir.replace(/'/g, "''")}' -Force`
-          ];
-          const child = spawn('powershell.exe', psArgs, { windowsHide: true });
-          if (_activeInstall) _activeInstall.child = child;
-          throttleChildPriority(child);
+      console.log(`[extract] Attempting PowerShell ZipFile extraction for ${moduleId}...`);
+      onProgress(1, 'Extracting files…', '');
 
-          child.on('close', (code) => {
-            if (isCancelled()) return resolve();
-            if (code === 0 || _isModuleInstalled(moduleId)) resolve();
-            else reject(new Error(`PowerShell Expand-Archive failed with code ${code}`));
+      await new Promise((resolve, reject) => {
+        const safeZip = zipPath.replace(/'/g, "''");
+        const safeDest = enginesDir.replace(/'/g, "''");
+        const psScript = `
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead('${safeZip}')
+          try {
+            $destRoot = [System.IO.Path]::GetFullPath('${safeDest}')
+            $totalBytes = ($zip.Entries | Where-Object { -not $_.FullName.EndsWith('/') } | Measure-Object -Property Length -Sum).Sum
+            if (-not $totalBytes -or $totalBytes -le 0) { $totalBytes = 1 }
+            $doneBytes = [long]0
+            $lastEmit = [DateTime]::UtcNow
+            foreach ($entry in $zip.Entries) {
+              $targetPath = [System.IO.Path]::GetFullPath((Join-Path $destRoot $entry.FullName))
+              if (-not $targetPath.StartsWith($destRoot, [System.StringComparison]::OrdinalIgnoreCase)) { continue }
+              if ($entry.FullName.EndsWith('/')) {
+                [System.IO.Directory]::CreateDirectory($targetPath) | Out-Null
+                continue
+              }
+              $parentDir = [System.IO.Path]::GetDirectoryName($targetPath)
+              if ($parentDir) { [System.IO.Directory]::CreateDirectory($parentDir) | Out-Null }
+              [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $targetPath, $true)
+              $doneBytes += $entry.Length
+              $now = [DateTime]::UtcNow
+              if (($now - $lastEmit).TotalMilliseconds -ge 65) {
+                $lastEmit = $now
+                $pct = [Math]::Min(97, [Math]::Max(1, [int][Math]::Round(($doneBytes / $totalBytes) * 97)))
+                Write-Output "PROGRESS|$pct|$($entry.FullName)"
+              }
+            }
+          } finally {
+            $zip.Dispose()
+          }
+        `;
+        const psArgs = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', psScript];
+        const child = spawn('powershell.exe', psArgs, { windowsHide: true });
+        if (_activeInstall) _activeInstall.child = child;
+        throttleChildPriority(child);
+
+        let lineBuf = '';
+        let lastPct = 1;
+        if (child.stdout) {
+          child.stdout.on('data', (chunk) => {
+            if (isCancelled()) return;
+            lineBuf += chunk.toString();
+            const lines = lineBuf.split(/[\r\n]+/);
+            lineBuf = lines.pop() || '';
+            for (const line of lines) {
+              if (!line.startsWith('PROGRESS|')) continue;
+              const [, pctStr, fileName] = line.split('|');
+              const p = parseInt(pctStr, 10);
+              if (!isNaN(p)) lastPct = Math.max(lastPct, Math.min(97, p));
+              onProgress(lastPct, 'Extracting files…', fileName || '');
+            }
           });
-          child.on('error', reject);
+        }
+
+        child.on('close', (code) => {
+          if (isCancelled()) return resolve();
+          if (code === 0 || _isModuleInstalled(moduleId)) resolve();
+          else reject(new Error(`PowerShell ZipFile extraction failed with code ${code}`));
         });
-      } finally {
-        stopTicker();
-      }
+        child.on('error', reject);
+      });
 
       if (!isCancelled() && _isModuleInstalled(moduleId)) {
         extracted = true;
+        onProgress(98, 'Finishing installation…', '');
       }
     } catch (err) {
-      console.warn('[extract] PowerShell Expand-Archive fallback failed:', err.message);
+      console.warn('[extract] PowerShell ZipFile extraction failed:', err.message);
     }
   }
 
@@ -1704,20 +1918,29 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
 
       (async () => {
         try {
-          parentPort.postMessage({ type: 'progress', percent: 5 });
+          parentPort.postMessage({ type: 'progress', percent: 1, currentFile: '' });
           const zip = new AdmZip(workerData.zipPath);
           const entries = zip.getEntries();
-          const total = entries.length;
+          const totalEntries = entries.length;
+          let totalBytes = 0;
+          for (const e of entries) {
+            if (!e.isDirectory && e.header && e.header.size) totalBytes += e.header.size;
+          }
+          totalBytes = Math.max(1, totalBytes);
+
+          let extractedBytes = 0;
           let lastSent = 0;
           let batchCount = 0;
 
-          for (let i = 0; i < total; i++) {
+          for (let i = 0; i < totalEntries; i++) {
             const entry = entries[i];
             if (!entry.isDirectory) {
               zip.extractEntryTo(entry, workerData.enginesDir, true, true);
               batchCount++;
 
-              const fileSizeMb = (entry.header && entry.header.size ? entry.header.size : 0) / (1024 * 1024);
+              const entryBytes = entry.header && entry.header.size ? entry.header.size : 0;
+              extractedBytes += entryBytes;
+              const fileSizeMb = entryBytes / (1024 * 1024);
               const yieldEvery = fileSizeMb > 10 ? 2 : fileSizeMb > 1 ? 8 : 25;
               const yieldDelay = fileSizeMb > 10 ? 20 : fileSizeMb > 1 ? 10 : 5;
 
@@ -1728,10 +1951,14 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
             }
 
             const now = Date.now();
-            if (now - lastSent >= 150 || i === total - 1) {
+            if (now - lastSent >= 65 || i === totalEntries - 1) {
               lastSent = now;
-              const pct = Math.min(98, Math.floor(((i + 1) / total) * 100));
-              parentPort.postMessage({ type: 'progress', percent: pct });
+              const pct = Math.min(97, Math.max(1, Math.round((extractedBytes / totalBytes) * 97)));
+              parentPort.postMessage({
+                type: 'progress',
+                percent: pct,
+                currentFile: entry.isDirectory ? '' : (entry.entryName || ''),
+              });
             }
           }
 
@@ -1773,7 +2000,7 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
           lastActivity = Date.now();
           if (isCancelled()) { if (stallTimer) clearInterval(stallTimer); settle(resolve, undefined); return; }
           if (msg.type === 'progress') {
-            onProgress(msg.percent, 'Installing module files…');
+            onProgress(msg.percent, 'Extracting files…', msg.currentFile || '');
           } else if (msg.ok) {
             settle(resolve, undefined);
           } else {
@@ -1837,8 +2064,87 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
   }
 }
 
-/** Send a native OS notification only when window is minimized or app is running in the background. */
-function _notify(title, body) {
+/** Show a themed ToolCEO desktop notification banner (replaces white OS toast). */
+function showDesktopBanner({ title = 'ToolCEO', body = '', type = '', duration = 5000 } = {}) {
+  try {
+    const payload = {
+      title: String(title || 'ToolCEO'),
+      body: String(body || ''),
+      type: String(type || ''),
+      duration: Number(duration) || 5000,
+    };
+
+    if (notifyBannerWindow && !notifyBannerWindow.isDestroyed()) {
+      notifyBannerWindow.webContents.send('notify-banner:update', payload);
+      notifyBannerWindow.showInactive();
+      return;
+    }
+
+    const winWidth = 416;
+    const winHeight = 110;
+    let posX;
+    let posY;
+    try {
+      const display = screen.getPrimaryDisplay();
+      const area = display.workArea;
+      posX = area.x + area.width - winWidth - 18;
+      posY = area.y + area.height - winHeight - 18;
+    } catch (_) {
+      posX = undefined;
+      posY = undefined;
+    }
+
+    notifyBannerWindow = new BrowserWindow({
+      x: posX,
+      y: posY,
+      width: winWidth,
+      height: winHeight,
+      resizable: false,
+      frame: false,
+      transparent: true,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      hasShadow: false,
+      focusable: false,
+      show: false,
+      icon: resolveAppIconPath(),
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+
+    notifyBannerWindow.loadFile(
+      path.join(__dirname, '..', 'frontend', 'notify-banner.html'),
+      {
+        query: {
+          title: payload.title,
+          body: payload.body,
+          type: payload.type,
+          duration: String(payload.duration),
+        },
+      }
+    );
+
+    notifyBannerWindow.once('ready-to-show', () => {
+      if (notifyBannerWindow && !notifyBannerWindow.isDestroyed()) {
+        notifyBannerWindow.showInactive();
+      }
+    });
+
+    notifyBannerWindow.on('closed', () => {
+      notifyBannerWindow = null;
+    });
+  } catch (_) {
+    if (Notification.isSupported()) {
+      new Notification({ title, body, icon: resolveAppIconPath() }).show();
+    }
+  }
+}
+
+/** Send a themed desktop notification banner only when window is minimized or app is running in the background. */
+function _notify(title, body, type = '') {
   try {
     if (mainWindow && !mainWindow.isDestroyed()) {
       const isInsideApp = mainWindow.isVisible() && !mainWindow.isMinimized() && mainWindow.isFocused();
@@ -1847,9 +2153,7 @@ function _notify(title, body) {
         return;
       }
     }
-    if (Notification.isSupported()) {
-      new Notification({ title, body }).show();
-    }
+    showDesktopBanner({ title, body, type });
   } catch (_) { /* ignore */ }
 }
 
@@ -2717,25 +3021,28 @@ app.whenReady().then(async () => {
       child: null,
       cancelled: false,
       percent: 0,
-      message: 'Installing module files…',
+      message: 'Extracting files…',
+      currentFile: '',
     };
 
-    const sendInstallProgress = (percent, message) => {
+    const sendInstallProgress = (percent, message, currentFile = '') => {
       if (_activeInstall) {
         _activeInstall.percent = percent;
         _activeInstall.message = message;
+        if (currentFile) _activeInstall.currentFile = currentFile;
       }
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('module-install-progress', {
           moduleId,
           percent,
           phase: 'installing',
-          message: message || 'Installing module files…',
+          message: message || 'Extracting files…',
+          currentFile: currentFile || (_activeInstall ? _activeInstall.currentFile : ''),
         });
       }
     };
 
-    sendInstallProgress(0, 'Preparing installation…');
+    sendInstallProgress(0, 'Preparing installation…', '');
 
     try {
       const enginesDir = _getEnginesDir();
@@ -2857,7 +3164,8 @@ app.whenReady().then(async () => {
         paused:   false,
         phase:    'installing',
         percent:  _activeInstall.percent || 0,
-        message:  _activeInstall.message || 'Installing module files…',
+        message:  _activeInstall.message || 'Extracting files…',
+        currentFile: _activeInstall.currentFile || '',
       };
     }
     return null;
@@ -2876,6 +3184,13 @@ app.whenReady().then(async () => {
     return { ok: true };
   });
 
+  ipcMain.handle('quick-launch:ensure-backend', () => {
+    if (!backendProcess || backendProcess.killed) {
+      startBackend();
+    }
+    return { ok: true };
+  });
+
   ipcMain.handle('quick-launch:pick-pdf', async () => {
     const parentWin = (quickLaunchWindow && !quickLaunchWindow.isDestroyed())
       ? quickLaunchWindow
@@ -2889,16 +3204,28 @@ app.whenReady().then(async () => {
     return res.filePaths[0];
   });
 
-  ipcMain.handle('quick-launch:notify', (_event, { title, body }) => {
+  ipcMain.handle('quick-launch:pick-pdfs', async () => {
+    const parentWin = (quickLaunchWindow && !quickLaunchWindow.isDestroyed())
+      ? quickLaunchWindow
+      : mainWindow;
+    const res = await dialog.showOpenDialog(parentWin || undefined, {
+      title: 'Select PDF Files (Ctrl+Click for multiple)',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'PDF Files', extensions: ['pdf'] }],
+    });
+    if (res.canceled || !res.filePaths?.length) return [];
+    return res.filePaths;
+  });
+
+  ipcMain.handle('notify-banner:close', () => {
+    if (notifyBannerWindow && !notifyBannerWindow.isDestroyed()) {
+      notifyBannerWindow.close();
+    }
+  });
+
+  ipcMain.handle('quick-launch:notify', (_event, { title, body, type, duration }) => {
     try {
-      if (Notification.isSupported()) {
-        const notice = new Notification({
-          title: title || 'ToolCEO',
-          body: body || '',
-          icon: resolveAppIconPath(),
-        });
-        notice.show();
-      }
+      showDesktopBanner({ title, body, type, duration });
       return { ok: true };
     } catch (err) {
       return { ok: false, error: err.message };
@@ -2932,14 +3259,16 @@ app.whenReady().then(async () => {
   _ensureCleanInstallState();
 
   // ── Load either headless Quick-Launch Square or the main window + backend ──
-  if (_pendingQuickConvertFile) {
-    openQuickLaunchWindow(_pendingQuickConvertFile);
+  if (_pendingQuickConvertFiles.length) {
+    // Quick Launch opens standalone without eagerly spawning the Python backend,
+    // registry writers, or icon generators (prevents Defender & CPU spikes on launch).
+    queueQuickConvertFiles(_pendingQuickConvertFiles);
   } else {
     createWindow();
+    startBackend();
+    ensureVaultIcons();           // fire-and-forget — no await
+    registerFileAssociation();    // fire-and-forget
   }
-  startBackend();
-  ensureVaultIcons();           // fire-and-forget — no await
-  registerFileAssociation();    // fire-and-forget
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();

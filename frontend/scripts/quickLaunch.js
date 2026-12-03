@@ -141,10 +141,40 @@ const PDF_QUICK_TOOLS = [
   },
 ];
 
+const MERGE_TOOL = {
+  id: 'merge',
+  label: 'Merge PDF',
+  endpoint: '/api/pdf/merger/merge',
+  outExt: '_merged.pdf',
+  color: '#FF6B6B',
+  bg: 'rgba(255,107,107,0.15)',
+  icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+    <rect x="1" y="3" width="6" height="8" rx="1.2" stroke="currentColor" stroke-width="1.3"/>
+    <rect x="9" y="3" width="6" height="8" rx="1.2" stroke="currentColor" stroke-width="1.3"/>
+    <path d="M7 7h2M10 7l-1.5 2M10 7l-1.5-2" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="4" y="11" width="8" height="3" rx="1" stroke="currentColor" stroke-width="1.2"/>
+  </svg>`,
+};
+
+const DEFAULT_PDF_SVG = `<svg class="ql-center-pdf-svg" viewBox="0 0 90 116" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <rect x="0" y="0" width="90" height="116" fill="#ffffff"/>
+  <polygon points="62,0 90,28 62,28" fill="#e0e0e0"/>
+  <polyline points="62,0 62,28 90,28" fill="none" stroke="#cccccc" stroke-width="1"/>
+  <rect x="0" y="42" width="90" height="26" fill="#FF6B6B"/>
+  <text x="45" y="60" font-family="Arial,sans-serif" font-size="14"
+        font-weight="bold" fill="#ffffff"
+        text-anchor="middle" dominant-baseline="middle">PDF</text>
+  <line x1="12" y1="80" x2="78" y2="80" stroke="#dddddd" stroke-width="2" stroke-linecap="round"/>
+  <line x1="12" y1="89" x2="78" y2="89" stroke="#dddddd" stroke-width="2" stroke-linecap="round"/>
+  <line x1="12" y1="98" x2="55" y2="98" stroke="#dddddd" stroke-width="2" stroke-linecap="round"/>
+</svg>`;
+
 const RING_CIRCUMFERENCE = 2 * Math.PI * 24; // 150.796
 
 let backendUrl = 'http://127.0.0.1:8765';
 let currentFilePath = null;
+let currentFilePaths = [];
+let dragSourceIdx = null;
 let activeSse = null;
 let isConverting = false;
 
@@ -152,8 +182,37 @@ const shellEl = document.getElementById('ql-shell');
 const gridEl = document.getElementById('ql-grid');
 
 let centerTileEl = null;
+let centerFileNameEl = null;
 let ringFillEl = null;
 let ringPctEl = null;
+
+function isMergeMode() {
+  return currentFilePaths.length >= 2;
+}
+
+function updateCenterFileDisplay() {
+  if (!centerTileEl) return;
+  if (isMergeMode()) {
+    centerTileEl.classList.remove('has-file');
+    centerTileEl.classList.add('is-merge-mode');
+    centerTileEl.style.setProperty('--ql-color', MERGE_TOOL.color);
+    centerTileEl.style.setProperty('--ql-bg', MERGE_TOOL.bg);
+    centerTileEl.title = `Merge ${currentFilePaths.length} PDFs into current folder`;
+    return;
+  }
+
+  centerTileEl.classList.remove('is-merge-mode');
+  const hasFile = Boolean(currentFilePath);
+  centerTileEl.classList.toggle('has-file', hasFile);
+  if (hasFile) {
+    const fileName = getBasename(currentFilePath);
+    if (centerFileNameEl) centerFileNameEl.textContent = fileName;
+    centerTileEl.title = `${fileName} (click to close)`;
+  } else {
+    if (centerFileNameEl) centerFileNameEl.textContent = '';
+    centerTileEl.title = 'ToolCEO Quick Launch (click to close)';
+  }
+}
 
 function getBasename(p) {
   return p ? p.split(/[\\/]/).pop() : '';
@@ -164,8 +223,17 @@ function getStem(filename) {
   return dot > 0 ? filename.slice(0, dot) : filename;
 }
 
-function setCurrentFile(filePath) {
-  currentFilePath = filePath || null;
+function setCurrentFiles(filePaths, singlePath = null) {
+  const list = Array.isArray(filePaths) ? filePaths.filter(Boolean) : [];
+  if (!list.length && singlePath) list.push(singlePath);
+  const wasMerge = isMergeMode();
+  currentFilePaths = list;
+  currentFilePath = list[0] || null;
+  if (wasMerge !== isMergeMode() || isMergeMode()) {
+    if (centerTileEl) renderGrid();
+  } else {
+    updateCenterFileDisplay();
+  }
 }
 
 function closeWindow(animate = false) {
@@ -183,15 +251,32 @@ function closeWindow(animate = false) {
 
 function renderGrid() {
   gridEl.innerHTML = '';
+  const mergeMode = isMergeMode();
+  const mergeSlots = currentFilePaths.slice(0, 8);
 
   for (let i = 0; i < 9; i++) {
     if (i === 4) {
-      const center = document.createElement('button');
-      center.type = 'button';
+      const center = document.createElement('div');
+      center.setAttribute('role', 'button');
+      center.tabIndex = 0;
       center.className = 'ql-center-tile';
       center.title = 'ToolCEO Quick Launch (click to close)';
       center.innerHTML = `
+        <button type="button" class="ql-center-close" title="Close Quick Launch" aria-label="Close Quick Launch">
+          <svg width="8" height="8" viewBox="0 0 12 12" fill="none" aria-hidden="true">
+            <line x1="2" y1="2" x2="10" y2="10" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+            <line x1="10" y1="2" x2="2" y2="10" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/>
+          </svg>
+        </button>
         <img src="assets/icon.png" alt="ToolCEO" class="ql-center-logo" />
+        <div class="ql-center-file">
+          <div class="ql-center-pdf-frame">${DEFAULT_PDF_SVG}</div>
+          <span class="ql-center-filename"></span>
+        </div>
+        <div class="ql-center-merge">
+          <span class="ql-tile-icon">${MERGE_TOOL.icon}</span>
+          <span class="ql-tile-label">${MERGE_TOOL.label}</span>
+        </div>
         <div class="ql-ring-wrap">
           <svg class="ql-ring-svg" viewBox="0 0 56 56">
             <circle class="ql-ring-track" cx="28" cy="28" r="24" />
@@ -203,17 +288,93 @@ function renderGrid() {
           </svg>
         </div>
       `;
+      const closeBtn = center.querySelector('.ql-center-close');
+      closeBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!isConverting) closeWindow(true);
+      });
       center.addEventListener('click', () => {
-        if (!isConverting) closeWindow();
+        if (isConverting) return;
+        if (isMergeMode()) {
+          handleMergeClick();
+        } else {
+          closeWindow(true);
+        }
       });
       centerTileEl = center;
+      centerFileNameEl = center.querySelector('.ql-center-filename');
       ringFillEl = center.querySelector('.ql-ring-fill');
       ringPctEl = center.querySelector('.ql-ring-pct');
+      updateCenterFileDisplay();
       gridEl.appendChild(center);
       continue;
     }
 
-    const tool = PDF_QUICK_TOOLS[i < 4 ? i : i - 1];
+    const clockwiseSlotMap = { 0: 0, 1: 1, 2: 2, 5: 3, 8: 4, 7: 5, 6: 6, 3: 7 };
+    const slotIdx = mergeMode ? clockwiseSlotMap[i] : (i < 4 ? i : i - 1);
+
+    if (mergeMode) {
+      const pdfPath = mergeSlots[slotIdx];
+      const tile = document.createElement('div');
+      if (pdfPath) {
+        const fileName = getBasename(pdfPath);
+        tile.className = 'ql-tile ql-pdf-tile';
+        tile.draggable = true;
+        tile.dataset.slotIndex = String(slotIdx);
+        tile.title = `${fileName} (drag to reorder — #${slotIdx + 1})`;
+        tile.innerHTML = `
+          <span class="ql-pdf-order-badge">${slotIdx + 1}</span>
+          <div class="ql-center-pdf-frame">${DEFAULT_PDF_SVG}</div>
+          <span class="ql-pdf-tile-name"></span>
+        `;
+        tile.querySelector('.ql-pdf-tile-name').textContent = fileName;
+
+        tile.addEventListener('dragstart', (e) => {
+          if (isConverting) { e.preventDefault(); return; }
+          dragSourceIdx = slotIdx;
+          tile.classList.add('is-dragging');
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', String(slotIdx));
+          }
+        });
+
+        tile.addEventListener('dragover', (e) => {
+          if (isConverting || dragSourceIdx === null || dragSourceIdx === slotIdx) return;
+          e.preventDefault();
+          if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+          tile.classList.add('is-drag-over');
+        });
+
+        tile.addEventListener('dragleave', () => {
+          tile.classList.remove('is-drag-over');
+        });
+
+        tile.addEventListener('drop', (e) => {
+          e.preventDefault();
+          tile.classList.remove('is-drag-over');
+          if (isConverting || dragSourceIdx === null || dragSourceIdx === slotIdx) return;
+          const [moved] = currentFilePaths.splice(dragSourceIdx, 1);
+          currentFilePaths.splice(slotIdx, 0, moved);
+          currentFilePath = currentFilePaths[0] || null;
+          dragSourceIdx = null;
+          renderGrid();
+        });
+
+        tile.addEventListener('dragend', () => {
+          dragSourceIdx = null;
+          tile.classList.remove('is-dragging');
+          gridEl.querySelectorAll('.ql-pdf-tile.is-drag-over').forEach((el) => el.classList.remove('is-drag-over'));
+        });
+      } else {
+        tile.className = 'ql-tile ql-empty-slot';
+        tile.setAttribute('aria-hidden', 'true');
+      }
+      gridEl.appendChild(tile);
+      continue;
+    }
+
+    const tool = PDF_QUICK_TOOLS[slotIdx];
     const tile = document.createElement('button');
     tile.type = 'button';
     tile.className = 'ql-tile';
@@ -275,7 +436,10 @@ async function arrayBufferToBase64(buffer) {
   return btoa(binary);
 }
 
-async function waitForBackendReady(maxWaitMs = 8000) {
+async function waitForBackendReady(maxWaitMs = 12000) {
+  try {
+    await window.toolceo?.ensureQuickLaunchBackend?.();
+  } catch (_) {}
   const started = Date.now();
   while (Date.now() - started < maxWaitMs) {
     try {
@@ -285,6 +449,158 @@ async function waitForBackendReady(maxWaitMs = 8000) {
     await new Promise((r) => setTimeout(r, 250));
   }
   return false;
+}
+
+function trackJobAndSave({ tool, fd, primaryFilePath, defaultOutName }) {
+  return (async () => {
+    setCenterProgress(12);
+
+    let jobId;
+    try {
+      const res = await fetch(`${backendUrl}${tool.endpoint}`, { method: 'POST', body: fd });
+      const json = await res.json();
+      if (!res.ok) {
+        const detail = json.detail;
+        const msg = Array.isArray(detail)
+          ? detail.map((d) => d.msg || JSON.stringify(d)).join('; ')
+          : (typeof detail === 'string' ? detail : `Server error ${res.status}`);
+        throw new Error(msg);
+      }
+      jobId = json.job_id;
+    } catch (err) {
+      window.toolceo?.showQuickLaunchNotice?.({
+        title: `${tool.label} Failed`,
+        body: err.message || 'Could not start conversion.',
+      });
+      exitCenterProgressMode();
+      return;
+    }
+
+    const sse = new EventSource(`${backendUrl}/api/progress/${jobId}`);
+    activeSse = sse;
+    let lastPct = 12;
+
+    sse.onmessage = async (event) => {
+      let data;
+      try { data = JSON.parse(event.data); } catch { return; }
+
+      const { state, progress, error } = data;
+      const pct = typeof progress === 'number' ? Math.max(lastPct, progress) : lastPct;
+      lastPct = pct;
+
+      if (state === 'running' || state === 'pending') {
+        setCenterProgress(Math.max(12, Math.min(92, pct)));
+        return;
+      }
+
+      sse.close();
+      activeSse = null;
+
+      if (state === 'done') {
+        setCenterProgress(96);
+        try {
+          const dlRes = await fetch(`${backendUrl}/api/download/${jobId}`);
+          if (!dlRes.ok) throw new Error(`Download failed (${dlRes.status})`);
+          const buf = await dlRes.arrayBuffer();
+          const base64 = await arrayBufferToBase64(buf);
+          const outName = data.filename || defaultOutName;
+
+          const saveRes = await window.toolceo.saveQuickLaunchOutput({
+            inputFilePath: primaryFilePath,
+            outputFilename: outName,
+            base64Data: base64,
+          });
+
+          if (!saveRes?.ok) throw new Error(saveRes?.error || 'Could not save output file');
+
+          setCenterProgress(100);
+          centerTileEl.classList.add('is-done');
+          setTimeout(() => closeWindow(true), 1100);
+        } catch (err) {
+          window.toolceo?.showQuickLaunchNotice?.({
+            title: `${tool.label} Failed`,
+            body: err.message || 'Failed to save output file.',
+          });
+          exitCenterProgressMode();
+        }
+        return;
+      }
+
+      if (state === 'error') {
+        window.toolceo?.showQuickLaunchNotice?.({
+          title: `${tool.label} Failed`,
+          body: error || 'Operation failed.',
+        });
+        exitCenterProgressMode();
+      }
+    };
+
+    sse.onerror = () => {
+      sse.close();
+      activeSse = null;
+      window.toolceo?.showQuickLaunchNotice?.({
+        title: 'ToolCEO Engine',
+        body: 'Lost connection to the conversion engine.',
+      });
+      exitCenterProgressMode();
+    };
+  })();
+}
+
+async function handleMergeClick() {
+  if (isConverting || !isMergeMode()) return;
+
+  await loadModuleStatuses();
+  const lockedModuleId = getLockedModuleId(MERGE_TOOL.id);
+  if (lockedModuleId) {
+    const modName = MODULE_INFO[lockedModuleId]?.name || lockedModuleId;
+    window.toolceo?.showQuickLaunchNotice?.({
+      title: 'Module Required — ToolCEO',
+      body: `Please install ${modName} to use ${MERGE_TOOL.label}.`,
+    });
+    return;
+  }
+
+  const primaryPath = currentFilePaths[0];
+  const stem = getStem(getBasename(primaryPath));
+  const outStem = `${stem}_merged`;
+  const defaultOutName = `${outStem}.pdf`;
+
+  enterCenterProgressMode(MERGE_TOOL);
+
+  const backendOk = await waitForBackendReady();
+  if (!backendOk) {
+    window.toolceo?.showQuickLaunchNotice?.({
+      title: 'ToolCEO Engine',
+      body: 'Conversion engine is not ready. Please try again.',
+    });
+    exitCenterProgressMode();
+    return;
+  }
+
+  const fd = new FormData();
+  for (const filePath of currentFilePaths) {
+    const readRes = await window.toolceo.readLocalFile(filePath);
+    if (!readRes?.ok) {
+      window.toolceo?.showQuickLaunchNotice?.({
+        title: 'Merge PDF Failed',
+        body: readRes?.error || `Could not read ${getBasename(filePath)}.`,
+      });
+      exitCenterProgressMode();
+      return;
+    }
+    const blob = new Blob([readRes.buffer], { type: 'application/pdf' });
+    fd.append('files', blob, getBasename(filePath));
+  }
+  fd.append('output_filename', outStem);
+  fd.append('passwords', JSON.stringify(currentFilePaths.map(() => '')));
+
+  await trackJobAndSave({
+    tool: MERGE_TOOL,
+    fd,
+    primaryFilePath: primaryPath,
+    defaultOutName,
+  });
 }
 
 async function handleToolClick(tool) {
@@ -338,113 +654,38 @@ async function handleToolClick(tool) {
   fd.append('file', fileBlob, inputName);
   fd.append('output_filename', stem);
 
-  setCenterProgress(12);
-
-  let jobId;
-  try {
-    const res = await fetch(`${backendUrl}${tool.endpoint}`, { method: 'POST', body: fd });
-    const json = await res.json();
-    if (!res.ok) {
-      const detail = json.detail;
-      const msg = Array.isArray(detail)
-        ? detail.map((d) => d.msg || JSON.stringify(d)).join('; ')
-        : (typeof detail === 'string' ? detail : `Server error ${res.status}`);
-      throw new Error(msg);
-    }
-    jobId = json.job_id;
-  } catch (err) {
-    window.toolceo?.showQuickLaunchNotice?.({
-      title: `${tool.label} Failed`,
-      body: err.message || 'Could not start conversion.',
-    });
-    exitCenterProgressMode();
-    return;
-  }
-
-  const sse = new EventSource(`${backendUrl}/api/progress/${jobId}`);
-  activeSse = sse;
-  let lastPct = 12;
-
-  sse.onmessage = async (event) => {
-    let data;
-    try { data = JSON.parse(event.data); } catch { return; }
-
-    const { state, progress, error } = data;
-    const pct = typeof progress === 'number' ? Math.max(lastPct, progress) : lastPct;
-    lastPct = pct;
-
-    if (state === 'running' || state === 'pending') {
-      setCenterProgress(Math.max(12, Math.min(92, pct)));
-      return;
-    }
-
-    sse.close();
-    activeSse = null;
-
-    if (state === 'done') {
-      setCenterProgress(96);
-      try {
-        const dlRes = await fetch(`${backendUrl}/api/download/${jobId}`);
-        if (!dlRes.ok) throw new Error(`Download failed (${dlRes.status})`);
-        const buf = await dlRes.arrayBuffer();
-        const base64 = await arrayBufferToBase64(buf);
-        const outName = data.filename || defaultOutName;
-
-        const saveRes = await window.toolceo.saveQuickLaunchOutput({
-          inputFilePath: currentFilePath,
-          outputFilename: outName,
-          base64Data: base64,
-        });
-
-        if (!saveRes?.ok) throw new Error(saveRes?.error || 'Could not save output file');
-
-        setCenterProgress(100);
-        centerTileEl.classList.add('is-done');
-        setTimeout(() => closeWindow(true), 1100);
-      } catch (err) {
-        window.toolceo?.showQuickLaunchNotice?.({
-          title: `${tool.label} Failed`,
-          body: err.message || 'Failed to save converted file.',
-        });
-        exitCenterProgressMode();
-      }
-      return;
-    }
-
-    if (state === 'error') {
-      window.toolceo?.showQuickLaunchNotice?.({
-        title: `${tool.label} Failed`,
-        body: error || 'Conversion failed.',
-      });
-      exitCenterProgressMode();
-    }
-  };
-
-  sse.onerror = () => {
-    sse.close();
-    activeSse = null;
-    window.toolceo?.showQuickLaunchNotice?.({
-      title: 'ToolCEO Engine',
-      body: 'Lost connection to the conversion engine.',
-    });
-    exitCenterProgressMode();
-  };
+  await trackJobAndSave({
+    tool,
+    fd,
+    primaryFilePath: currentFilePath,
+    defaultOutName,
+  });
 }
 
 // Event wiring
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !isConverting) closeWindow();
+  if (e.key === 'Escape' && !isConverting) closeWindow(true);
+});
+window.addEventListener('dblclick', () => {
+  if (!isConverting) closeWindow(true);
 });
 document.addEventListener('pointerleave', () => clearAllHover());
 window.addEventListener('blur', () => clearAllHover());
 
-window.toolceo?.onQuickLaunchInit?.(({ filePath, port }) => {
+window.toolceo?.onQuickLaunchInit?.(({ filePath, filePaths, port }) => {
   if (port) backendUrl = `http://127.0.0.1:${port}`;
-  if (filePath) setCurrentFile(filePath);
+  setCurrentFiles(filePaths, filePath);
 });
 
 const params = new URLSearchParams(window.location.search);
 if (params.get('port')) backendUrl = `http://127.0.0.1:${params.get('port')}`;
-if (params.get('file')) setCurrentFile(params.get('file'));
+let initFiles = [];
+if (params.get('files')) {
+  try {
+    const parsed = JSON.parse(params.get('files'));
+    if (Array.isArray(parsed)) initFiles = parsed;
+  } catch (_) {}
+}
+setCurrentFiles(initFiles, params.get('file'));
 
 renderGrid();

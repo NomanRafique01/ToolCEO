@@ -1,0 +1,211 @@
+/* ─────────────────────────────────────────────────────────────
+   notify-banner.css
+   Frameless ToolCEO Desktop Notification Banner
+   Matches ToolCEO dark-teal theme (base.css tokens)
+   ───────────────────────────────────────────────────────────── */
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent !important;
+  overflow: hidden;
+  user-select: none;
+  font-family: var(--font-sans);
+  color: var(--text-primary);
+}
+
+body {
+  padding: 10px 12px 12px 12px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+}
+
+.dnb-shell {
+  width: 100%;
+  animation: dnbSlideIn 220ms var(--ease-out) both;
+  transition: opacity 180ms ease-out, transform 180ms ease-out;
+}
+
+.dnb-shell.is-closing {
+  opacity: 0;
+  transform: translateX(18px) scale(0.97);
+}
+
+@keyframes dnbSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(24px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+.dnb-card {
+  --dnb-accent: #00C4A7;
+  --dnb-accent-soft: rgba(0, 196, 167, 0.14);
+
+  position: relative;
+  width: 100%;
+  min-height: 86px;
+  padding: 15px 16px 16px 16px;
+  box-sizing: border-box;
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(18, 42, 39, 0.98) 0%, rgba(10, 26, 24, 0.98) 100%);
+  border: 1px solid rgba(0, 196, 167, 0.34);
+  box-shadow:
+    0 14px 34px rgba(0, 0, 0, 0.58),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  overflow: hidden;
+}
+
+.dnb-card[data-type='success'] {
+  --dnb-accent: #00E5C0;
+  --dnb-accent-soft: rgba(0, 229, 192, 0.14);
+}
+
+.dnb-card[data-type='warning'] {
+  --dnb-accent: #00C4A7;
+  --dnb-accent-soft: rgba(0, 196, 167, 0.14);
+}
+
+.dnb-card[data-type='error'] {
+  --dnb-accent: #EF4444;
+  --dnb-accent-soft: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.38);
+}
+
+.dnb-card[data-type='info'] {
+  --dnb-accent: #00C4A7;
+  --dnb-accent-soft: rgba(0, 196, 167, 0.14);
+}
+
+/* Clean app icon container (no overlaid badge) */
+.dnb-icon-wrap {
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: rgba(14, 34, 32, 0.98);
+  border: 1px solid rgba(0, 196, 167, 0.25);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dnb-app-icon {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  border-radius: 6px;
+}
+
+/* Inline status icon next to title */
+.dnb-status-badge {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--dnb-accent-soft);
+  border: 1px solid color-mix(in srgb, var(--dnb-accent) 55%, transparent);
+  color: var(--dnb-accent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dnb-status-badge svg {
+  width: 10px;
+  height: 10px;
+  display: block;
+}
+
+/* Text content */
+.dnb-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.dnb-header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.dnb-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dnb-body {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+/* Close button */
+.dnb-close {
+  align-self: flex-start;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+  transition: background-color 120ms ease, color 120ms ease, border-color 120ms ease;
+}
+
+.dnb-close:hover {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: var(--border);
+  color: var(--text-primary);
+}
+
+/* Auto-dismiss progress bar */
+.dnb-progress-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2.5px;
+  background: rgba(255, 255, 255, 0.05);
+  overflow: hidden;
+}
+
+.dnb-progress-bar {
+  width: 100%;
+  height: 100%;
+  background: var(--dnb-accent);
+  transform-origin: left center;
+  transform: scaleX(1);
+}
