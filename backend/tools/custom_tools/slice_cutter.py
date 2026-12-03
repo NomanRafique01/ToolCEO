@@ -14,6 +14,7 @@ Routes (all prefixed /api in main.py):
 
 import io
 import json
+import re
 import uuid
 import time
 from typing import Dict, Optional
@@ -174,6 +175,13 @@ def _clamp_rect(x, y, w, h, img_w, img_h) -> Optional[dict]:
 # Routes
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _safe_stem(filename: Optional[str]) -> str:
+    raw = (filename or "").replace("\\", "/").split("/")[-1]
+    stem = raw.rsplit(".", 1)[0] if "." in raw else raw
+    cleaned = re.sub(r"[^A-Za-z0-9._-]+", "_", stem).strip("._-")
+    return cleaned or "slice-cutter"
+
+
 @router.post("/session", status_code=201)
 async def create_session(image: UploadFile = File(...)):
     data = await image.read()
@@ -185,6 +193,7 @@ async def create_session(image: UploadFile = File(...)):
 
     session = {
         "id": str(uuid.uuid4()),
+        "image_stem": _safe_stem(image.filename),
         "buffer": prepared["buffer"],
         "width": prepared["width"],
         "height": prepared["height"],
@@ -415,11 +424,13 @@ async def export_zip(session_id: str):
         zf.writestr("manifest.json", json.dumps(manifest, indent=2))
 
     zip_bytes = zip_buf.getvalue()
+    zip_filename = f"{s.get('image_stem') or 'slice-cutter'}_assets.zip"
     return Response(
         content=zip_bytes,
         media_type="application/zip",
         headers={
-            "Content-Disposition": 'attachment; filename="slice-cutter-assets.zip"',
+            "Content-Disposition": f'attachment; filename="{zip_filename}"',
+            "Access-Control-Expose-Headers": "Content-Disposition",
             "Cache-Control": "no-store",
         },
     )

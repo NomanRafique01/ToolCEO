@@ -48,6 +48,7 @@ let _mode        = 'rectangular-crop'; // 'rectangular-crop' | 'draw-cut'
 let _drawPoints  = [];
 let _previewOpen = false;
 let _dzObjectUrl = null;   // object URL used in the drop-zone preview card
+let _sourceStem  = 'slice-cutter';
 
 // DOM refs — slice cutter workspace (in explore-section)
 let _workspace   = null;
@@ -169,7 +170,16 @@ function _removeDzPreview() {
 // Upload & session
 // ─────────────────────────────────────────────────────────────────────────────
 
+function _stemOf(name) {
+  const base = String(name || '').replace(/\\/g, '/').split('/').pop() || '';
+  const dot = base.lastIndexOf('.');
+  const raw = dot > 0 ? base.slice(0, dot) : base;
+  const clean = raw.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^[._-]+|[._-]+$/g, '');
+  return clean || 'slice-cutter';
+}
+
 async function _startUpload(file) {
+  _sourceStem = _stemOf(file?.name);
   _setBusy(true);
   _buildWorkspace();   // inject workspace skeleton with loading spinner
 
@@ -823,6 +833,7 @@ async function _downloadZip() {
     removeSliceCutterPanel();
     restoreCustomToolsCard('slice-cutter');
 
+    const zipFilename = `${_sourceStem || 'slice-cutter'}_assets.zip`;
     if (zone) {
       const onReset = () => {
         clearToolFileState('slice-cutter');
@@ -830,7 +841,7 @@ async function _downloadZip() {
         if (tool) setActiveTool({ ...tool });
         restoreCustomToolsCard('slice-cutter');
       };
-      showDownloadBlobCard(zone, blob, 'slice-cutter-assets.zip', SLICE_COLOR, onReset, 'slice-cutter');
+      showDownloadBlobCard(zone, blob, zipFilename, SLICE_COLOR, onReset, 'slice-cutter');
     }
   } catch (err) {
     if (zone) {
