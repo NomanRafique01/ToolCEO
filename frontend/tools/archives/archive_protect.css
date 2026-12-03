@@ -111,11 +111,11 @@
 #archive-protect-panel {
   margin: 18px auto 0;
   width: 100%;
-  max-width: 680px;
+  max-width: clamp(640px, 58vw, 920px);
   background: var(--bg-surface, #0d2321);
   border: 1px solid var(--border, rgba(255,255,255,0.08));
   border-radius: 12px;
-  padding: 16px 20px 20px;
+  padding: clamp(16px, 1.8vw, 26px);
   box-sizing: border-box;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
   opacity: 0;

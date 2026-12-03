@@ -10,9 +10,9 @@
 .tools-grid,
 .fmt-grid {
   display: grid !important;
-  grid-template-columns: repeat(4, 1fr) !important;
+  grid-template-columns: repeat(auto-fill, minmax(clamp(200px, 18vw, 270px), 1fr)) !important;
   grid-auto-rows: 1fr !important;
-  gap: 14px !important;
+  gap: clamp(12px, 1.2vw, 20px) !important;
 }
 
 /* ── 2. Master Card Container ── */
@@ -21,10 +21,10 @@
   position: relative !important;
   box-sizing: border-box !important;
   width: 100% !important;
-  height: 140px !important;
-  min-height: 140px !important;
-  max-height: 140px !important;
-  padding: 14px 16px !important;
+  height: auto !important;
+  min-height: clamp(128px, 13vh, 160px) !important;
+  max-height: none !important;
+  padding: clamp(12px, 1.2vw, 20px) clamp(14px, 1.4vw, 22px) !important;
   border-radius: 12px !important;
   background: var(--bg-card) !important;
   border: 1.5px solid var(--border) !important;
