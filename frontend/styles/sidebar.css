@@ -8,8 +8,8 @@
 
 .logo-icon-wrap {
   flex-shrink: 0;
-  width: 55px;
-  height: 55px;
+  width: clamp(38px, 4.5vh, 52px);
+  height: clamp(38px, 4.5vh, 52px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -17,8 +17,8 @@
 }
 
 .logo-icon {
-  width: 55px;
-  height: 55px;
+  width: clamp(38px, 4.5vh, 52px);
+  height: clamp(38px, 4.5vh, 52px);
   object-fit: contain;
   display: block;
 }
@@ -48,7 +48,7 @@
 .sidebar-nav::-webkit-scrollbar-track { background: transparent; }
 .sidebar-nav::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
 
-.nav-section { margin-top: 28px; }
+.nav-section { margin-top: clamp(16px, 2.4vh, 28px); }
 
 .nav-section-label {
   display: block;
@@ -69,7 +69,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  height: 36px;
+  height: clamp(32px, 3.6vh, 38px);
   padding: 0 12px;
   border-radius: 6px;
   font-size: var(--fs-control);
