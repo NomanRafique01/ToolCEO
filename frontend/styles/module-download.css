@@ -11,8 +11,8 @@
   bottom: 28px;
   right: 28px;
   z-index: 9999;
-  min-width: 360px;
-  width: 380px;
+  min-width: 0;
+  width: min(clamp(320px, 25vw, 420px), calc(100vw - 32px));
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: 12px;

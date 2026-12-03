@@ -7,8 +7,7 @@
 /* ─── HEADER HEIGHT ──────────────────────────────────────── */
 /* Single source of truth — topbar + sidebar logo share this */
 :root {
-  --titlebar-height: 80px;
-  --header-height: 80px;
+  --titlebar-height: var(--header-height);
 }
 
 /* ─── UNIFIED FULL-WIDTH HEADER ──────────────────────────── */
@@ -95,7 +94,7 @@
   background: var(--bg-primary);
   overflow-y: auto;
   scrollbar-gutter: stable;
-  padding: 8px 24px 24px;
+  padding: clamp(10px, 1.4vh, 20px) clamp(18px, 2.4vw, 44px) clamp(20px, 2.5vh, 40px);
 }
 
 #main-content::-webkit-scrollbar       { width: 6px; }
