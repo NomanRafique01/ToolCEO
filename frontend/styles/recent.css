@@ -70,15 +70,9 @@
 /* ── Grid Layout (compact, 5-7 per row) ──────────────────────── */
 .recent-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(clamp(140px, 13vw, 200px), 1fr));
+  gap: clamp(12px, 1.2vw, 18px);
   padding-bottom: 36px;
-}
-
-@media (min-width: 1400px) {
-  .recent-grid {
-    grid-template-columns: repeat(auto-fill, minmax(148px, 1fr));
-  }
 }
 
 /* ── Recent Card ───────────────────────────────────────────────── */
@@ -115,7 +109,7 @@
 /* ── Card Tile (Top Area) ──────────────────────────────────────── */
 .recent-card-tile {
   position: relative;
-  height: 150px;
+  height: clamp(130px, 15vh, 180px);
   width: 100%;
   background: #061714;
   display: flex;

@@ -16,8 +16,6 @@ import { initRecentWidget }         from './recentWidget.js';
 import { initHeaderSearch }         from './headerSearch.js';
 import { initSearchEngine }         from './searchEngine.js';
 
-const loadingStartedAt = performance.now();
-
 document.addEventListener('DOMContentLoaded', () => {
   const { activateNav, navigateToTool } = initNavigation();
   // Pre-warm the offline Fuse.js search index immediately so it is ready
@@ -35,11 +33,4 @@ document.addEventListener('DOMContentLoaded', () => {
   // Register Electron IPC listener for .tceo double-click / CLI open events.
   // navContext is passed so the handler can drive the sidebar navigation.
   initVaultFileHandler({ activateNav });
-
-  const elapsed = performance.now() - loadingStartedAt;
-  const minimumDisplayTime = Math.max(0, 2000 - elapsed);
-  setTimeout(() => {
-    const loadingScreen = document.getElementById('app-loading');
-    if (loadingScreen) loadingScreen.classList.add('is-hidden');
-  }, minimumDisplayTime);
 });

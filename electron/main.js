@@ -17,7 +17,7 @@
 
 'use strict';
 
-const { app, BrowserWindow, ipcMain, dialog, nativeImage, net, Notification, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, nativeImage, net, Notification, shell, screen } = require('electron');
 const path      = require('path');
 const fs        = require('fs');
 const os        = require('os');
@@ -870,22 +870,40 @@ function waitForBackend(url, retries, delay, callback) {
 
 // ─── WINDOW CREATION ──────────────────────────────────────────────────────────
 
+function computeInitialWindowBounds() {
+  const { workArea } = screen.getPrimaryDisplay();
+
+  const width = Math.max(Math.min(1000, workArea.width), Math.round(workArea.width * 0.9));
+  const height = Math.max(Math.min(650, workArea.height), Math.round(workArea.height * 0.92));
+
+  const minWidth = Math.min(1000, width);
+  const minHeight = Math.min(650, height);
+
+  const x = workArea.x + Math.round((workArea.width - width) / 2);
+  const y = workArea.y + Math.round((workArea.height - height) / 2);
+
+  return { x, y, width, height, minWidth, minHeight };
+}
+
 function createWindow() {
   const appIconPath = resolveAppIconPath();
   const iconImage = nativeImage.createFromPath(appIconPath);
+  const bounds = computeInitialWindowBounds();
 
   mainWindow = new BrowserWindow({
-    width: 1200,
-    height: 750,
-    minWidth: 1000,
-    minHeight: 650,
+    x: bounds.x,
+    y: bounds.y,
+    width: bounds.width,
+    height: bounds.height,
+    minWidth: bounds.minWidth,
+    minHeight: bounds.minHeight,
     icon: appIconPath,
     show: false,
     backgroundColor: '#0A1F1C',
     frame: false,
     titleBarStyle: 'hidden',
     titleBarOverlay: {
-      color: '#081918',
+      color: '#0a1a18',
       symbolColor: '#8FAAA6',
       height: 32,
     },
@@ -917,9 +935,6 @@ function createWindow() {
     } catch (_) {}
   }
 
-  // Size the hidden window before the first paint so the desktop cannot show
-  // beside it while Windows completes the maximize transition.
-  mainWindow.maximize();
   mainWindow.loadFile(path.join(__dirname, '..', 'frontend', 'index.html'));
 
   // Open external links securely in the user's default web browser
