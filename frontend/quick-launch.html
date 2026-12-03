@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ToolCEO Quick Launch</title>
+  <link rel="stylesheet" href="styles/base.css" />
+  <link rel="stylesheet" href="styles/quick-launch.css" />
+</head>
+<body>
+  <div class="ql-shell" id="ql-shell">
+    <!-- 3x3 Floating Square Grid (no outer frame or header) -->
+    <div class="ql-grid" id="ql-grid">
+      <!-- Populated dynamically by quickLaunch.js with 8 tools + center ToolCEO tile -->
+    </div>
+
+    <!-- Real-Time Progress Overlay -->
+    <div class="ql-progress-view" id="ql-progress-view" hidden>
+      <div class="ql-progress-icon-wrap" id="ql-progress-icon-wrap"></div>
+      <div class="ql-progress-tool-name" id="ql-progress-tool-name">Converting…</div>
+      <div class="ql-progress-file-label" id="ql-progress-file-label">document.pdf</div>
+
+      <div class="ql-progress-track">
+        <div class="ql-progress-fill" id="ql-progress-fill"></div>
+      </div>
+
+      <div class="ql-progress-meta">
+        <span class="ql-progress-status" id="ql-progress-status">Starting…</span>
+        <span class="ql-progress-pct" id="ql-progress-pct">0%</span>
+      </div>
+
+      <div class="ql-progress-actions" id="ql-progress-actions" hidden>
+        <button type="button" class="ql-action-btn ql-action-btn--primary" id="ql-open-folder-btn">Folder</button>
+        <button type="button" class="ql-action-btn" id="ql-back-btn">Back</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="scripts/quickLaunch.js"></script>
+</body>
+</html>

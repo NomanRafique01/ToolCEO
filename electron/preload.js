@@ -47,6 +47,25 @@ contextBridge.exposeInMainWorld('toolceo', {
     ipcRenderer.on('vault-file-open', handler);
     return () => ipcRenderer.removeListener('vault-file-open', handler);
   },
+
+  // ── Floating Quick-Launch Square ──────────────────────────────────────────────
+  openQuickLaunch: (filePath) =>
+    ipcRenderer.invoke('quick-launch:open', filePath),
+
+  closeQuickLaunch: () =>
+    ipcRenderer.invoke('quick-launch:close'),
+
+  pickPdfForQuickLaunch: () =>
+    ipcRenderer.invoke('quick-launch:pick-pdf'),
+
+  saveQuickLaunchOutput: (payload) =>
+    ipcRenderer.invoke('quick-launch:save-output', payload),
+
+  onQuickLaunchInit: (callback) => {
+    const handler = (_event, payload) => callback(payload);
+    ipcRenderer.on('quick-launch:init', handler);
+    return () => ipcRenderer.removeListener('quick-launch:init', handler);
+  },
 });
 
 // ─── Module management API ────────────────────────────────────────────────────
