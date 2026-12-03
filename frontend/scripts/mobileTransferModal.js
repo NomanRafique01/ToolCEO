@@ -32,6 +32,8 @@ function _deriveToolOptions(tool) {
     output_ext = parts[parts.length - 1];
   } else if (tid === 'image_compressor' || tid.startsWith('archive-')) {
     output_ext = 'zip';
+  } else if (tid === 'slice-cutter') {
+    output_ext = 'png';
   } else if (tid === 'compress' || tid === 'merge' || tid === 'split' || tid === 'encrypt') {
     output_ext = 'pdf';
   }
@@ -55,6 +57,7 @@ function _deriveToolOptions(tool) {
   else if (tid === 'split') action_label = 'Split PDF';
   else if (tid === 'merge') action_label = 'Merge PDF';
   else if (tid === 'encrypt') action_label = 'Encrypt PDF';
+  else if (tid === 'slice-cutter') action_label = 'Slice & Cut';
 
   return {
     action_label,
@@ -409,7 +412,7 @@ export function getToolFormatMeta(tool) {
   }
 
   // 2. Specific Image input tools
-  if (id === 'image_compressor') {
+  if (id === 'image_compressor' || id === 'slice-cutter') {
     return {
       allowed_exts: ['.jpg', '.jpeg', '.png', '.webp', '.avif', '.gif', '.bmp', '.dib', '.tiff', '.tif', '.ico', '.heic', '.heif', '.svg'],
       accept_attr: 'image/*,.jpg,.jpeg,.png,.webp,.avif,.gif,.bmp,.dib,.tiff,.tif,.ico,.heic,.heif,.svg',
@@ -615,6 +618,7 @@ function _mobileFormatLabel(tool) {
 
   // Image categories
   if (id === 'image_compressor') return 'images';
+  if (id === 'slice-cutter') return 'an image';
   if (id.match(/^(jpg|jpeg)(-|$)/) || id === 'jpg') return 'a JPG';
   if (id.match(/^png(-|$)/) || id === 'png') return 'a PNG';
   if (id.match(/^webp(-|$)/) || id === 'webp') return 'a WebP';

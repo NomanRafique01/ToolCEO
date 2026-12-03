@@ -9,6 +9,7 @@ import { getAllDocumentTools } from './documents.js';
 import { getAllImageTools }    from './images.js';
 import { getAllEbookTools }    from './ebooks.js';
 import { getAllArchiveTools }  from './archives.js';
+import { getAllCustomTools }   from './customTools.js';
 
 // ─── Internal State ───────────────────────────────────────────────────────────
 let _fuseInstance = null;
@@ -68,6 +69,10 @@ const SYNONYM_MAP = {
   'ebook':      'ebook epub mobi kindle reader digital book',
   'book':       'ebook epub mobi kindle reader digital',
   'kindle':     'kindle mobi azw3 amazon ebook',
+  'slice':      'slice cutter crop sprite cut image png',
+  'cutter':     'slice cutter crop sprite cut image png',
+  'crop':       'crop slice cutter trim cut image',
+  'custom':     'custom tools slice cutter utility',
 };
 
 // ─── Enrichment ───────────────────────────────────────────────────────────────
@@ -112,7 +117,9 @@ function _buildIndex() {
       .map((t) => _enrich(t, 'ebook', 'eBook'));
     const arcTools = (typeof getAllArchiveTools === 'function' ? getAllArchiveTools() : [])
       .map((t) => _enrich(t, 'archive', 'Archive'));
-    _toolIndex = [...docTools, ...imgTools, ...ebTools, ...arcTools];
+    const customTools = (typeof getAllCustomTools === 'function' ? getAllCustomTools() : [])
+      .map((t) => _enrich(t, 'custom', 'Custom Tools'));
+    _toolIndex = [...docTools, ...imgTools, ...ebTools, ...arcTools, ...customTools];
   } catch (err) {
     console.warn('[SearchEngine] Failed to build tool index:', err);
     _toolIndex = [];
