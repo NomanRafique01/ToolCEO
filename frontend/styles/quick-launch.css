@@ -39,6 +39,12 @@ body {
   align-items: center;
   justify-content: center;
   animation: qlPopIn 150ms var(--ease-out) both;
+  transition: opacity 220ms ease-out, transform 220ms ease-out;
+}
+
+.ql-shell.is-closing {
+  opacity: 0;
+  transform: scale(0.88);
 }
 
 @keyframes qlPopIn {
@@ -60,10 +66,6 @@ body {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   grid-template-rows: repeat(3, minmax(0, 1fr));
   gap: 7px;
-}
-
-.ql-grid[hidden] {
-  display: none;
 }
 
 /* Individual compact square tool tile */
@@ -92,7 +94,8 @@ body {
   transition:
     transform 120ms cubic-bezier(0.22, 1, 0.36, 1),
     border-color 0ms linear,
-    background-color 70ms linear;
+    background-color 70ms linear,
+    opacity 160ms ease-out;
 }
 
 .ql-tile.is-hovered {
@@ -105,6 +108,13 @@ body {
 .ql-tile:active {
   transform: translate3d(0, 0, 0) scale(0.96);
   transition-duration: 75ms;
+}
+
+/* When converting: hide all 8 surrounding tiles, leaving only the center box */
+.ql-grid.is-converting .ql-tile {
+  opacity: 0;
+  transform: translate3d(0, 0, 0) scale(0.8);
+  pointer-events: none;
 }
 
 .ql-tile-icon {
@@ -145,9 +155,11 @@ body {
   -webkit-box-orient: vertical;
 }
 
-/* Center ToolCEO Hub Tile (drag handle + click to close) */
+/* Center ToolCEO Hub Tile (also hosts circular progress & completion tick) */
 .ql-center-tile {
   -webkit-app-region: no-drag;
+  position: relative;
+  z-index: 4;
   width: 100%;
   height: 100%;
   border-radius: 12px;
@@ -158,13 +170,20 @@ body {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: transform var(--duration-fast) var(--ease-out),
-              box-shadow var(--duration-fast) var(--ease-out);
+  padding: 0;
+  transition:
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 140ms ease;
 }
 
 .ql-center-tile:hover {
   transform: scale(1.03);
-  box-shadow: none;
+}
+
+.ql-center-tile.is-converting {
+  border-color: var(--ql-color, #00C4A7);
+  transform: scale(1.06);
+  cursor: default;
 }
 
 .ql-center-logo {
@@ -174,128 +193,78 @@ body {
   border-radius: 8px;
 }
 
-/* Real-Time Progress View (compact square card) */
-.ql-progress-view {
-  -webkit-app-region: drag;
-  width: 100%;
-  height: 100%;
-  border-radius: 16px;
-  background: rgba(10, 26, 24, 0.96);
-  border: 1.5px solid var(--ql-color, var(--accent));
-  box-shadow: none;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 16px;
-  box-sizing: border-box;
-  gap: 8px;
-  text-align: center;
-}
-
-.ql-progress-view[hidden] {
+.ql-center-tile.is-converting .ql-center-logo {
   display: none;
 }
 
-.ql-progress-icon-wrap {
-  width: 40px;
-  height: 40px;
-  border-radius: 11px;
-  background: var(--ql-bg, var(--accent-subtle));
-  color: var(--ql-color, var(--accent));
-  border: 1.5px solid var(--ql-color, var(--accent));
-  display: flex;
+/* Circular Progress Ring inside Center Box */
+.ql-ring-wrap {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  display: none;
   align-items: center;
   justify-content: center;
 }
 
-.ql-progress-icon-wrap svg {
-  width: 21px;
-  height: 21px;
-}
-
-.ql-progress-tool-name {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.ql-progress-file-label {
-  font-size: 10px;
-  color: var(--text-muted);
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.ql-progress-track {
-  width: 100%;
-  height: 7px;
-  border-radius: 999px;
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  overflow: hidden;
-  margin-top: 2px;
-}
-
-.ql-progress-fill {
-  width: 0%;
-  height: 100%;
-  border-radius: 999px;
-  background: var(--ql-color, var(--accent));
-  box-shadow: 0 0 8px color-mix(in srgb, var(--ql-color, var(--accent)) 60%, transparent);
-  transition: width 160ms linear;
-}
-
-.ql-progress-meta {
-  width: 100%;
+.ql-center-tile.is-converting .ql-ring-wrap {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 10px;
-  color: var(--text-muted);
 }
 
-.ql-progress-pct {
+.ql-ring-svg {
+  width: 56px;
+  height: 56px;
+  transform: rotate(-90deg);
+}
+
+.ql-ring-track {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.08);
+  stroke-width: 4;
+}
+
+.ql-ring-fill {
+  fill: none;
+  stroke: var(--ql-color, #00C4A7);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 150.8; /* 2 * PI * 24 */
+  stroke-dashoffset: 150.8;
+  transition: stroke-dashoffset 140ms linear;
+}
+
+.ql-ring-pct {
+  position: absolute;
   font-family: var(--font-mono);
-  font-weight: 500;
-  color: var(--ql-color, var(--accent));
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-primary);
 }
 
-.ql-progress-actions {
-  -webkit-app-region: no-drag;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 4px;
+.ql-tick-svg {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  color: var(--ql-color, #10B981);
+  display: none;
+  animation: qlTickPop 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
-.ql-progress-actions[hidden] {
+.ql-center-tile.is-done .ql-ring-pct {
   display: none;
 }
 
-.ql-action-btn {
-  padding: 5px 11px;
-  border-radius: 7px;
-  border: 1px solid var(--border);
-  background: var(--bg-card);
-  color: var(--text-primary);
-  font-family: var(--font-sans);
-  font-size: 10.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: border-color var(--duration-fast) var(--ease-out),
-              background-color var(--duration-fast) var(--ease-out);
+.ql-center-tile.is-done .ql-tick-svg {
+  display: block;
 }
 
-.ql-action-btn:hover {
-  border-color: var(--border-hover);
-  background: var(--bg-surface-pop);
-}
-
-.ql-action-btn--primary {
-  border-color: var(--ql-color, var(--accent));
-  background: var(--ql-bg, var(--accent-subtle));
-  color: var(--ql-color, var(--accent));
+@keyframes qlTickPop {
+  from {
+    opacity: 0;
+    transform: scale(0.5);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
 }

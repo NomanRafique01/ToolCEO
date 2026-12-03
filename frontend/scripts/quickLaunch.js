@@ -1,9 +1,15 @@
 /**
  * quickLaunch.js
  * Floating 3x3 Quick-Launch Square controller.
- * Uses the exact PDF tool icons, colors, and existing backend endpoints
- * without modifying any backend conversion logic.
+ * - Checks modulelock.js before starting conversion; shows a professional
+ *   notification if the required module is not installed.
+ * - Hides the 8 surrounding tiles during conversion and renders a circular
+ *   progress bar inside the central box matching the tool's accent color.
+ * - Shows a checkmark tick on completion, saves silently to the input file's
+ *   directory, and auto-closes.
  */
+
+import { loadModuleStatuses, getLockedModuleId, MODULE_INFO } from './modulelock.js';
 
 const PDF_QUICK_TOOLS = [
   {
@@ -71,7 +77,7 @@ const PDF_QUICK_TOOLS = [
       <line x1="13" y1="5" x2="13" y2="9" stroke="currentColor" stroke-width="1" stroke-linecap="round"/>
     </svg>`,
   },
-  // Slot 4 (center) is reserved for the ToolCEO hub tile
+  // Slot 4 (center) is reserved for the ToolCEO hub / circular progress tile
   {
     id: 'pdf-word',
     label: 'PDF to Word',
@@ -135,23 +141,19 @@ const PDF_QUICK_TOOLS = [
   },
 ];
 
+const RING_CIRCUMFERENCE = 2 * Math.PI * 24; // 150.796
+
 let backendUrl = 'http://127.0.0.1:8765';
 let currentFilePath = null;
-let savedOutputPath = null;
 let activeSse = null;
+let isConverting = false;
 
+const shellEl = document.getElementById('ql-shell');
 const gridEl = document.getElementById('ql-grid');
 
-const progressViewEl = document.getElementById('ql-progress-view');
-const progressIconEl = document.getElementById('ql-progress-icon-wrap');
-const progressToolEl = document.getElementById('ql-progress-tool-name');
-const progressFileEl = document.getElementById('ql-progress-file-label');
-const progressFillEl = document.getElementById('ql-progress-fill');
-const progressStatusEl = document.getElementById('ql-progress-status');
-const progressPctEl = document.getElementById('ql-progress-pct');
-const progressActionsEl = document.getElementById('ql-progress-actions');
-const openFolderBtnEl = document.getElementById('ql-open-folder-btn');
-const backBtnEl = document.getElementById('ql-back-btn');
+let centerTileEl = null;
+let ringFillEl = null;
+let ringPctEl = null;
 
 function getBasename(p) {
   return p ? p.split(/[\\/]/).pop() : '';
@@ -166,26 +168,47 @@ function setCurrentFile(filePath) {
   currentFilePath = filePath || null;
 }
 
-function closeWindow() {
+function closeWindow(animate = false) {
   if (activeSse) {
     try { activeSse.close(); } catch (_) {}
     activeSse = null;
   }
-  window.toolceo?.closeQuickLaunch?.();
+  if (animate) {
+    shellEl.classList.add('is-closing');
+    setTimeout(() => window.toolceo?.closeQuickLaunch?.(), 220);
+  } else {
+    window.toolceo?.closeQuickLaunch?.();
+  }
 }
 
 function renderGrid() {
   gridEl.innerHTML = '';
 
-  // 9 cells: indices 0..3 = tools[0..3], index 4 = center logo, indices 5..8 = tools[4..7]
   for (let i = 0; i < 9; i++) {
     if (i === 4) {
       const center = document.createElement('button');
       center.type = 'button';
       center.className = 'ql-center-tile';
       center.title = 'ToolCEO Quick Launch (click to close)';
-      center.innerHTML = `<img src="assets/icon.png" alt="ToolCEO" class="ql-center-logo" />`;
-      center.addEventListener('click', closeWindow);
+      center.innerHTML = `
+        <img src="assets/icon.png" alt="ToolCEO" class="ql-center-logo" />
+        <div class="ql-ring-wrap">
+          <svg class="ql-ring-svg" viewBox="0 0 56 56">
+            <circle class="ql-ring-track" cx="28" cy="28" r="24" />
+            <circle class="ql-ring-fill" cx="28" cy="28" r="24" />
+          </svg>
+          <span class="ql-ring-pct">0%</span>
+          <svg class="ql-tick-svg" viewBox="0 0 24 24" fill="none">
+            <path d="M5 12.5L9.5 17L19 7.5" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+      `;
+      center.addEventListener('click', () => {
+        if (!isConverting) closeWindow();
+      });
+      centerTileEl = center;
+      ringFillEl = center.querySelector('.ql-ring-fill');
+      ringPctEl = center.querySelector('.ql-ring-pct');
       gridEl.appendChild(center);
       continue;
     }
@@ -201,6 +224,7 @@ function renderGrid() {
       <span class="ql-tile-label">${tool.label}</span>
     `;
     tile.addEventListener('pointerenter', () => {
+      if (isConverting) return;
       clearAllHover(tile);
       tile.classList.add('is-hovered');
     });
@@ -218,34 +242,27 @@ function clearAllHover(exceptTile = null) {
   });
 }
 
-function showProgressView(tool, filename) {
-  gridEl.hidden = true;
-  progressViewEl.hidden = false;
-  progressActionsEl.hidden = true;
-  savedOutputPath = null;
-
-  progressViewEl.style.setProperty('--ql-color', tool.color);
-  progressViewEl.style.setProperty('--ql-bg', tool.bg);
-  progressIconEl.innerHTML = tool.icon;
-  progressToolEl.textContent = tool.label;
-  progressFileEl.textContent = filename;
-  setProgress(5, 'Preparing…');
+function enterCenterProgressMode(tool) {
+  isConverting = true;
+  clearAllHover();
+  gridEl.classList.add('is-converting');
+  centerTileEl.style.setProperty('--ql-color', tool.color);
+  centerTileEl.classList.remove('is-done');
+  centerTileEl.classList.add('is-converting');
+  setCenterProgress(5);
 }
 
-function setProgress(pct, statusText) {
+function setCenterProgress(pct) {
   const clamped = Math.max(0, Math.min(100, Math.round(pct)));
-  progressFillEl.style.width = `${clamped}%`;
-  progressPctEl.textContent = `${clamped}%`;
-  if (statusText) progressStatusEl.textContent = statusText;
+  const offset = RING_CIRCUMFERENCE * (1 - clamped / 100);
+  if (ringFillEl) ringFillEl.style.strokeDashoffset = String(offset);
+  if (ringPctEl) ringPctEl.textContent = `${clamped}%`;
 }
 
-function showGridView() {
-  if (activeSse) {
-    try { activeSse.close(); } catch (_) {}
-    activeSse = null;
-  }
-  progressViewEl.hidden = true;
-  gridEl.hidden = false;
+function exitCenterProgressMode() {
+  isConverting = false;
+  gridEl.classList.remove('is-converting');
+  centerTileEl.classList.remove('is-converting', 'is-done');
 }
 
 async function arrayBufferToBase64(buffer) {
@@ -258,9 +275,35 @@ async function arrayBufferToBase64(buffer) {
   return btoa(binary);
 }
 
+async function waitForBackendReady(maxWaitMs = 8000) {
+  const started = Date.now();
+  while (Date.now() - started < maxWaitMs) {
+    try {
+      const res = await fetch(`${backendUrl}/health`);
+      if (res.ok) return true;
+    } catch (_) {}
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return false;
+}
+
 async function handleToolClick(tool) {
+  if (isConverting) return;
+
+  // 1. Check module lock status first
+  await loadModuleStatuses();
+  const lockedModuleId = getLockedModuleId(tool.id);
+  if (lockedModuleId) {
+    const modName = MODULE_INFO[lockedModuleId]?.name || lockedModuleId;
+    window.toolceo?.showQuickLaunchNotice?.({
+      title: 'Module Required — ToolCEO',
+      body: `Please install ${modName} to use ${tool.label}.`,
+    });
+    return;
+  }
+
+  // 2. Preview/test mode without an attached file: do not open a file picker
   if (!currentFilePath) {
-    // No PDF attached yet (preview/test mode) — do not open a file picker.
     return;
   }
 
@@ -268,14 +311,25 @@ async function handleToolClick(tool) {
   const stem = getStem(inputName);
   const defaultOutName = `${stem}${tool.outExt}`;
 
-  showProgressView(tool, inputName);
+  enterCenterProgressMode(tool);
 
-  // Read local PDF bytes via Electron IPC
+  const backendOk = await waitForBackendReady();
+  if (!backendOk) {
+    window.toolceo?.showQuickLaunchNotice?.({
+      title: 'ToolCEO Engine',
+      body: 'Conversion engine is not ready. Please try again.',
+    });
+    exitCenterProgressMode();
+    return;
+  }
+
   const readRes = await window.toolceo.readLocalFile(currentFilePath);
   if (!readRes?.ok) {
-    setProgress(0, `Read failed: ${readRes?.error || 'Cannot open file'}`);
-    progressActionsEl.hidden = false;
-    openFolderBtnEl.hidden = true;
+    window.toolceo?.showQuickLaunchNotice?.({
+      title: 'Conversion Failed',
+      body: readRes?.error || 'Could not read the selected PDF file.',
+    });
+    exitCenterProgressMode();
     return;
   }
 
@@ -284,7 +338,7 @@ async function handleToolClick(tool) {
   fd.append('file', fileBlob, inputName);
   fd.append('output_filename', stem);
 
-  setProgress(10, 'Uploading to engine…');
+  setCenterProgress(12);
 
   let jobId;
   try {
@@ -299,15 +353,17 @@ async function handleToolClick(tool) {
     }
     jobId = json.job_id;
   } catch (err) {
-    setProgress(0, `Failed: ${err.message}`);
-    progressActionsEl.hidden = false;
-    openFolderBtnEl.hidden = true;
+    window.toolceo?.showQuickLaunchNotice?.({
+      title: `${tool.label} Failed`,
+      body: err.message || 'Could not start conversion.',
+    });
+    exitCenterProgressMode();
     return;
   }
 
   const sse = new EventSource(`${backendUrl}/api/progress/${jobId}`);
   activeSse = sse;
-  let lastPct = 10;
+  let lastPct = 12;
 
   sse.onmessage = async (event) => {
     let data;
@@ -318,7 +374,7 @@ async function handleToolClick(tool) {
     lastPct = pct;
 
     if (state === 'running' || state === 'pending') {
-      setProgress(Math.max(10, Math.min(92, pct)), 'Converting…');
+      setCenterProgress(Math.max(12, Math.min(92, pct)));
       return;
     }
 
@@ -326,7 +382,7 @@ async function handleToolClick(tool) {
     activeSse = null;
 
     if (state === 'done') {
-      setProgress(96, 'Saving to folder…');
+      setCenterProgress(96);
       try {
         const dlRes = await fetch(`${backendUrl}/api/download/${jobId}`);
         if (!dlRes.ok) throw new Error(`Download failed (${dlRes.status})`);
@@ -340,55 +396,53 @@ async function handleToolClick(tool) {
           base64Data: base64,
         });
 
-        if (!saveRes?.ok) throw new Error(saveRes?.error || 'Could not save file');
+        if (!saveRes?.ok) throw new Error(saveRes?.error || 'Could not save output file');
 
-        savedOutputPath = saveRes.savedPath;
-        setProgress(100, `Saved: ${getBasename(savedOutputPath)}`);
-        openFolderBtnEl.hidden = false;
-        progressActionsEl.hidden = false;
+        setCenterProgress(100);
+        centerTileEl.classList.add('is-done');
+        setTimeout(() => closeWindow(true), 1100);
       } catch (err) {
-        setProgress(0, `Save failed: ${err.message}`);
-        openFolderBtnEl.hidden = true;
-        progressActionsEl.hidden = false;
+        window.toolceo?.showQuickLaunchNotice?.({
+          title: `${tool.label} Failed`,
+          body: err.message || 'Failed to save converted file.',
+        });
+        exitCenterProgressMode();
       }
       return;
     }
 
     if (state === 'error') {
-      setProgress(0, error || 'Conversion failed');
-      openFolderBtnEl.hidden = true;
-      progressActionsEl.hidden = false;
+      window.toolceo?.showQuickLaunchNotice?.({
+        title: `${tool.label} Failed`,
+        body: error || 'Conversion failed.',
+      });
+      exitCenterProgressMode();
     }
   };
 
   sse.onerror = () => {
     sse.close();
     activeSse = null;
-    setProgress(0, 'Lost connection to backend');
-    openFolderBtnEl.hidden = true;
-    progressActionsEl.hidden = false;
+    window.toolceo?.showQuickLaunchNotice?.({
+      title: 'ToolCEO Engine',
+      body: 'Lost connection to the conversion engine.',
+    });
+    exitCenterProgressMode();
   };
 }
 
 // Event wiring
-backBtnEl.addEventListener('click', showGridView);
-openFolderBtnEl.addEventListener('click', () => {
-  if (savedOutputPath) window.toolceo?.showItemInFolder?.(savedOutputPath);
-});
-
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape') closeWindow();
+  if (e.key === 'Escape' && !isConverting) closeWindow();
 });
 document.addEventListener('pointerleave', () => clearAllHover());
 window.addEventListener('blur', () => clearAllHover());
 
-// Listen for file updates from main process
 window.toolceo?.onQuickLaunchInit?.(({ filePath, port }) => {
   if (port) backendUrl = `http://127.0.0.1:${port}`;
   if (filePath) setCurrentFile(filePath);
 });
 
-// Parse initial query params
 const params = new URLSearchParams(window.location.search);
 if (params.get('port')) backendUrl = `http://127.0.0.1:${params.get('port')}`;
 if (params.get('file')) setCurrentFile(params.get('file'));

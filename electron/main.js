@@ -722,9 +722,29 @@ function runCmd(cmd, args) {
  * Registers .tceo file association for the current OS.
  * Fire-and-forget — failures are logged but never crash the app.
  */
+async function registerWindowsPdfContextMenu() {
+  if (!IS_WIN || !app.isPackaged) return;
+  const exePath = process.execPath;
+  const iconPath = resolveAppIconPath();
+  const baseKey = 'HKCU\\Software\\Classes\\SystemFileAssociations\\.pdf\\shell\\ToolCEOConvert';
+  const cmdKey = `${baseKey}\\command`;
+  const runReg = (args) => new Promise((resolve) => {
+    execFile('reg', args, { windowsHide: true }, () => resolve());
+  });
+  await runReg(['add', baseKey, '/ve', '/d', 'Convert with ToolCEO', '/f']);
+  await runReg(['add', baseKey, '/v', 'Position', '/t', 'REG_SZ', '/d', 'Top', '/f']);
+  if (fs.existsSync(iconPath)) {
+    await runReg(['add', baseKey, '/v', 'Icon', '/t', 'REG_SZ', '/d', `${iconPath},0`, '/f']);
+  }
+  await runReg(['add', cmdKey, '/ve', '/d', `"${exePath}" --quick-convert "%1"`, '/f']);
+}
+
 async function registerFileAssociation() {
   try {
-    if (IS_WIN)   await registerWindowsFileAssociation();
+    if (IS_WIN) {
+      await registerWindowsFileAssociation();
+      await registerWindowsPdfContextMenu();
+    }
     if (IS_LINUX) await registerLinuxFileAssociation();
     if (IS_MAC)   await registerMacosFileAssociation();
   } catch (err) {
@@ -2862,6 +2882,22 @@ app.whenReady().then(async () => {
     });
     if (res.canceled || !res.filePaths?.length) return null;
     return res.filePaths[0];
+  });
+
+  ipcMain.handle('quick-launch:notify', (_event, { title, body }) => {
+    try {
+      if (Notification.isSupported()) {
+        const notice = new Notification({
+          title: title || 'ToolCEO',
+          body: body || '',
+          icon: resolveAppIconPath(),
+        });
+        notice.show();
+      }
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
   });
 
   ipcMain.handle('quick-launch:save-output', (_event, { inputFilePath, outputFilename, base64Data }) => {

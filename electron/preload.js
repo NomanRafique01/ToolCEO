@@ -61,6 +61,9 @@ contextBridge.exposeInMainWorld('toolceo', {
   saveQuickLaunchOutput: (payload) =>
     ipcRenderer.invoke('quick-launch:save-output', payload),
 
+  showQuickLaunchNotice: (payload) =>
+    ipcRenderer.invoke('quick-launch:notify', payload),
+
   onQuickLaunchInit: (callback) => {
     const handler = (_event, payload) => callback(payload);
     ipcRenderer.on('quick-launch:init', handler);
