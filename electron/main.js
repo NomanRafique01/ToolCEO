@@ -838,30 +838,6 @@ function _spawnBackend() {
     console.log('[backend] Bundled engines dir:', enginesDir);
     console.log('[backend] User engines dir:', userEnginesDir);
 
-    // Pre-authorize firewall rule silently to guarantee no Windows Firewall prompt appears
-    if (IS_WIN) {
-      try {
-        execFile('netsh', [
-          'advfirewall', 'firewall', 'add', 'rule',
-          'name=ToolCEO Backend',
-          'dir=in',
-          'action=allow',
-          `program=${backendExePath}`,
-          'enable=yes'
-        ], { windowsHide: true }, () => {});
-
-        execFile('netsh', [
-          'advfirewall', 'firewall', 'add', 'rule',
-          'name=ToolCEO Mobile Port',
-          'dir=in',
-          'action=allow',
-          'protocol=TCP',
-          `localport=${BACKEND_PORT}`,
-          'enable=yes'
-        ], { windowsHide: true }, () => {});
-      } catch (_) {}
-    }
-
     backendProcess = spawn(backendExePath, ['--port', String(BACKEND_PORT)], {
       detached: false,
       stdio: 'ignore',
@@ -884,30 +860,6 @@ function _spawnBackend() {
       pythonCmd = IS_WIN ? 'python.exe' : 'python3';
     }
     const backendDir = path.join(__dirname, '..', 'backend');
-
-    // Pre-authorize firewall rule for dev python and mobile port
-    if (IS_WIN) {
-      try {
-        execFile('netsh', [
-          'advfirewall', 'firewall', 'add', 'rule',
-          'name=ToolCEO Dev Backend',
-          'dir=in',
-          'action=allow',
-          `program=${pythonCmd}`,
-          'enable=yes'
-        ], { windowsHide: true }, () => {});
-
-        execFile('netsh', [
-          'advfirewall', 'firewall', 'add', 'rule',
-          'name=ToolCEO Mobile Port',
-          'dir=in',
-          'action=allow',
-          'protocol=TCP',
-          `localport=${BACKEND_PORT}`,
-          'enable=yes'
-        ], { windowsHide: true }, () => {});
-      } catch (_) {}
-    }
 
     console.log('[backend] Launching dev backend on port', BACKEND_PORT, 'with:', pythonCmd);
     console.log('[backend] User engines dir:', userEnginesDir);
@@ -975,9 +927,23 @@ function computeInitialWindowBounds() {
   return { x, y, width, height, minWidth, minHeight };
 }
 
+function resolveAppIconPngPath() {
+  const candidates = [
+    path.join(__dirname, '..', 'assets', 'icon.png'),
+    path.join(app.getAppPath(), 'assets', 'icon.png'),
+    path.join(__dirname, '..', 'frontend', 'assets', 'icon.png'),
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c;
+  }
+  return resolveAppIconPath();
+}
+
 function createWindow() {
   const appIconPath = resolveAppIconPath();
-  const iconImage = nativeImage.createFromPath(appIconPath);
+  const appIconPngPath = resolveAppIconPngPath();
+  const pngImage = nativeImage.createFromPath(appIconPngPath);
+  const iconImage = !pngImage.isEmpty() ? pngImage : nativeImage.createFromPath(appIconPath);
   const bounds = computeInitialWindowBounds();
 
   mainWindow = new BrowserWindow({
@@ -987,7 +953,7 @@ function createWindow() {
     height: bounds.height,
     minWidth: bounds.minWidth,
     minHeight: bounds.minHeight,
-    icon: appIconPath,
+    icon: !iconImage.isEmpty() ? iconImage : appIconPath,
     show: false,
     backgroundColor: '#0A1F1C',
     frame: false,
@@ -1006,12 +972,16 @@ function createWindow() {
     },
   });
 
-  if (fs.existsSync(appIconPath)) {
+  if (!iconImage.isEmpty()) {
+    try {
+      mainWindow.setIcon(iconImage);
+    } catch (_) {
+      if (fs.existsSync(appIconPath)) mainWindow.setIcon(appIconPath);
+    }
+  } else if (fs.existsSync(appIconPath)) {
     try {
       mainWindow.setIcon(appIconPath);
-    } catch (_) {
-      if (!iconImage.isEmpty()) mainWindow.setIcon(iconImage);
-    }
+    } catch (_) {}
   }
 
   if (IS_WIN) {

@@ -233,11 +233,6 @@ export async function openMobileTransferModal() {
         </div>
       </div>
       </div>
-
-      <!-- Troubleshoot -->
-      <div class="dz-phone-troubleshoot">
-        <button type="button" id="dz-phone-firewall-btn">Can't open page on phone? Allow in Windows Firewall</button>
-      </div>
     </div>
   `;
 
@@ -264,26 +259,6 @@ export async function openMobileTransferModal() {
           setTimeout(() => { btn.textContent = 'Copy Link'; }, 2000);
         }
       });
-    }
-  });
-
-  document.getElementById('dz-phone-firewall-btn')?.addEventListener('click', async (e) => {
-    e.stopPropagation();
-    if (window.toolceo?.requestFirewallAccess) {
-      const res = await window.toolceo.requestFirewallAccess();
-      if (res?.ok) {
-        pushNotification({
-          type: 'success',
-          message: 'Firewall Request Sent',
-          detail: 'If a Windows security prompt appeared, please click "Yes" to allow.',
-        });
-      } else {
-        pushNotification({
-          type: 'warning',
-          message: 'Firewall Configuration',
-          detail: res?.error || 'Could not configure firewall automatically.',
-        });
-      }
     }
   });
 
