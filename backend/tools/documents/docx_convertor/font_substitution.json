@@ -1,0 +1,17 @@
+{
+  "_comment": "Deliberate font-substitution map used when a DOCX font (including resolved theme fonts like Aptos / Aptos Display) is neither installed on the system, bundled in fonts/, nor embedded inside the DOCX.",
+  "substitutions": {
+    "Aptos Display": ["Calibri", "Carlito", "Liberation Sans", "DejaVu Sans"],
+    "Aptos": ["Calibri", "Carlito", "Liberation Sans", "DejaVu Sans"],
+    "Aptos Serif": ["Cambria", "Caladea", "Liberation Serif", "DejaVu Serif"],
+    "Aptos Narrow": ["Calibri", "Carlito", "Liberation Sans", "DejaVu Sans"],
+    "Aptos Mono": ["Consolas", "DejaVu Sans Mono", "Liberation Mono"],
+    "Calibri": ["Carlito", "Liberation Sans", "DejaVu Sans"],
+    "Calibri Light": ["Calibri", "Carlito", "Liberation Sans", "DejaVu Sans"],
+    "Cambria": ["Caladea", "Liberation Serif", "DejaVu Serif"],
+    "Segoe UI": ["Calibri", "Liberation Sans", "DejaVu Sans"],
+    "Cambria Math": ["Cambria", "DejaVu Serif"]
+  },
+  "global_default": "Calibri",
+  "global_default_fallbacks": ["Carlito", "Liberation Sans", "DejaVu Sans", "Arial"]
+}
