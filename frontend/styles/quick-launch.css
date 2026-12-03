@@ -20,7 +20,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 12px;
+  padding: 14px;
   box-sizing: border-box;
 }
 
@@ -91,11 +91,11 @@ body {
   transform: translate3d(0, 0, 0) scale(1);
   transition:
     transform 120ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-color 75ms linear,
-    background-color 75ms linear;
+    border-color 0ms linear,
+    background-color 70ms linear;
 }
 
-.ql-tile:hover {
+.ql-tile.is-hovered {
   z-index: 3;
   border-color: var(--ql-color, var(--accent));
   background: color-mix(in srgb, var(--ql-color, var(--accent)) 14%, #0f2523);
@@ -121,7 +121,7 @@ body {
   transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.ql-tile:hover .ql-tile-icon {
+.ql-tile.is-hovered .ql-tile-icon {
   transform: translate3d(0, -1px, 0) scale(1.05);
 }
 

@@ -200,9 +200,22 @@ function renderGrid() {
       <span class="ql-tile-icon">${tool.icon}</span>
       <span class="ql-tile-label">${tool.label}</span>
     `;
+    tile.addEventListener('pointerenter', () => {
+      clearAllHover(tile);
+      tile.classList.add('is-hovered');
+    });
+    tile.addEventListener('pointerleave', () => {
+      tile.classList.remove('is-hovered');
+    });
     tile.addEventListener('click', () => handleToolClick(tool));
     gridEl.appendChild(tile);
   }
+}
+
+function clearAllHover(exceptTile = null) {
+  gridEl.querySelectorAll('.ql-tile.is-hovered').forEach((el) => {
+    if (el !== exceptTile) el.classList.remove('is-hovered');
+  });
 }
 
 function showProgressView(tool, filename) {
@@ -366,6 +379,8 @@ openFolderBtnEl.addEventListener('click', () => {
 window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') closeWindow();
 });
+document.addEventListener('pointerleave', () => clearAllHover());
+window.addEventListener('blur', () => clearAllHover());
 
 // Listen for file updates from main process
 window.toolceo?.onQuickLaunchInit?.(({ filePath, port }) => {
