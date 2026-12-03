@@ -997,8 +997,8 @@ function openQuickLaunchWindow(filePath = null) {
     return;
   }
 
-  const winWidth = 268;
-  const winHeight = 268;
+  const winWidth = 276;
+  const winHeight = 276;
 
   let posX;
   let posY;
