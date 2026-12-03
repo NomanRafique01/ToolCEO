@@ -32,7 +32,7 @@ if (process.platform === 'win32') {
 
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
-env.TOOLCEO_CLEAN_ON_START = '1';
+// Preserve installed modules across `npm start`; pass TOOLCEO_CLEAN_ON_START=1 explicitly to reset.
 
 const args = process.argv.slice(2);
 if (args.length === 0) {
