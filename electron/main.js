@@ -167,9 +167,15 @@ function extractTceoPath(argv) {
 }
 
 function extractQuickConvertPath(argv) {
-  const idx = argv.indexOf('--quick-convert');
-  if (idx !== -1 && argv[idx + 1] && !argv[idx + 1].startsWith('-')) {
-    return argv[idx + 1];
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (arg === '--quick-convert' && argv[i + 1] && !argv[i + 1].startsWith('-')) {
+      return argv[i + 1];
+    }
+    if (arg.startsWith('--quick-convert=')) {
+      const val = arg.slice('--quick-convert='.length).replace(/^"|"$/g, '');
+      if (val) return val;
+    }
   }
   return null;
 }
@@ -177,10 +183,9 @@ function extractQuickConvertPath(argv) {
 // Capture any .tceo or --quick-convert path present at cold-start, before app is ready.
 // In dev mode:      argv = [electron, '.', ...extra-args]
 // In packaged mode: argv = [ToolCEO.exe, ...extra-args]
-// We skip index 0 (exe) and index 1 (app dir / main script) to avoid
-// accidentally treating the app root as a vault file path.
-_pendingVaultFile = extractTceoPath(process.argv.slice(2));
-_pendingQuickConvertFile = extractQuickConvertPath(process.argv.slice(2));
+// Scan from index 1 so packaged mode (--quick-convert at argv[1]) is never skipped.
+_pendingVaultFile = extractTceoPath(process.argv.slice(1));
+_pendingQuickConvertFile = extractQuickConvertPath(process.argv.slice(1));
 
 // ─── SECOND-INSTANCE: already running, user opened another .tceo or quick-convert ──
 
