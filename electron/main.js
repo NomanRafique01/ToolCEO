@@ -125,10 +125,13 @@ const LINUX_MIME_ICON_DEST = path.join(LINUX_MIME_ICON_DIR, 'application-x-tceo.
 // ─── STATE ─────────────────────────────────────────────────────────────────────
 
 let mainWindow     = null;
+let quickLaunchWindow = null;
 let backendProcess = null;
 
 /** .tceo path queued before the window was ready (cold-start or second-instance). */
 let _pendingVaultFile = null;
+/** File path queued via --quick-convert for headless floating square launch. */
+let _pendingQuickConvertFile = null;
 
 // ─── WINDOWS APP USER MODEL ID ───────────────────────────────────────────────
 if (IS_WIN) {
@@ -163,16 +166,31 @@ function extractTceoPath(argv) {
   ) || null;
 }
 
-// Capture any .tceo path present at cold-start, before app is ready.
+function extractQuickConvertPath(argv) {
+  const idx = argv.indexOf('--quick-convert');
+  if (idx !== -1 && argv[idx + 1] && !argv[idx + 1].startsWith('-')) {
+    return argv[idx + 1];
+  }
+  return null;
+}
+
+// Capture any .tceo or --quick-convert path present at cold-start, before app is ready.
 // In dev mode:      argv = [electron, '.', ...extra-args]
 // In packaged mode: argv = [ToolCEO.exe, ...extra-args]
 // We skip index 0 (exe) and index 1 (app dir / main script) to avoid
 // accidentally treating the app root as a vault file path.
 _pendingVaultFile = extractTceoPath(process.argv.slice(2));
+_pendingQuickConvertFile = extractQuickConvertPath(process.argv.slice(2));
 
-// ─── SECOND-INSTANCE: already running, user opened another .tceo ──────────────
+// ─── SECOND-INSTANCE: already running, user opened another .tceo or quick-convert ──
 
 app.on('second-instance', (_event, commandLine) => {
+  const quickPath = extractQuickConvertPath(commandLine);
+  if (quickPath) {
+    openQuickLaunchWindow(quickPath);
+    return;
+  }
+
   // commandLine[0] = exe, commandLine[1] = app dir (dev) or first real arg (packaged)
   // Search everything from index 1 onward for a .tceo path.
   const tceoPath = commandLine.find(
@@ -964,6 +982,75 @@ function createWindow() {
   });
 
   mainWindow.on('closed', () => { mainWindow = null; });
+}
+
+function openQuickLaunchWindow(filePath = null) {
+  if (quickLaunchWindow && !quickLaunchWindow.isDestroyed()) {
+    if (filePath) {
+      quickLaunchWindow.webContents.send('quick-launch:init', {
+        filePath,
+        port: BACKEND_PORT,
+      });
+    }
+    if (quickLaunchWindow.isMinimized()) quickLaunchWindow.restore();
+    quickLaunchWindow.focus();
+    return;
+  }
+
+  const winWidth = 268;
+  const winHeight = 268;
+
+  let posX;
+  let posY;
+  try {
+    const cursor = screen.getCursorScreenPoint();
+    const display = screen.getDisplayNearestPoint(cursor);
+    const area = display.workArea;
+    posX = Math.max(area.x, Math.min(cursor.x - Math.round(winWidth / 2), area.x + area.width - winWidth));
+    posY = Math.max(area.y, Math.min(cursor.y - Math.round(winHeight / 2), area.y + area.height - winHeight));
+  } catch (_) {
+    posX = undefined;
+    posY = undefined;
+  }
+
+  quickLaunchWindow = new BrowserWindow({
+    x: posX,
+    y: posY,
+    width: winWidth,
+    height: winHeight,
+    resizable: false,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    hasShadow: false,
+    show: false,
+    icon: resolveAppIconPath(),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  const query = { port: String(BACKEND_PORT) };
+  if (filePath) query.file = filePath;
+
+  quickLaunchWindow.loadFile(
+    path.join(__dirname, '..', 'frontend', 'quick-launch.html'),
+    { query }
+  );
+
+  quickLaunchWindow.once('ready-to-show', () => {
+    if (quickLaunchWindow && !quickLaunchWindow.isDestroyed()) {
+      quickLaunchWindow.show();
+      quickLaunchWindow.focus();
+    }
+  });
+
+  quickLaunchWindow.on('closed', () => {
+    quickLaunchWindow = null;
+  });
 }
 
 // ─── MODULE STATE & STORAGE ───────────────────────────────────────────────────
@@ -2751,12 +2838,64 @@ app.whenReady().then(async () => {
     return null;
   });
 
+  // ── IPC: Floating Quick-Launch Square ───────────────────────────────────────
+  ipcMain.handle('quick-launch:open', (_event, filePath) => {
+    openQuickLaunchWindow(filePath || null);
+    return { ok: true };
+  });
+
+  ipcMain.handle('quick-launch:close', () => {
+    if (quickLaunchWindow && !quickLaunchWindow.isDestroyed()) {
+      quickLaunchWindow.close();
+    }
+    return { ok: true };
+  });
+
+  ipcMain.handle('quick-launch:pick-pdf', async () => {
+    const parentWin = (quickLaunchWindow && !quickLaunchWindow.isDestroyed())
+      ? quickLaunchWindow
+      : mainWindow;
+    const res = await dialog.showOpenDialog(parentWin || undefined, {
+      title: 'Select PDF File',
+      properties: ['openFile'],
+      filters: [{ name: 'PDF Files', extensions: ['pdf'] }],
+    });
+    if (res.canceled || !res.filePaths?.length) return null;
+    return res.filePaths[0];
+  });
+
+  ipcMain.handle('quick-launch:save-output', (_event, { inputFilePath, outputFilename, base64Data }) => {
+    try {
+      if (!inputFilePath || !outputFilename || !base64Data) {
+        return { ok: false, error: 'Missing output save parameters' };
+      }
+      const targetDir = path.dirname(inputFilePath);
+      const ext = path.extname(outputFilename);
+      const base = path.basename(outputFilename, ext);
+      let destPath = path.join(targetDir, outputFilename);
+      let counter = 1;
+      while (fs.existsSync(destPath)) {
+        destPath = path.join(targetDir, `${base} (${counter})${ext}`);
+        counter += 1;
+      }
+      const buf = Buffer.from(base64Data, 'base64');
+      fs.writeFileSync(destPath, buf);
+      return { ok: true, savedPath: destPath };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+
   // ── Ensure clean modules on fresh install / new build ─────────────────────
   _resetDevelopmentModules();
   _ensureCleanInstallState();
 
-  // ── Load the single renderer window + backend in parallel ──
-  createWindow();
+  // ── Load either headless Quick-Launch Square or the main window + backend ──
+  if (_pendingQuickConvertFile) {
+    openQuickLaunchWindow(_pendingQuickConvertFile);
+  } else {
+    createWindow();
+  }
   startBackend();
   ensureVaultIcons();           // fire-and-forget — no await
   registerFileAssociation();    // fire-and-forget
