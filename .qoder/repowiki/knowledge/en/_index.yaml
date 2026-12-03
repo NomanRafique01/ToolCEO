@@ -1,0 +1,25 @@
+# 知识卡导出索引文件
+schema_version: 1
+locale: en
+commit: fa82e8f307a2de10ad28dcb670d333c65c44afe5
+branch: main
+exported_at: "2026-11-27T09:02:42Z"
+modules:
+    root:
+        dir_name: ToolCEO Desktop App Shell & Build Config
+        title: ToolCEO Desktop App Shell & Build Config
+        scope:
+            - README.md
+            - AGENTS.md
+            - CLAUDE.md
+            - GEMINI.md
+            - .gitignore
+            - package.json
+            - package-lock.json
+            - build-info.json
+            - modules.json
+            - start.js
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []

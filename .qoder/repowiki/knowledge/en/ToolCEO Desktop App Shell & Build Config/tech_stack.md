@@ -1,0 +1,1 @@
+Electron + electron-builder targeting Windows NSIS and APPX; native SQLite via better-sqlite3; text search via fuse.js; Python/RAR engines shipped as extra resources. The previous `qrcode` runtime dependency has been dropped since the Mobile Transfer capability was removed.
