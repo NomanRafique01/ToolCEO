@@ -12,6 +12,7 @@ import { getAllDocumentTools } from './documents.js';
 import { getAllImageTools } from './images.js';
 import { getAllEbookTools } from './ebooks.js';
 import { getAllArchiveTools } from './archives.js';
+import { getAllCustomTools } from './customTools.js';
 
 let _navigateToModule = null;
 export function setNavigateToModule(fn) {
@@ -114,6 +115,27 @@ const FAMILIES = [
       <line x1="7" y1="10" x2="9"  y2="10" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
     </svg>`,
     getTools: getAllArchiveTools,
+  },
+  {
+    id: 'custom',
+    name: 'Custom Tools',
+    color: '#C49A6C',
+    bg: 'rgba(196, 154, 108, 0.14)',
+    desc: 'Precision utilities & custom workflows',
+    highlights: [
+      'Slice Cutter',
+      'Rectangular Crop',
+      'Batch PNG Export',
+    ],
+    icon: `<svg width="20" height="20" viewBox="0 0 16 16" fill="none">
+      <line x1="2" y1="4" x2="14" y2="4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+      <circle cx="5" cy="4" r="1.5" fill="#0d1b18" stroke="currentColor" stroke-width="1.2"/>
+      <line x1="2" y1="8" x2="14" y2="8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+      <circle cx="11" cy="8" r="1.5" fill="#0d1b18" stroke="currentColor" stroke-width="1.2"/>
+      <line x1="2" y1="12" x2="14" y2="12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+      <circle cx="7" cy="12" r="1.5" fill="#0d1b18" stroke="currentColor" stroke-width="1.2"/>
+    </svg>`,
+    getTools: getAllCustomTools,
   },
 ];
 

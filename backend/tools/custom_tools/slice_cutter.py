@@ -21,7 +21,7 @@ from typing import Dict, Optional
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageOps
 
 # ── Limits ────────────────────────────────────────────────────────────────────
 MAX_BYTES    = 20 * 1024 * 1024   # 20 MB
@@ -237,6 +237,82 @@ async def delete_session(session_id: str):
     return Response(status_code=204)
 
 
+def _polygon_area(pts: list) -> float:
+    """Shoelace formula for polygon area."""
+    n = len(pts)
+    if n < 3:
+        return 0.0
+    s = 0.0
+    for i in range(n):
+        x1, y1 = pts[i]
+        x2, y2 = pts[(i + 1) % n]
+        s += x1 * y2 - x2 * y1
+    return abs(s) * 0.5
+
+
+def _extract_rect(src_img: Image.Image, body: dict, img_w: int, img_h: int) -> tuple:
+    rect = _clamp_rect(
+        body.get("x", 0), body.get("y", 0),
+        body.get("width", 0), body.get("height", 0),
+        img_w, img_h,
+    )
+    if not rect or rect["width"] < 1 or rect["height"] < 1:
+        _error(400, "BAD_RECT", "Selection is outside the image.")
+    if rect["width"] < MIN_CROP_PX or rect["height"] < MIN_CROP_PX:
+        _error(400, "TINY_SELECTION", "Selection is too small. Drag a larger rectangle.")
+
+    box = (rect["x"], rect["y"], rect["x"] + rect["width"], rect["y"] + rect["height"])
+    cropped = src_img.crop(box).convert("RGBA")
+    out = io.BytesIO()
+    cropped.save(out, format="PNG")
+    return out.getvalue(), rect["width"], rect["height"]
+
+
+def _extract_draw_cut(src_img: Image.Image, body: dict, img_w: int, img_h: int) -> tuple:
+    raw_pts = body.get("points")
+    if not isinstance(raw_pts, list) or len(raw_pts) < 3:
+        _error(400, "BAD_POLYGON", "Draw a closed boundary around an asset to cut.")
+
+    pts = []
+    for p in raw_pts:
+        if not isinstance(p, dict):
+            continue
+        try:
+            px = max(0.0, min(float(img_w), float(p.get("x", 0))))
+            py = max(0.0, min(float(img_h), float(p.get("y", 0))))
+            pts.append((px, py))
+        except (TypeError, ValueError):
+            continue
+
+    if len(pts) < 3:
+        _error(400, "BAD_POLYGON", "Draw a closed boundary around an asset to cut.")
+
+    xs = [p[0] for p in pts]
+    ys = [p[1] for p in pts]
+    min_x = max(0, int(min(xs)))
+    min_y = max(0, int(min(ys)))
+    max_x = min(img_w, int(-(-max(xs) // 1)))  # ceil
+    max_y = min(img_h, int(-(-max(ys) // 1)))  # ceil
+    w = max_x - min_x
+    h = max_y - min_y
+
+    if w < MIN_CROP_PX or h < MIN_CROP_PX or _polygon_area(pts) < (MIN_CROP_PX * MIN_CROP_PX):
+        _error(400, "TINY_SELECTION", "Draw a larger closed area around an asset.")
+
+    cropped = src_img.crop((min_x, min_y, max_x, max_y)).convert("RGBA")
+    mask = Image.new("L", (w, h), 0)
+    draw = ImageDraw.Draw(mask)
+    shifted = [(px - min_x, py - min_y) for px, py in pts]
+    draw.polygon(shifted, fill=255)
+
+    alpha = ImageChops.darker(cropped.getchannel("A"), mask)
+    cropped.putalpha(alpha)
+
+    out = io.BytesIO()
+    cropped.save(out, format="PNG")
+    return out.getvalue(), w, h
+
+
 @router.post("/extract")
 async def extract(request: Request):
     body = await request.json()
@@ -244,32 +320,17 @@ async def extract(request: Request):
     s = _get_session(session_id)
 
     mode = body.get("mode", "rectangular-crop")
-    if mode != "rectangular-crop":
-        _error(400, "BAD_MODE", "Choose Rectangular Crop.")
+    if mode not in ("rectangular-crop", "draw-cut"):
+        _error(400, "BAD_MODE", "Choose Rectangular Cut or Draw Cut.")
 
-    rect = _clamp_rect(
-        body.get("x", 0), body.get("y", 0),
-        body.get("width", 0), body.get("height", 0),
-        s["width"], s["height"],
-    )
-    if not rect or rect["width"] < 1 or rect["height"] < 1:
-        _error(400, "BAD_RECT", "Selection is outside the image.")
-    if rect["width"] < MIN_CROP_PX or rect["height"] < MIN_CROP_PX:
-        _error(400, "TINY_SELECTION", "Selection is too small. Drag a larger rectangle.")
-
-    # Crop via Pillow
     try:
         src_img = Image.open(io.BytesIO(s["buffer"]))
-        box = (
-            rect["x"],
-            rect["y"],
-            rect["x"] + rect["width"],
-            rect["y"] + rect["height"],
-        )
-        cropped = src_img.crop(box).convert("RGBA")
-        out = io.BytesIO()
-        cropped.save(out, format="PNG")
-        png_bytes = out.getvalue()
+        if mode == "draw-cut":
+            png_bytes, out_w, out_h = _extract_draw_cut(src_img, body, s["width"], s["height"])
+        else:
+            png_bytes, out_w, out_h = _extract_rect(src_img, body, s["width"], s["height"])
+    except HTTPException:
+        raise
     except Exception as exc:
         _error(500, "ENCODE_FAILED", f"Could not encode the cropped image: {exc}")
 
@@ -281,9 +342,9 @@ async def extract(request: Request):
         "id": str(uuid.uuid4()),
         "sequence": s["next_sequence"],
         "png": png_bytes,
-        "width": rect["width"],
-        "height": rect["height"],
-        "method": "rectangular-crop",
+        "width": out_w,
+        "height": out_h,
+        "method": mode,
         "warning": None,
         "created_at": time.time(),
     }
