@@ -174,6 +174,9 @@ import { handleSvgJpgFilePicked, removeSvgJpgPanel } from '../tools/images/svg_c
 import { handleSvgWebpFilePicked, removeSvgWebpPanel } from '../tools/images/svg_convertor/svg_webp.js';
 import { handleSvgPdfFilePicked, removeSvgPdfPanel } from '../tools/images/svg_convertor/svg_pdf.js';
 
+// ── Custom Tools ──
+import { handleSliceCutterFilePicked, removeSliceCutterPanel } from '../tools/custom/slice_cutter/slice_cutter.js';
+
 // ── eBook conversion tools — all share one base, each file is a thin wrapper ──
 import { handleEbook_pdf_epub_FilePicked, removeEbook_pdf_epub_Panel } from '../tools/ebooks/pdf/pdf_epub.js';
 import { handleEbook_pdf_mobi_FilePicked, removeEbook_pdf_mobi_Panel } from '../tools/ebooks/pdf/pdf_mobi.js';
@@ -376,6 +379,9 @@ function _rememberToolFiles(tool, files) {
 function _clearActiveToolFiles() {
   const tool = getActiveTool();
   if (tool && tool.id) clearToolFileState(tool.id);
+  import('./mobileTransferModal.js').then(({ notifyDesktopClearAll }) => {
+    notifyDesktopClearAll?.();
+  }).catch(() => {});
 }
 
 function _isForgetFilesClick(target) {
@@ -592,6 +598,8 @@ function _updateDropZone(tool) {
     removeWebpTiffPanel(); removeWebpIcoPanel(); removeWebpTxtPanel();
     // Clean up any active SVG conversion panel
     removeSvgPngPanel(); removeSvgJpgPanel(); removeSvgWebpPanel(); removeSvgPdfPanel();
+    // Clean up Slice Cutter panel
+    removeSliceCutterPanel();
 
     const mainEl = zone.querySelector('.drop-main-text');
     const subEl = zone.querySelector('.drop-browse');
@@ -679,6 +687,8 @@ function _updateDropZone(tool) {
   removeWebpTiffPanel(); removeWebpIcoPanel(); removeWebpTxtPanel();
   // Clean up any active SVG conversion panel when switching tools
   removeSvgPngPanel(); removeSvgJpgPanel(); removeSvgWebpPanel(); removeSvgPdfPanel();
+  // Clean up Slice Cutter panel when switching tools
+  removeSliceCutterPanel();
 
   zone.style.setProperty('--dz-color', color);
   zone.style.setProperty('--dz-bg', bg);
@@ -1225,6 +1235,9 @@ function _removeAllPanels() {
   if (typeof removeSvgPngPanel === 'function') {
     removeSvgPngPanel(); removeSvgJpgPanel(); removeSvgWebpPanel(); removeSvgPdfPanel();
   }
+  if (typeof removeSliceCutterPanel === 'function') {
+    removeSliceCutterPanel();
+  }
 }
 
 /**
@@ -1612,6 +1625,12 @@ async function _submitFile(files) {
     return;
   }
 
+  // Slice Cutter — custom crop tool
+  if (tool.id === 'slice-cutter') {
+    handleSliceCutterFilePicked(files[0]);
+    return;
+  }
+
   const endpoint = ENDPOINT_MAP[tool.id];
   if (!endpoint) {
     const zone = document.getElementById('drop-zone');
@@ -1914,7 +1933,7 @@ export function initDropZone() {
       '#archive-create-panel, #archive-extract-panel, #archive-convert-panel, #archive-inspector-panel, #archive-splitter-panel, #archive-merger-panel, #archive-protect-panel, #archive-duplicate-panel, ' +
       '#image-compressor-panel, .split-info-panel, .merge-queue-panel, .compress-settings-panel, .encrypt-settings-panel, ' +
       '.extractor-info-panel, .imgcmp-panel, .cmp-panel, .enc-panel, .image-preview-container, .ebook-settings-panel, ' +
-      '.docx-panel, .xlsx-panel, .pptx-panel, .txt-panel, .odt-panel, .csv-panel'
+      '.docx-panel, .xlsx-panel, .pptx-panel, .txt-panel, .odt-panel, .csv-panel, .sc-workspace'
     );
     const hasLoadedThumb = zone.querySelector(
       '.dz-pdf-thumb-wrap, .dz-compress-thumb-wrap, .dz-encrypt-thumb-wrap, .dz-merge-thumb-strip, ' +
