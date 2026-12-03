@@ -47,6 +47,12 @@
   SetOutPath "$INSTDIR"
   CreateShortCut "$SMPROGRAMS\ToolCEO.lnk" "$INSTDIR\ToolCEO.exe" "" "$INSTDIR\icon.ico" 0 SW_SHOWNORMAL "" "ToolCEO - All-in-one offline file toolkit"
   CreateShortCut "$DESKTOP\ToolCEO.lnk"   "$INSTDIR\ToolCEO.exe" "" "$INSTDIR\icon.ico" 0 SW_SHOWNORMAL "" "ToolCEO - All-in-one offline file toolkit"
+
+  # Register Windows Explorer right-click context menu for .pdf files at the TOP
+  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\ToolCEOConvert" "" "Convert with ToolCEO"
+  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\ToolCEOConvert" "Icon" "$INSTDIR\icon.ico,0"
+  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\ToolCEOConvert" "Position" "Top"
+  WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\ToolCEOConvert\command" "" '"$INSTDIR\ToolCEO.exe" --quick-convert "%1"'
 !macroend
 
 !macro customUnInit
@@ -62,6 +68,7 @@
   SetDetailsPrint none
   SetDetailsView hide
   DetailPrint "Removing ToolCEO..."
-  # Clean up the firewall rule on uninstall
+  # Clean up the firewall rule and PDF context menu on uninstall
   nsExec::Exec 'netsh advfirewall firewall delete rule name="ToolCEO Backend"'
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\ToolCEOConvert"
 !macroend
