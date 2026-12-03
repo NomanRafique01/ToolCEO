@@ -86,7 +86,7 @@ from routers.mobile_upload import router as mobile_upload_router
 from tools.custom_tools.router import router as custom_tools_router
 from tools.custom_tools.slice_cutter import router as slice_cutter_router
 
-app = FastAPI(title="ToolCEO Backend", version="3.0.0")
+app = FastAPI(title="ToolCEO Backend", version="3.0.1")
 
 app.add_middleware(
     CORSMiddleware,

@@ -33,10 +33,13 @@
 !macro customInstall
   SetDetailsPrint none
   SetDetailsView hide
-  # Pre-authorize ToolCEO's offline local backend with Windows Firewall.
-  # This completely prevents Windows Defender Firewall from popping up the
-  # "Do you want to allow public and private networks to access this app" prompt.
-  nsExec::Exec 'netsh advfirewall firewall add rule name="ToolCEO Backend" dir=in action=allow program="$INSTDIR\resources\engines\python\main_backend.exe" enable=yes'
+  # Pre-authorize ToolCEO's offline local backend & LAN mobile transfer port
+  # across all network profiles (Private + Public Wi-Fi) so Windows Defender
+  # Firewall never prompts on first launch.
+  nsExec::Exec 'netsh advfirewall firewall delete rule name="ToolCEO Backend"'
+  nsExec::Exec 'netsh advfirewall firewall delete rule name="ToolCEO Mobile Port"'
+  nsExec::Exec 'netsh advfirewall firewall add rule name="ToolCEO Backend" dir=in action=allow program="$INSTDIR\resources\engines\python\main_backend.exe" profile=any enable=yes'
+  nsExec::Exec 'netsh advfirewall firewall add rule name="ToolCEO Mobile Port" dir=in action=allow protocol=TCP localport=8765 profile=any enable=yes'
 
   # Re-create Start Menu and Desktop shortcuts with an explicit .ico path.
   # Electron embeds the app icon as a transparent PNG inside the ICO container;
@@ -62,6 +65,7 @@
   SetDetailsPrint none
   SetDetailsView hide
   DetailPrint "Removing ToolCEO..."
-  # Clean up the firewall rule on uninstall
+  # Clean up firewall rules on uninstall
   nsExec::Exec 'netsh advfirewall firewall delete rule name="ToolCEO Backend"'
+  nsExec::Exec 'netsh advfirewall firewall delete rule name="ToolCEO Mobile Port"'
 !macroend

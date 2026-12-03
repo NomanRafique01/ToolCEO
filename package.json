@@ -1,6 +1,6 @@
 {
   "name": "toolceo",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "ToolCEO Desktop Application",
   "author": "ToolCEO Team",
   "license": "MIT",
@@ -34,7 +34,7 @@
     },
     "nsis": {
       "oneClick": false,
-      "perMachine": false,
+      "perMachine": true,
       "allowToChangeInstallationDirectory": true,
       "differentialPackage": false,
       "deleteAppDataOnUninstall": true,
