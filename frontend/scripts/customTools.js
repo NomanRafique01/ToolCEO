@@ -6,6 +6,7 @@
 
 import { setBreadcrumb } from './navigation.js';
 import { setActiveTool } from './toolstate.js';
+import { isFavourite }   from './favourites.js';
 
 let _navigateToModule = null;
 let _lastActivateNav  = null;
@@ -43,6 +44,10 @@ export function renderCustomTools(container, activateNav) {
   if (typeof activateNav === 'function') _lastActivateNav = activateNav;
   const navFn = activateNav || _lastActivateNav || (() => {});
   setBreadcrumb(['Dashboard', 'Custom Tools']);
+  const fav = isFavourite('slice-cutter');
+  const starCls = fav ? ' is-favourite' : '';
+  const starCh = fav ? '★' : '☆';
+  const starTitle = fav ? 'Remove from Favourites' : 'Add to Favourites';
   container.innerHTML = `
     <div class="explore-header">
       <button class="fmt-back-btn" title="Back to all tools">
@@ -85,6 +90,7 @@ export function renderCustomTools(container, activateNav) {
         <div class="fmt-label">Slice Cutter</div>
         <div class="fmt-desc">Precision slice &amp; cut utility</div>
         <div class="fmt-tag" style="color:#C49A6C;font-family:var(--font-mono);font-size:var(--fs-subtitle);margin-top:6px;">Custom</div>
+        <button class="card-fav-btn${starCls}" type="button" title="${starTitle}" aria-label="${starTitle}" data-fav-id="slice-cutter">${starCh}</button>
       </div>
     </div>
   `;
@@ -106,7 +112,10 @@ export function renderCustomTools(container, activateNav) {
       const mainContent = document.getElementById('main-content');
       if (mainContent) mainContent.scrollTo({ top: 0, behavior: 'smooth' });
     };
-    card.addEventListener('click', activate);
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('.card-fav-btn')) return;
+      activate();
+    });
     card.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); }
     });

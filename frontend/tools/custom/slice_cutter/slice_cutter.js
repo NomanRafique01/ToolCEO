@@ -44,6 +44,8 @@ let _naturalH    = 0;
 let _imageReady  = false;
 let _dragging    = false;
 let _startClient = null;
+let _mode        = 'rectangular-crop'; // 'rectangular-crop' | 'draw-cut'
+let _drawPoints  = [];
 let _previewOpen = false;
 let _dzObjectUrl = null;   // object URL used in the drop-zone preview card
 
@@ -52,6 +54,10 @@ let _workspace   = null;
 let _frame       = null;
 let _img         = null;
 let _selection   = null;
+let _lassoSvg    = null;
+let _lassoFill   = null;
+let _lassoStroke = null;
+let _lassoStart  = null;
 let _assetList   = null;
 let _assetEmpty  = null;
 let _countEl     = null;
@@ -231,12 +237,20 @@ function _buildWorkspace() {
       <div class="sc-canvas-col">
         <div class="sc-toolbar">
           <div class="sc-toolbar-left">
-            <span class="sc-mode-label">
-              <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
-                <rect x="2" y="2" width="12" height="12" rx="1.5" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 2"/>
-              </svg>
-              Rectangular Crop
-            </span>
+            <div class="sc-mode-switch" role="group" aria-label="Crop mode">
+              <button class="sc-mode-btn sc-mode-btn--active" data-mode="rectangular-crop" type="button" title="Rectangular Cut">
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
+                  <rect x="2" y="2" width="12" height="12" rx="1.5" stroke="currentColor" stroke-width="1.4" stroke-dasharray="3 2"/>
+                </svg>
+                Rectangular Cut
+              </button>
+              <button class="sc-mode-btn" data-mode="draw-cut" type="button" title="Draw Cut (Freehand)">
+                <svg width="12" height="12" viewBox="0 0 16 16" fill="none">
+                  <path d="M3 11.5C2.5 8 5 3.5 9 3.5c3 0 4.5 2 4 4.5-.5 2.5-3 4.5-6 4.5-1.8 0-3.5-.5-4-1Z" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2.5 1.8"/>
+                </svg>
+                Draw Cut
+              </button>
+            </div>
           </div>
           <div class="sc-toolbar-right">
             <button class="sc-tbtn sc-zoom-out" title="Zoom out" type="button">
@@ -282,6 +296,11 @@ function _buildWorkspace() {
             <div class="sc-frame">
               <img class="sc-source-img" alt="Source" draggable="false"/>
               <div class="sc-selection sc-hidden"></div>
+              <svg class="sc-lasso-svg sc-hidden" aria-hidden="true">
+                <path class="sc-lasso-fill"></path>
+                <path class="sc-lasso-stroke"></path>
+                <circle class="sc-lasso-start" r="3.5"></circle>
+              </svg>
             </div>
           </div>
         </div>
@@ -332,6 +351,10 @@ function _buildWorkspace() {
   _frame       = _workspace.querySelector('.sc-frame');
   _img         = _workspace.querySelector('.sc-source-img');
   _selection   = _workspace.querySelector('.sc-selection');
+  _lassoSvg    = _workspace.querySelector('.sc-lasso-svg');
+  _lassoFill   = _workspace.querySelector('.sc-lasso-fill');
+  _lassoStroke = _workspace.querySelector('.sc-lasso-stroke');
+  _lassoStart  = _workspace.querySelector('.sc-lasso-start');
   _assetList   = _workspace.querySelector('.sc-asset-list');
   _assetEmpty  = _workspace.querySelector('.sc-asset-empty');
   _countEl     = _workspace.querySelector('.sc-asset-count');
@@ -343,6 +366,9 @@ function _buildWorkspace() {
   _modalCap    = _workspace.querySelector('.sc-modal-cap');
 
   // Wire toolbar
+  _workspace.querySelectorAll('.sc-mode-btn').forEach((btn) => {
+    btn.addEventListener('click', () => _setMode(btn.dataset.mode));
+  });
   _workspace.querySelector('.sc-zoom-in').addEventListener('click', () => _zoomBy(1.25));
   _workspace.querySelector('.sc-zoom-out').addEventListener('click', () => _zoomBy(0.8));
   _workspace.querySelector('.sc-zoom-fit').addEventListener('click', () => _fit());
@@ -395,7 +421,7 @@ function _removeWorkspace() {
   window.removeEventListener('resize',  _onResize);
   _workspace.remove();
   _workspace = null;
-  _frame = _img = _selection = _assetList = _assetEmpty = null;
+  _frame = _img = _selection = _lassoSvg = _lassoFill = _lassoStroke = _lassoStart = _assetList = _assetEmpty = null;
   _countEl = _statusEl = _zoomLabel = _dlBtn = _modal = _modalImg = _modalCap = null;
 }
 
@@ -457,21 +483,69 @@ function _applyZoom() {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Drag-to-select
+// Mode switching & Drag/Draw-to-select
 // ─────────────────────────────────────────────────────────────────────────────
+
+function _setMode(mode) {
+  if (mode !== 'rectangular-crop' && mode !== 'draw-cut') return;
+  _mode = mode;
+  _dragging = false;
+  _drawPoints = [];
+  _hideSelection();
+  _hideLasso();
+  if (_workspace) {
+    _workspace.querySelectorAll('.sc-mode-btn').forEach((btn) => {
+      btn.classList.toggle('sc-mode-btn--active', btn.dataset.mode === mode);
+    });
+  }
+  if (_imageReady) {
+    _setStatus(
+      mode === 'draw-cut'
+        ? 'Draw a closed boundary around an asset to cut.'
+        : 'Drag a rectangle over an area to crop.'
+    );
+  }
+}
+
+function _clientToFrame(cx, cy, r) {
+  const cl = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  return {
+    x: cl(cx, r.left, r.right)  - r.left,
+    y: cl(cy, r.top,  r.bottom) - r.top,
+  };
+}
 
 function _onPointerDown(e) {
   if (!_imageReady || _busy || e.button !== 0) return;
   e.preventDefault();
   _dragging = true;
-  _startClient = { x: e.clientX, y: e.clientY };
   try { _frame.setPointerCapture(e.pointerId); } catch (_) {}
+
+  if (_mode === 'draw-cut') {
+    const r = _frame.getBoundingClientRect();
+    _drawPoints = [_clientToFrame(e.clientX, e.clientY, r)];
+    _renderLasso();
+    _setStatus('Draw around the asset and release to cut. Press Esc to cancel.');
+    return;
+  }
+
+  _startClient = { x: e.clientX, y: e.clientY };
   _updateSelection(e.clientX, e.clientY);
   _setStatus('Release to crop. Press Esc to cancel.');
 }
 
 function _onPointerMove(e) {
   if (!_dragging) return;
+  if (_mode === 'draw-cut') {
+    const r = _frame.getBoundingClientRect();
+    const pt = _clientToFrame(e.clientX, e.clientY, r);
+    const last = _drawPoints[_drawPoints.length - 1];
+    if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 3) {
+      _drawPoints.push(pt);
+      _renderLasso();
+    }
+    return;
+  }
   _updateSelection(e.clientX, e.clientY);
 }
 
@@ -479,20 +553,107 @@ function _onPointerUp(e) {
   if (!_dragging) return;
   _dragging = false;
   const r = _frame.getBoundingClientRect();
+
+  if (_mode === 'draw-cut') {
+    const pt = _clientToFrame(e.clientX, e.clientY, r);
+    const last = _drawPoints[_drawPoints.length - 1];
+    if (!last || Math.hypot(pt.x - last.x, pt.y - last.y) >= 1) {
+      _drawPoints.push(pt);
+    }
+    const pts = _drawPoints.slice();
+    _drawPoints = [];
+    _hideLasso();
+
+    const srcPts = _drawPointsToSource(pts, r);
+    if (!_isValidClosedDraw(srcPts)) {
+      _setStatus('Draw a closed boundary around an asset to cut (single lines are ignored).', true);
+      return;
+    }
+    _extract({ mode: 'draw-cut', points: srcPts });
+    return;
+  }
+
   const srcRect = _selectionToSource(_startClient.x, _startClient.y, e.clientX, e.clientY, r);
   _hideSelection();
   if (srcRect.width < MIN_CROP_PX || srcRect.height < MIN_CROP_PX) {
     _setStatus('Selection is too small. Drag a larger rectangle.', true);
     return;
   }
-  _extract(srcRect);
+  _extract({ mode: 'rectangular-crop', ...srcRect });
 }
 
 function _onPointerCancel() {
   if (!_dragging) return;
   _dragging = false;
+  _drawPoints = [];
   _hideSelection();
+  _hideLasso();
   _setStatus('Selection cancelled.');
+}
+
+function _smoothSvgPath(pts, close = false) {
+  if (!pts.length) return '';
+  if (pts.length === 1) return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  for (let i = 1; i < pts.length - 1; i++) {
+    const mx = ((pts[i].x + pts[i + 1].x) * 0.5).toFixed(1);
+    const my = ((pts[i].y + pts[i + 1].y) * 0.5).toFixed(1);
+    d += ` Q ${pts[i].x.toFixed(1)} ${pts[i].y.toFixed(1)} ${mx} ${my}`;
+  }
+  const last = pts[pts.length - 1];
+  d += ` L ${last.x.toFixed(1)} ${last.y.toFixed(1)}`;
+  if (close) d += ' Z';
+  return d;
+}
+
+function _renderLasso() {
+  if (!_lassoSvg || !_lassoFill || !_lassoStroke || !_drawPoints.length) return;
+  _lassoSvg.classList.remove('sc-hidden');
+  _lassoStroke.setAttribute('d', _smoothSvgPath(_drawPoints, false));
+  _lassoFill.setAttribute('d', _drawPoints.length >= 3 ? _smoothSvgPath(_drawPoints, true) : '');
+  if (_lassoStart) {
+    _lassoStart.setAttribute('cx', _drawPoints[0].x.toFixed(1));
+    _lassoStart.setAttribute('cy', _drawPoints[0].y.toFixed(1));
+  }
+}
+
+function _hideLasso() {
+  if (_lassoSvg) _lassoSvg.classList.add('sc-hidden');
+  if (_lassoFill) _lassoFill.removeAttribute('d');
+  if (_lassoStroke) _lassoStroke.removeAttribute('d');
+}
+
+function _drawPointsToSource(pts, r) {
+  if (!r.width || !r.height) return [];
+  const cl = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  return pts.map((p) => ({
+    x: cl((p.x / r.width) * _naturalW, 0, _naturalW),
+    y: cl((p.y / r.height) * _naturalH, 0, _naturalH),
+  }));
+}
+
+function _isValidClosedDraw(pts) {
+  if (!pts || pts.length < 4) return false;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  let area2 = 0;
+  let perim = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    if (a.x < minX) minX = a.x;
+    if (a.y < minY) minY = a.y;
+    if (a.x > maxX) maxX = a.x;
+    if (a.y > maxY) maxY = a.y;
+    area2 += a.x * b.y - b.x * a.y;
+    perim += Math.hypot(b.x - a.x, b.y - a.y);
+  }
+  const w = maxX - minX;
+  const h = maxY - minY;
+  const area = Math.abs(area2) * 0.5;
+  if (w < MIN_CROP_PX || h < MIN_CROP_PX || area < 64 || perim <= 0) return false;
+  // Guard against accidental straight/back-and-forth lines with near-zero enclosed width
+  const avgThickness = (2 * area) / perim;
+  return avgThickness >= 3;
 }
 
 function _updateSelection(cx, cy) {
@@ -536,7 +697,7 @@ function _selectionToSource(cx1, cy1, cx2, cy2, ir) {
 // Extract
 // ─────────────────────────────────────────────────────────────────────────────
 
-async function _extract(srcRect) {
+async function _extract(payload) {
   if (_busy || !_sessionId) return;
   _setBusy(true);
   _setStatus('Cropping…');
@@ -544,7 +705,7 @@ async function _extract(srcRect) {
     const res = await fetch(`${_backend()}/api/slice-cutter/extract`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ sessionId: _sessionId, mode: 'rectangular-crop', ...srcRect }),
+      body: JSON.stringify({ sessionId: _sessionId, ...payload }),
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
@@ -564,7 +725,7 @@ async function _extract(srcRect) {
     };
     _assets = _withFilenames([..._assets, asset]);
     _setStatus(`Added ${asset.filename} (${asset.width}×${asset.height}).`);
-    _renderAssets();
+    _renderAssets(true);
   } catch (err) {
     _setStatus(err.message || 'Extraction failed.', true);
   } finally {
@@ -583,7 +744,7 @@ function _withFilenames(list) {
     .map((a, i) => ({ ...a, filename: `asset-${String(i + 1).padStart(3, '0')}.png` }));
 }
 
-function _renderAssets() {
+function _renderAssets(scrollToLatest = false) {
   if (!_assetList) return;
   const count = _assets.length;
   if (_countEl) _countEl.textContent = count;
@@ -614,6 +775,11 @@ function _renderAssets() {
     li.querySelector('.sc-asset-del').addEventListener('click', () => _deleteAsset(asset));
     _assetList.appendChild(li);
   });
+  if (scrollToLatest && count > 0) {
+    requestAnimationFrame(() => {
+      if (_assetList) _assetList.scrollTop = _assetList.scrollHeight;
+    });
+  }
 }
 
 async function _deleteAsset(asset) {
@@ -719,7 +885,7 @@ function _closeModal() {
 function _onKeyDown(e) {
   if (e.key !== 'Escape') return;
   if (_previewOpen) { _closeModal(); return; }
-  if (_dragging) { _dragging = false; _hideSelection(); _setStatus('Selection cancelled.'); }
+  if (_dragging) { _dragging = false; _drawPoints = []; _hideSelection(); _hideLasso(); _setStatus('Selection cancelled.'); }
 }
 
 function _onResize() {
@@ -765,6 +931,8 @@ function _resetState() {
   _imageReady  = false;
   _dragging    = false;
   _startClient = null;
+  _mode        = 'rectangular-crop';
+  _drawPoints  = [];
   _previewOpen = false;
 }
 
