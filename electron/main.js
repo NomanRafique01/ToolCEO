@@ -441,10 +441,21 @@ function resolveAppIconPath() {
   return path.join(__dirname, '..', 'assets', 'icon.ico');
 }
 
+function resolveShortcutIconPath() {
+  const execDir = path.dirname(process.execPath);
+  try {
+    const versioned = fs.readdirSync(execDir).find(
+      (name) => /^app_icon_.*\.ico$/i.test(name)
+    );
+    if (versioned) return path.join(execDir, versioned);
+  } catch (_) {}
+  return process.execPath;
+}
+
 function syncWindowsStartMenuShortcut() {
   if (!IS_WIN || !app.isPackaged) return;
   try {
-    const iconPath = resolveAppIconPath();
+    const preferredIcon = resolveShortcutIconPath();
     const programsDir = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs');
     const installerLnk = path.join(programsDir, 'ToolCEO', 'ToolCEO.lnk');
     const rootLnk = path.join(programsDir, 'ToolCEO.lnk');
@@ -457,12 +468,29 @@ function syncWindowsStartMenuShortcut() {
       try { fs.unlinkSync(rootLnk); } catch (_) {}
     }
 
-    shell.writeShortcutLink(targetLnk, 'create', {
+    const norm = (p) => String(p || '').toLowerCase();
+    let needsUpdate = true;
+    try {
+      const existing = shell.readShortcutLink(targetLnk);
+      const existingIcon = existing.icon || '';
+      const hasValidIcon = existingIcon && fs.existsSync(existingIcon) && norm(existingIcon) === norm(preferredIcon);
+      if (
+        norm(existing.target) === norm(process.execPath) &&
+        existing.appUserModelId === 'com.nythris.toolceo' &&
+        hasValidIcon
+      ) {
+        needsUpdate = false;
+      }
+    } catch (_) {}
+
+    if (!needsUpdate) return;
+
+    shell.writeShortcutLink(targetLnk, 'replace', {
       target: process.execPath,
-      args: app.isPackaged ? '' : `"${path.join(__dirname, '..')}"`,
+      args: '',
       appUserModelId: 'com.nythris.toolceo',
-      description: 'ToolCEO Desktop Application',
-      icon: iconPath,
+      description: 'ToolCEO - All-in-one offline file toolkit',
+      icon: preferredIcon,
       iconIndex: 0,
       workingDirectory: path.dirname(process.execPath),
     });
@@ -792,18 +820,20 @@ async function registerWindowsPdfContextMenu() {
   const exePath = process.execPath;
   const appArg = app.isPackaged ? '' : `"${path.join(__dirname, '..')}" `;
   const iconPath = resolveAppIconPath();
-  const baseKey = 'HKCU\\Software\\Classes\\SystemFileAssociations\\.pdf\\shell\\ToolCEOConvert';
-  const cmdKey = `${baseKey}\\command`;
   const runReg = (args) => new Promise((resolve) => {
     execFile('reg', args, { windowsHide: true }, () => resolve());
   });
-  await runReg(['add', baseKey, '/ve', '/d', 'Convert with ToolCEO', '/f']);
-  await runReg(['add', baseKey, '/v', 'Position', '/t', 'REG_SZ', '/d', 'Top', '/f']);
-  await runReg(['add', baseKey, '/v', 'MultiSelectModel', '/t', 'REG_SZ', '/d', 'Player', '/f']);
-  if (fs.existsSync(iconPath)) {
-    await runReg(['add', baseKey, '/v', 'Icon', '/t', 'REG_SZ', '/d', `${iconPath},0`, '/f']);
+  for (const ext of ['.pdf', '.ppt', '.pptx', '.doc', '.docx', '.png', '.jpg', '.jpeg', '.svg', '.webp']) {
+    const baseKey = `HKCU\\Software\\Classes\\SystemFileAssociations\\${ext}\\shell\\ToolCEOConvert`;
+    const cmdKey = `${baseKey}\\command`;
+    await runReg(['add', baseKey, '/ve', '/d', 'Convert with ToolCEO', '/f']);
+    await runReg(['add', baseKey, '/v', 'Position', '/t', 'REG_SZ', '/d', 'Top', '/f']);
+    await runReg(['add', baseKey, '/v', 'MultiSelectModel', '/t', 'REG_SZ', '/d', 'Player', '/f']);
+    if (fs.existsSync(iconPath)) {
+      await runReg(['add', baseKey, '/v', 'Icon', '/t', 'REG_SZ', '/d', `${iconPath},0`, '/f']);
+    }
+    await runReg(['add', cmdKey, '/ve', '/d', `"${exePath}" ${appArg}--quick-convert "%1"`, '/f']);
   }
-  await runReg(['add', cmdKey, '/ve', '/d', `"${exePath}" ${appArg}--quick-convert "%1"`, '/f']);
 }
 
 async function registerFileAssociation() {
@@ -1089,9 +1119,15 @@ function createWindow() {
 }
 
 function openQuickLaunchWindow(fileInput = null) {
-  const filePaths = Array.isArray(fileInput)
-    ? fileInput.filter(Boolean)
-    : (fileInput ? [fileInput] : []);
+  let rawFiles = fileInput;
+  let forcedMode = null;
+  if (fileInput && typeof fileInput === 'object' && !Array.isArray(fileInput)) {
+    forcedMode = fileInput.mode || null;
+    rawFiles = fileInput.files || fileInput.filePath || null;
+  }
+  const filePaths = Array.isArray(rawFiles)
+    ? rawFiles.filter(Boolean)
+    : (rawFiles ? [rawFiles] : []);
   _activeQuickLaunchFiles = filePaths;
   const primaryFile = filePaths[0] || null;
 
@@ -1101,6 +1137,7 @@ function openQuickLaunchWindow(fileInput = null) {
         quickLaunchWindow.webContents.send('quick-launch:init', {
           filePath: _activeQuickLaunchFiles[0] || null,
           filePaths: _activeQuickLaunchFiles,
+          mode: forcedMode,
           port: BACKEND_PORT,
         });
       }
@@ -1155,6 +1192,7 @@ function openQuickLaunchWindow(fileInput = null) {
   const query = { port: String(BACKEND_PORT) };
   if (primaryFile) query.file = primaryFile;
   if (filePaths.length) query.files = JSON.stringify(filePaths);
+  if (forcedMode) query.mode = String(forcedMode);
 
   quickLaunchWindow.loadFile(
     path.join(__dirname, '..', 'frontend', 'quick-launch.html'),
@@ -3178,6 +3216,35 @@ app.whenReady().then(async () => {
   });
 
   ipcMain.handle('quick-launch:close', () => {
+    if (quickLaunchWindow && !quickLaunchWindow.isDestroyed()) {
+      quickLaunchWindow.close();
+    }
+    return { ok: true };
+  });
+
+  ipcMain.handle('quick-launch:open-tool', (_event, { toolId, filePath } = {}) => {
+    if (!toolId) return { ok: false };
+    if (!backendProcess || backendProcess.killed) {
+      startBackend();
+    }
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      createWindow();
+    }
+    const deliver = () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+        mainWindow.webContents.send('quick-launch:open-tool', { toolId, filePath: filePath || null });
+      }
+    };
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.webContents.isLoading()) {
+        mainWindow.webContents.once('did-finish-load', () => setTimeout(deliver, 250));
+      } else {
+        deliver();
+      }
+    }
     if (quickLaunchWindow && !quickLaunchWindow.isDestroyed()) {
       quickLaunchWindow.close();
     }
