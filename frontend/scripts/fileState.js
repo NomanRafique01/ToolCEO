@@ -106,6 +106,23 @@ export function hasToolFileState(toolId) {
   return !!(state && state.files && state.files.length > 0);
 }
 
+/** True if any tool (active or background) currently holds files in memory. */
+export function hasAnyToolFiles() {
+  for (const state of _toolFiles.values()) {
+    if (state && state.files && state.files.length > 0) return true;
+  }
+  return false;
+}
+
+/** Total number of files held across every tool's in-memory state. */
+export function getLoadedToolFileCount() {
+  let count = 0;
+  for (const state of _toolFiles.values()) {
+    if (state && Array.isArray(state.files)) count += state.files.length;
+  }
+  return count;
+}
+
 export function saveToolDropZoneSnapshot(toolId, snapshot) {
   if (!toolId || !snapshot) return;
   if (_consumedToolIds.has(toolId)) return;
@@ -173,4 +190,6 @@ window.toolceoFileState = {
   saveSnapshot: saveToolDropZoneSnapshot,
   isRestoring: isRestoringToolFiles,
   shouldSuppressRestoreScan,
+  hasAnyToolFiles,
+  getLoadedToolFileCount,
 };

@@ -141,18 +141,11 @@ async function main() {
     console.log('Generated:', out);
   }
 
-  // 2. installer-header.bmp (150 x 57)
+  // 2. installer-header.bmp (150 x 57) — no dark background, just icon on white header
   {
     const w = 150;
     const h = 57;
-    const img = new Jimp({ width: w, height: h, color: 0x071413ff });
-    fillTealBackdrop(img, {
-      glowCx: w - 30,
-      glowCy: h / 2,
-      glowRadius: 48,
-      glowStrength: 0.20,
-      rightEdgeAccent: false,
-    });
+    const img = new Jimp({ width: w, height: h, color: 0xffffffff });
     const iconSize = 42;
     const iconCopy = icon.clone().resize({ w: iconSize, h: iconSize });
     img.composite(iconCopy, w - iconSize - 10, Math.round((h - iconSize) / 2));

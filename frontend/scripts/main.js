@@ -8,6 +8,7 @@ import { initNavigation }           from './navigation.js';
 import { initDropZone }             from './dropzone.js';
 import { initQuickConvert }         from './quickconvert.js';
 import { initNotificationBanner }   from './notificationBanner.js';
+import { initExitConfirm }          from './exitConfirm.js';
 import { initVaultFileHandler }     from './vaultFileHandler.js';
 import { initModuleDownloadPanel }  from './moduleDownload.js';
 import { initFavourites }           from './favourites.js';
@@ -26,6 +27,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initDropZone();
   initQuickConvert();
   initNotificationBanner();
+  initExitConfirm();
   initModuleDownloadPanel();
   initFavourites({ activateNav });
   initHistoryTracker();

@@ -700,10 +700,13 @@ function _updateDropZone(tool) {
       <span class="hero-selected-row">
         <span class="hero-selected-dot" style="background:${color}"></span>
         Ready to process your file
-        ${_tagBadge(tag, color, bg)}
       </span>`;
   }
-  if (heroHintEl) { heroHintEl.textContent = 'Drop or click below'; heroHintEl.style.display = ''; heroHintEl.style.color = color; }
+  if (heroHintEl) {
+    heroHintEl.innerHTML = _tagBadge(tag, color, bg);
+    heroHintEl.style.display = '';
+    heroHintEl.style.color = '';
+  }
 
   // Fresh DOM query after _resetZoneContent
   const mainEl = zone.querySelector('.drop-main-text');
