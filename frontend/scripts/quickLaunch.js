@@ -141,6 +141,291 @@ const PDF_QUICK_TOOLS = [
   },
 ];
 
+const PPT_QUICK_TOOLS = [
+  {
+    id: 'pptx-pdf',
+    label: 'PPT to PDF',
+    endpoint: '/api/pptx/pdf/convert',
+    outExt: '.pdf',
+    color: '#FB923C',
+    bg: 'rgba(251,146,60,0.15)',
+    icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+      <rect x="1" y="2" width="6" height="8" rx="1" stroke="currentColor" stroke-width="1.3"/>
+      <path d="M2.5 5h2a1 1 0 0 1 0 2h-2V5Z" stroke="currentColor" stroke-width="1.05" stroke-linejoin="round"/>
+      <path d="M7 9l2 1.5L7 12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="9" y="2" width="6" height="8" rx="1" stroke="currentColor" stroke-width="1.3"/>
+      <path d="M12 2l3 3h-3V2Z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
+    </svg>`,
+  },
+  {
+    id: 'pptx-txt',
+    label: 'PPT to TXT',
+    endpoint: '/api/pptx/txt/convert',
+    outExt: '.txt',
+    color: '#A78BFA',
+    bg: 'rgba(167,139,250,0.15)',
+    icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+      <rect x="1" y="2" width="6" height="8" rx="1" stroke="currentColor" stroke-width="1.3"/>
+      <path d="M2.5 5h2a1 1 0 0 1 0 2h-2V5Z" stroke="currentColor" stroke-width="1.05" stroke-linejoin="round"/>
+      <path d="M7 9l2 1.5L7 12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="10" y1="5" x2="15" y2="5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+      <line x1="10" y1="7.5" x2="15" y2="7.5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+      <line x1="10" y1="10" x2="13" y2="10" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+    </svg>`,
+  },
+  {
+    id: 'pptx-repair',
+    label: 'Repair PPT',
+    endpoint: '/api/pptx/repair/convert',
+    outExt: '_repaired.pptx',
+    color: '#34D399',
+    bg: 'rgba(52,211,153,0.15)',
+    icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+      <rect x="2" y="2" width="8" height="11" rx="1.3" stroke="currentColor" stroke-width="1.3"/>
+      <path d="M4.5 5.5h2.2a1 1 0 0 1 0 2H4.5v-2Z" stroke="currentColor" stroke-width="1.05" stroke-linejoin="round"/>
+      <path d="M11.5 7.5l2.5 2.5-3.2 3.2-2.5-2.5 3.2-3.2Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+    </svg>`,
+  },
+  {
+    id: 'pptx-html',
+    label: 'PPT to HTML',
+    endpoint: '/api/pptx/html/convert',
+    outExt: '.html',
+    color: '#60A5FA',
+    bg: 'rgba(96,165,250,0.15)',
+    icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+      <rect x="1" y="2" width="6" height="8" rx="1" stroke="currentColor" stroke-width="1.3"/>
+      <path d="M2.5 5h2a1 1 0 0 1 0 2h-2V5Z" stroke="currentColor" stroke-width="1.05" stroke-linejoin="round"/>
+      <path d="M7 9l2 1.5L7 12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M10 4l-1.5 2.5L10 9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M13 4l1.5 2.5L13 9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="11" y1="3.5" x2="12" y2="9.5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+    </svg>`,
+  },
+  {
+    id: 'pptx-images',
+    label: 'PPT to Images',
+    endpoint: '/api/pptx/images/convert',
+    outExt: '_images.zip',
+    color: '#FBBF24',
+    bg: 'rgba(251,191,36,0.15)',
+    icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+      <rect x="1" y="2" width="6" height="8" rx="1" stroke="currentColor" stroke-width="1.3"/>
+      <path d="M2.5 5h2a1 1 0 0 1 0 2h-2V5Z" stroke="currentColor" stroke-width="1.05" stroke-linejoin="round"/>
+      <path d="M7 9l2 1.5L7 12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="9" y="3" width="6" height="6" rx="1" stroke="currentColor" stroke-width="1.3"/>
+      <circle cx="11" cy="5.5" r="0.9" stroke="currentColor" stroke-width="1"/>
+      <path d="M9 8l2-2 2 2 1-1 1 1" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`,
+  },
+  {
+    id: 'pptx-odp',
+    label: 'PPT to ODP',
+    endpoint: '/api/pptx/odp/convert',
+    outExt: '.odp',
+    color: '#F472B6',
+    bg: 'rgba(244,114,182,0.15)',
+    icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+      <rect x="1" y="2" width="6" height="8" rx="1" stroke="currentColor" stroke-width="1.3"/>
+      <path d="M2.5 5h2a1 1 0 0 1 0 2h-2V5Z" stroke="currentColor" stroke-width="1.05" stroke-linejoin="round"/>
+      <path d="M7 9l2 1.5L7 12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="9" y="2" width="6" height="8" rx="1" stroke="currentColor" stroke-width="1.3"/>
+      <circle cx="12" cy="6" r="1.5" stroke="currentColor" stroke-width="1.1"/>
+    </svg>`,
+  },
+];
+
+const DOC_QUICK_TOOLS = [
+  {
+    id: 'docx-pdf',
+    label: 'DOCX to PDF',
+    endpoint: '/api/docx/pdf/convert',
+    outExt: '.pdf',
+    color: '#FF6B6B',
+    bg: 'rgba(255,107,107,0.15)',
+    icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+      <rect x="1" y="2" width="6" height="8" rx="1" stroke="currentColor" stroke-width="1.3"/>
+      <line x1="2.5" y1="5" x2="5.5" y2="5" stroke="currentColor" stroke-width="1.05" stroke-linecap="round"/>
+      <line x1="2.5" y1="7" x2="5.5" y2="7" stroke="currentColor" stroke-width="1.05" stroke-linecap="round"/>
+      <path d="M7 9l2 1.5L7 12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="9" y="2" width="6" height="8" rx="1" stroke="currentColor" stroke-width="1.3"/>
+      <path d="M12 2l3 3h-3V2Z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
+    </svg>`,
+  },
+  {
+    id: 'docx-html',
+    label: 'DOCX to HTML',
+    endpoint: '/api/docx/html/convert',
+    outExt: '.html',
+    color: '#FB923C',
+    bg: 'rgba(251,146,60,0.15)',
+    icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+      <rect x="1" y="2" width="6" height="8" rx="1" stroke="currentColor" stroke-width="1.3"/>
+      <line x1="2.5" y1="5" x2="5.5" y2="5" stroke="currentColor" stroke-width="1.05" stroke-linecap="round"/>
+      <line x1="2.5" y1="7" x2="5.5" y2="7" stroke="currentColor" stroke-width="1.05" stroke-linecap="round"/>
+      <path d="M7 9l2 1.5L7 12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M10 4l-1.5 2.5L10 9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M13 4l1.5 2.5L13 9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="11" y1="3.5" x2="12" y2="9.5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+    </svg>`,
+  },
+  {
+    id: 'docx-txt',
+    label: 'DOCX to TXT',
+    endpoint: '/api/docx/txt/convert',
+    outExt: '.txt',
+    color: '#A78BFA',
+    bg: 'rgba(167,139,250,0.15)',
+    icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+      <rect x="1" y="2" width="6" height="8" rx="1" stroke="currentColor" stroke-width="1.3"/>
+      <line x1="2.5" y1="5" x2="5.5" y2="5" stroke="currentColor" stroke-width="1.05" stroke-linecap="round"/>
+      <line x1="2.5" y1="7" x2="5.5" y2="7" stroke="currentColor" stroke-width="1.05" stroke-linecap="round"/>
+      <path d="M7 9l2 1.5L7 12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="10" y1="5" x2="15" y2="5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+      <line x1="10" y1="7.5" x2="15" y2="7.5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+      <line x1="10" y1="10" x2="13" y2="10" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+    </svg>`,
+  },
+  {
+    id: 'docx-odt',
+    label: 'DOCX to ODT',
+    endpoint: '/api/docx/odt/convert',
+    outExt: '.odt',
+    color: '#38BDF8',
+    bg: 'rgba(56,189,248,0.15)',
+    icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+      <rect x="1" y="2" width="6" height="8" rx="1" stroke="currentColor" stroke-width="1.3"/>
+      <line x1="2.5" y1="5" x2="5.5" y2="5" stroke="currentColor" stroke-width="1.05" stroke-linecap="round"/>
+      <line x1="2.5" y1="7" x2="5.5" y2="7" stroke="currentColor" stroke-width="1.05" stroke-linecap="round"/>
+      <path d="M7 9l2 1.5L7 12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="9" y="2" width="6" height="8" rx="1" stroke="currentColor" stroke-width="1.3"/>
+      <circle cx="12" cy="6" r="1.4" stroke="currentColor" stroke-width="1.1"/>
+    </svg>`,
+  },
+  {
+    id: 'docx-epub',
+    label: 'DOCX to EPUB',
+    endpoint: '/api/docx/epub/convert',
+    outExt: '.epub',
+    color: '#FBBF24',
+    bg: 'rgba(251,191,36,0.15)',
+    icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+      <rect x="1" y="2" width="6" height="8" rx="1" stroke="currentColor" stroke-width="1.3"/>
+      <line x1="2.5" y1="5" x2="5.5" y2="5" stroke="currentColor" stroke-width="1.05" stroke-linecap="round"/>
+      <line x1="2.5" y1="7" x2="5.5" y2="7" stroke="currentColor" stroke-width="1.05" stroke-linecap="round"/>
+      <path d="M7 9l2 1.5L7 12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M9.5 4.5c1.5 0 2.5.8 2.5.8s1-.8 2.5-.8v5.5c-1.5 0-2.5.8-2.5.8s-1-.8-2.5-.8V4.5Z" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round"/>
+    </svg>`,
+  },
+  {
+    id: 'docx-md',
+    label: 'DOCX to Markdown',
+    endpoint: '/api/docx/md/convert',
+    outExt: '.md',
+    color: '#34D399',
+    bg: 'rgba(52,211,153,0.15)',
+    icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+      <rect x="1" y="2" width="6" height="8" rx="1" stroke="currentColor" stroke-width="1.3"/>
+      <line x1="2.5" y1="5" x2="5.5" y2="5" stroke="currentColor" stroke-width="1.05" stroke-linecap="round"/>
+      <line x1="2.5" y1="7" x2="5.5" y2="7" stroke="currentColor" stroke-width="1.05" stroke-linecap="round"/>
+      <path d="M7 9l2 1.5L7 12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="9" y="2.5" width="6" height="7" rx="1" stroke="currentColor" stroke-width="1.2"/>
+      <path d="M10.4 7.5V4.8l1.6 1.6 1.6-1.6v2.7" stroke="currentColor" stroke-width="1.05" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`,
+  },
+];
+
+const IMG_FORMAT_META = {
+  png:  { label: 'PNG',  color: '#34D399', bg: 'rgba(52,211,153,0.15)' },
+  jpg:  { label: 'JPG',  color: '#FBBF24', bg: 'rgba(251,191,36,0.15)' },
+  svg:  { label: 'SVG',  color: '#A78BFA', bg: 'rgba(167,139,250,0.15)' },
+  webp: { label: 'WebP', color: '#38BDF8', bg: 'rgba(56,189,248,0.15)' },
+};
+
+function buildImageQuickTools(srcFmt) {
+  const src = IMG_FORMAT_META[srcFmt] ? srcFmt : 'png';
+  const srcLabel = IMG_FORMAT_META[src].label;
+  const targets = ['png', 'jpg', 'svg', 'webp'].filter((f) => f !== src);
+
+  const convertTools = targets.map((tgt) => {
+    const meta = IMG_FORMAT_META[tgt];
+    return {
+      id: `${src}-${tgt}`,
+      label: `${srcLabel} to ${meta.label}`,
+      endpoint: `/api/${src}/to-${tgt}/convert`,
+      clientSvgWrap: tgt === 'svg' && src !== 'svg',
+      outExt: `_${tgt}.${tgt}`,
+      outputStemSuffix: `_${tgt}`,
+      fieldName: 'files',
+      forceDefaultOutName: true,
+      color: meta.color,
+      bg: meta.bg,
+      icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+        <rect x="1.5" y="3" width="6" height="6" rx="1.1" stroke="currentColor" stroke-width="1.3"/>
+        <circle cx="3.5" cy="5.2" r="0.7" stroke="currentColor" stroke-width="0.9"/>
+        <path d="M7 9.5l2 1.5L7 12.5" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="8.5" y="4" width="6" height="6" rx="1.1" stroke="currentColor" stroke-width="1.3"/>
+        <path d="M9 8.5l1.5-1.5 1.5 1.5 1-1 1.5 1.5" stroke="currentColor" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>`,
+    };
+  });
+
+  const baseTools = [
+    {
+      id: 'images-pdf',
+      label: 'Image to PDF',
+      endpoint: '/api/convert/images-to-pdf',
+      outExt: '_pdf.pdf',
+      outputStemSuffix: '_pdf',
+      fieldName: 'files',
+      forceDefaultOutName: true,
+      color: '#FF6B6B',
+      bg: 'rgba(255,107,107,0.15)',
+      icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+        <rect x="1" y="3" width="6" height="6" rx="1" stroke="currentColor" stroke-width="1.3"/>
+        <circle cx="3" cy="5.2" r="0.7" stroke="currentColor" stroke-width="0.9"/>
+        <path d="M7 9l2 1.5L7 12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="9" y="2" width="6" height="8" rx="1" stroke="currentColor" stroke-width="1.3"/>
+        <path d="M12 2l3 3h-3V2Z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
+      </svg>`,
+    },
+    {
+      id: 'image-compressor',
+      label: 'Compress Image',
+      endpoint: '/api/images/compress/convert',
+      outExt: `_compressed.${src}`,
+      outputStemSuffix: '_compressed',
+      fieldName: 'files',
+      extraFields: { compression_level: 'medium' },
+      forceDefaultOutName: true,
+      color: '#00E5C0',
+      bg: 'rgba(0,229,192,0.15)',
+      icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+        <rect x="2" y="2" width="12" height="12" rx="1.5" stroke="currentColor" stroke-width="1.3"/>
+        <path d="M5 8h6M8 5v6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+        <path d="M5 5l1.5 1.5M11 5l-1.5 1.5M5 11l1.5-1.5M11 11l-1.5-1.5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+      </svg>`,
+    },
+  ];
+
+  if (src !== 'svg') {
+    baseTools.push({
+      id: 'slice-cutter',
+      label: 'Slice Cutter',
+      openMainTool: 'slice-cutter',
+      color: '#C49A6C',
+      bg: 'rgba(196,154,108,0.16)',
+      icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+        <rect x="2" y="2" width="12" height="12" rx="1.4" stroke="currentColor" stroke-width="1.3"/>
+        <line x1="6.5" y1="2" x2="6.5" y2="14" stroke="currentColor" stroke-width="1.1" stroke-dasharray="2 1.5"/>
+        <line x1="2" y1="8" x2="14" y2="8" stroke="currentColor" stroke-width="1.1" stroke-dasharray="2 1.5"/>
+      </svg>`,
+    });
+  }
+
+  return [...baseTools, ...convertTools];
+}
+
 const MERGE_TOOL = {
   id: 'merge',
   label: 'Merge PDF',
@@ -169,11 +454,51 @@ const DEFAULT_PDF_SVG = `<svg class="ql-center-pdf-svg" viewBox="0 0 90 116" xml
   <line x1="12" y1="98" x2="55" y2="98" stroke="#dddddd" stroke-width="2" stroke-linecap="round"/>
 </svg>`;
 
+const DEFAULT_PPT_SVG = `<svg class="ql-center-pdf-svg" viewBox="0 0 90 116" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <rect x="0" y="0" width="90" height="116" fill="#ffffff"/>
+  <polygon points="62,0 90,28 62,28" fill="#e0e0e0"/>
+  <polyline points="62,0 62,28 90,28" fill="none" stroke="#cccccc" stroke-width="1"/>
+  <rect x="0" y="42" width="90" height="26" fill="#FB923C"/>
+  <text x="45" y="60" font-family="Arial,sans-serif" font-size="14"
+        font-weight="bold" fill="#ffffff"
+        text-anchor="middle" dominant-baseline="middle">PPT</text>
+  <line x1="12" y1="80" x2="78" y2="80" stroke="#dddddd" stroke-width="2" stroke-linecap="round"/>
+  <line x1="12" y1="89" x2="78" y2="89" stroke="#dddddd" stroke-width="2" stroke-linecap="round"/>
+  <line x1="12" y1="98" x2="55" y2="98" stroke="#dddddd" stroke-width="2" stroke-linecap="round"/>
+</svg>`;
+
+const DEFAULT_DOC_SVG = `<svg class="ql-center-pdf-svg" viewBox="0 0 90 116" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <rect x="0" y="0" width="90" height="116" fill="#ffffff"/>
+  <polygon points="62,0 90,28 62,28" fill="#e0e0e0"/>
+  <polyline points="62,0 62,28 90,28" fill="none" stroke="#cccccc" stroke-width="1"/>
+  <rect x="0" y="42" width="90" height="26" fill="#60A5FA"/>
+  <text x="45" y="60" font-family="Arial,sans-serif" font-size="14"
+        font-weight="bold" fill="#ffffff"
+        text-anchor="middle" dominant-baseline="middle">DOC</text>
+  <line x1="12" y1="80" x2="78" y2="80" stroke="#dddddd" stroke-width="2" stroke-linecap="round"/>
+  <line x1="12" y1="89" x2="78" y2="89" stroke="#dddddd" stroke-width="2" stroke-linecap="round"/>
+  <line x1="12" y1="98" x2="55" y2="98" stroke="#dddddd" stroke-width="2" stroke-linecap="round"/>
+</svg>`;
+
+const DEFAULT_IMG_SVG = `<svg class="ql-center-pdf-svg" viewBox="0 0 90 116" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <rect x="0" y="0" width="90" height="116" fill="#ffffff"/>
+  <polygon points="62,0 90,28 62,28" fill="#e0e0e0"/>
+  <polyline points="62,0 62,28 90,28" fill="none" stroke="#cccccc" stroke-width="1"/>
+  <rect x="0" y="42" width="90" height="26" fill="#34D399"/>
+  <text x="45" y="60" font-family="Arial,sans-serif" font-size="14"
+        font-weight="bold" fill="#ffffff"
+        text-anchor="middle" dominant-baseline="middle">IMG</text>
+  <line x1="12" y1="80" x2="78" y2="80" stroke="#dddddd" stroke-width="2" stroke-linecap="round"/>
+  <line x1="12" y1="89" x2="78" y2="89" stroke="#dddddd" stroke-width="2" stroke-linecap="round"/>
+  <line x1="12" y1="98" x2="55" y2="98" stroke="#dddddd" stroke-width="2" stroke-linecap="round"/>
+</svg>`;
+
 const RING_CIRCUMFERENCE = 2 * Math.PI * 24; // 150.796
 
 let backendUrl = 'http://127.0.0.1:8765';
 let currentFilePath = null;
 let currentFilePaths = [];
+let forcedMode = null;
 let dragSourceIdx = null;
 let activeSse = null;
 let isConverting = false;
@@ -186,7 +511,40 @@ let centerFileNameEl = null;
 let ringFillEl = null;
 let ringPctEl = null;
 
+function isPptFile(filePath) {
+  return /\.(ppt|pptx)$/i.test(String(filePath || ''));
+}
+
+function isDocFile(filePath) {
+  return /\.(doc|docx)$/i.test(String(filePath || ''));
+}
+
+function getImageFormat(filePath) {
+  const lower = String(filePath || '').toLowerCase();
+  if (lower.endsWith('.png')) return 'png';
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'jpg';
+  if (lower.endsWith('.svg')) return 'svg';
+  if (lower.endsWith('.webp')) return 'webp';
+  return null;
+}
+
+function isPptMode() {
+  if (forcedMode === 'ppt') return true;
+  return Boolean(currentFilePath && isPptFile(currentFilePath));
+}
+
+function isDocMode() {
+  if (forcedMode === 'doc') return true;
+  return Boolean(currentFilePath && isDocFile(currentFilePath));
+}
+
+function isImgMode() {
+  if (forcedMode === 'img') return true;
+  return Boolean(currentFilePath && getImageFormat(currentFilePath));
+}
+
 function isMergeMode() {
+  if (isPptMode() || isDocMode() || isImgMode()) return false;
   return currentFilePaths.length >= 2;
 }
 
@@ -202,6 +560,9 @@ function updateCenterFileDisplay() {
   }
 
   centerTileEl.classList.remove('is-merge-mode');
+  centerTileEl.classList.toggle('is-ppt-mode', isPptMode());
+  centerTileEl.classList.toggle('is-doc-mode', isDocMode());
+  centerTileEl.classList.toggle('is-img-mode', isImgMode());
   const hasFile = Boolean(currentFilePath);
   centerTileEl.classList.toggle('has-file', hasFile);
   if (hasFile) {
@@ -223,13 +584,17 @@ function getStem(filename) {
   return dot > 0 ? filename.slice(0, dot) : filename;
 }
 
-function setCurrentFiles(filePaths, singlePath = null) {
+function setCurrentFiles(filePaths, singlePath = null, mode = null) {
   const list = Array.isArray(filePaths) ? filePaths.filter(Boolean) : [];
   if (!list.length && singlePath) list.push(singlePath);
   const wasMerge = isMergeMode();
+  const wasPpt = isPptMode();
+  const wasDoc = isDocMode();
+  const wasImg = isImgMode();
+  forcedMode = mode || null;
   currentFilePaths = list;
   currentFilePath = list[0] || null;
-  if (wasMerge !== isMergeMode() || isMergeMode()) {
+  if (wasMerge !== isMergeMode() || wasPpt !== isPptMode() || wasDoc !== isDocMode() || wasImg !== isImgMode() || isMergeMode()) {
     if (centerTileEl) renderGrid();
   } else {
     updateCenterFileDisplay();
@@ -252,7 +617,20 @@ function closeWindow(animate = false) {
 function renderGrid() {
   gridEl.innerHTML = '';
   const mergeMode = isMergeMode();
+  const pptMode = isPptMode();
+  const docMode = isDocMode();
+  const imgMode = isImgMode();
+  const imgSrcFmt = imgMode ? (getImageFormat(currentFilePath) || 'png') : null;
+  const imgTools = imgMode ? buildImageQuickTools(imgSrcFmt) : null;
+  const customTools = pptMode ? PPT_QUICK_TOOLS : (docMode ? DOC_QUICK_TOOLS : imgTools);
+  const customGridMap = (customTools && customTools.length === 5)
+    ? { 0: 0, 2: 1, 6: 2, 7: 3, 8: 4 }
+    : { 0: 0, 1: 1, 2: 2, 6: 3, 7: 4, 8: 5 };
+  const sixToolMode = Boolean(customTools);
   const mergeSlots = currentFilePaths.slice(0, 8);
+  const centerDocSvg = pptMode
+    ? DEFAULT_PPT_SVG
+    : (docMode ? DEFAULT_DOC_SVG : (imgMode ? DEFAULT_IMG_SVG : DEFAULT_PDF_SVG));
 
   for (let i = 0; i < 9; i++) {
     if (i === 4) {
@@ -270,7 +648,7 @@ function renderGrid() {
         </button>
         <img src="assets/icon.png" alt="ToolCEO" class="ql-center-logo" />
         <div class="ql-center-file">
-          <div class="ql-center-pdf-frame">${DEFAULT_PDF_SVG}</div>
+          <div class="ql-center-pdf-frame">${centerDocSvg}</div>
           <span class="ql-center-filename"></span>
         </div>
         <div class="ql-center-merge">
@@ -374,7 +752,18 @@ function renderGrid() {
       continue;
     }
 
-    const tool = PDF_QUICK_TOOLS[slotIdx];
+    if (sixToolMode) {
+      const sixIdx = customGridMap[i];
+      if (sixIdx === undefined) {
+        const emptyTile = document.createElement('div');
+        emptyTile.className = 'ql-tile ql-empty-slot';
+        emptyTile.setAttribute('aria-hidden', 'true');
+        gridEl.appendChild(emptyTile);
+        continue;
+      }
+    }
+
+    const tool = sixToolMode ? customTools[customGridMap[i]] : PDF_QUICK_TOOLS[slotIdx];
     const tile = document.createElement('button');
     tile.type = 'button';
     tile.className = 'ql-tile';
@@ -503,7 +892,9 @@ function trackJobAndSave({ tool, fd, primaryFilePath, defaultOutName }) {
           if (!dlRes.ok) throw new Error(`Download failed (${dlRes.status})`);
           const buf = await dlRes.arrayBuffer();
           const base64 = await arrayBufferToBase64(buf);
-          const outName = data.filename || defaultOutName;
+          const outName = tool.forceDefaultOutName
+            ? defaultOutName
+            : (data.filename || defaultOutName);
 
           const saveRes = await window.toolceo.saveQuickLaunchOutput({
             inputFilePath: primaryFilePath,
@@ -606,6 +997,14 @@ async function handleMergeClick() {
 async function handleToolClick(tool) {
   if (isConverting) return;
 
+  if (tool.openMainTool) {
+    await window.toolceo?.openToolInMain?.({
+      toolId: tool.openMainTool,
+      filePath: currentFilePath || null,
+    });
+    return;
+  }
+
   // 1. Check module lock status first
   await loadModuleStatuses();
   const lockedModuleId = getLockedModuleId(tool.id);
@@ -649,10 +1048,75 @@ async function handleToolClick(tool) {
     return;
   }
 
-  const fileBlob = new Blob([readRes.buffer], { type: 'application/pdf' });
+  const lowerName = inputName.toLowerCase();
+  const mimeType = lowerName.endsWith('.pptx')
+    ? 'application/vnd.openxmlformats-officedocument.presentationml.presentation'
+    : lowerName.endsWith('.ppt')
+      ? 'application/vnd.ms-powerpoint'
+      : lowerName.endsWith('.docx')
+        ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+        : lowerName.endsWith('.doc')
+          ? 'application/msword'
+          : lowerName.endsWith('.png')
+            ? 'image/png'
+            : (lowerName.endsWith('.jpg') || lowerName.endsWith('.jpeg'))
+              ? 'image/jpeg'
+              : lowerName.endsWith('.svg')
+                ? 'image/svg+xml'
+                : lowerName.endsWith('.webp')
+                  ? 'image/webp'
+                  : 'application/pdf';
+  const fileBlob = new Blob([readRes.buffer], { type: mimeType });
+
+  if (tool.clientSvgWrap) {
+    try {
+      setCenterProgress(45);
+      const bmp = await createImageBitmap(fileBlob);
+      const w = bmp.width || 512;
+      const h = bmp.height || 512;
+      let dataUri;
+      if (mimeType === 'image/png' || mimeType === 'image/jpeg') {
+        const b64 = await arrayBufferToBase64(readRes.buffer);
+        dataUri = `data:${mimeType};base64,${b64}`;
+      } else {
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(bmp, 0, 0, w, h);
+        dataUri = canvas.toDataURL('image/png');
+      }
+      bmp.close();
+      const svgText = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">\n  <image href="${dataUri}" width="${w}" height="${h}"/>\n</svg>\n`;
+      const svgBase64 = btoa(unescape(encodeURIComponent(svgText)));
+      setCenterProgress(90);
+      const saveRes = await window.toolceo.saveQuickLaunchOutput({
+        inputFilePath: currentFilePath,
+        outputFilename: defaultOutName,
+        base64Data: svgBase64,
+      });
+      if (!saveRes?.ok) throw new Error(saveRes?.error || 'Could not save output file');
+      setCenterProgress(100);
+      centerTileEl.classList.add('is-done');
+      setTimeout(() => closeWindow(true), 1100);
+    } catch (err) {
+      window.toolceo?.showQuickLaunchNotice?.({
+        title: `${tool.label} Failed`,
+        body: err.message || 'Could not convert image to SVG.',
+      });
+      exitCenterProgressMode();
+    }
+    return;
+  }
+
   const fd = new FormData();
-  fd.append('file', fileBlob, inputName);
-  fd.append('output_filename', stem);
+  fd.append(tool.fieldName || 'file', fileBlob, inputName);
+  fd.append('output_filename', tool.outputStemSuffix ? `${stem}${tool.outputStemSuffix}` : stem);
+  if (tool.extraFields) {
+    for (const [k, v] of Object.entries(tool.extraFields)) {
+      fd.append(k, String(v));
+    }
+  }
 
   await trackJobAndSave({
     tool,
@@ -672,9 +1136,9 @@ window.addEventListener('dblclick', () => {
 document.addEventListener('pointerleave', () => clearAllHover());
 window.addEventListener('blur', () => clearAllHover());
 
-window.toolceo?.onQuickLaunchInit?.(({ filePath, filePaths, port }) => {
+window.toolceo?.onQuickLaunchInit?.(({ filePath, filePaths, mode, port }) => {
   if (port) backendUrl = `http://127.0.0.1:${port}`;
-  setCurrentFiles(filePaths, filePath);
+  setCurrentFiles(filePaths, filePath, mode);
 });
 
 const params = new URLSearchParams(window.location.search);
@@ -686,6 +1150,6 @@ if (params.get('files')) {
     if (Array.isArray(parsed)) initFiles = parsed;
   } catch (_) {}
 }
-setCurrentFiles(initFiles, params.get('file'));
+setCurrentFiles(initFiles, params.get('file'), params.get('mode'));
 
 renderGrid();

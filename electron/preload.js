@@ -84,6 +84,15 @@ contextBridge.exposeInMainWorld('toolceo', {
     return () => ipcRenderer.removeListener('quick-launch:init', handler);
   },
 
+  openToolInMain: (payload) =>
+    ipcRenderer.invoke('quick-launch:open-tool', payload),
+
+  onQuickLaunchOpenTool: (callback) => {
+    const handler = (_event, payload) => callback(payload);
+    ipcRenderer.on('quick-launch:open-tool', handler);
+    return () => ipcRenderer.removeListener('quick-launch:open-tool', handler);
+  },
+
   // ── Desktop Notification Banner ───────────────────────────────────────────────
   closeNotifyBanner: () =>
     ipcRenderer.invoke('notify-banner:close'),

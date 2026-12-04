@@ -15,6 +15,7 @@ import { initHistoryTracker }       from './historyTracker.js';
 import { initRecentWidget }         from './recentWidget.js';
 import { initHeaderSearch }         from './headerSearch.js';
 import { initSearchEngine }         from './searchEngine.js';
+import { handleSliceCutterFilePicked } from '../tools/custom/slice_cutter/slice_cutter.js';
 
 document.addEventListener('DOMContentLoaded', () => {
   const { activateNav, navigateToTool } = initNavigation();
@@ -33,4 +34,27 @@ document.addEventListener('DOMContentLoaded', () => {
   // Register Electron IPC listener for .tceo double-click / CLI open events.
   // navContext is passed so the handler can drive the sidebar navigation.
   initVaultFileHandler({ activateNav });
+
+  window.toolceo?.onQuickLaunchOpenTool?.(async ({ toolId, filePath }) => {
+    if (!toolId) return;
+    navigateToTool({ id: toolId });
+    if (toolId === 'slice-cutter' && filePath && window.toolceo?.readLocalFile) {
+      const readRes = await window.toolceo.readLocalFile(filePath);
+      if (readRes?.ok) {
+        const name = filePath.split(/[\\/]/).pop();
+        const lower = name.toLowerCase();
+        const mime = lower.endsWith('.png')
+          ? 'image/png'
+          : (lower.endsWith('.jpg') || lower.endsWith('.jpeg'))
+            ? 'image/jpeg'
+            : lower.endsWith('.svg')
+              ? 'image/svg+xml'
+              : lower.endsWith('.webp')
+                ? 'image/webp'
+                : 'application/octet-stream';
+        const file = new File([readRes.buffer], name, { type: mime });
+        setTimeout(() => handleSliceCutterFilePicked(file), 60);
+      }
+    }
+  });
 });
