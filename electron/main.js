@@ -136,6 +136,12 @@ let _pendingQuickConvertFiles = [];
 let _quickConvertBatch = [];
 let _quickConvertBatchTimer = null;
 let _activeQuickLaunchFiles = [];
+/**
+ * True once the renderer has confirmed the exit (user pressed "Quit Anyway",
+ * or nothing was busy). While false, window 'close' events are intercepted and
+ * routed to the renderer's exit-confirmation overlay.
+ */
+let _exitConfirmed = false;
 
 // ─── WINDOWS APP USER MODEL ID ───────────────────────────────────────────────
 if (IS_WIN) {
@@ -1033,6 +1039,7 @@ function computeInitialWindowBounds() {
 }
 
 function createWindow() {
+  _exitConfirmed = false; // a fresh window starts unconfirmed
   const appIconPath = resolveAppIconPath();
   const iconImage = nativeImage.createFromPath(appIconPath);
   const bounds = computeInitialWindowBounds();
@@ -1110,13 +1117,49 @@ function createWindow() {
     }
   });
 
-  mainWindow.on('closed', () => {
-    mainWindow = null;
+  mainWindow.on('close', (e) => {
+    // After an explicit confirm, or once the renderer is gone, let it close.
+    if (_exitConfirmed || !mainWindow || mainWindow.isDestroyed()) return;
+
+    // Renderer not ready yet (still loading / crashed) — nothing to confirm.
+    if (mainWindow.webContents.isLoading()) return;
+
+    // Route the close attempt to the renderer's exit-confirmation overlay.
+    // It either replies with 'exit-confirm:decision' (quit) or stays open (cancel).
+    e.preventDefault();
+    try {
+      mainWindow.webContents.send('exit-confirm:request');
+    } catch (_) {}
+  });
+
+  const dismissDesktopBanner = () => {
     if (notifyBannerWindow && !notifyBannerWindow.isDestroyed()) {
       notifyBannerWindow.close();
     }
+  };
+
+  mainWindow.on('restore', dismissDesktopBanner);
+  mainWindow.on('show', dismissDesktopBanner);
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+    dismissDesktopBanner();
   });
 }
+
+// ─── EXIT CONFIRMATION IPC ────────────────────────────────────────────────────
+
+ipcMain.handle('exit-confirm:decision', (_event, decision) => {
+  if (decision === 'quit') {
+    _exitConfirmed = true;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      try { mainWindow.close(); } catch (_) {}
+    } else {
+      app.quit();
+    }
+  }
+  return { ok: true };
+});
 
 function openQuickLaunchWindow(fileInput = null) {
   let rawFiles = fileInput;
@@ -1608,19 +1651,34 @@ function _resetDevelopmentModules() {
 }
 
 /**
- * Extract a module ZIP without freezing or stuttering.
+ * Extract a module ZIP cleanly into a staging directory, then atomically move
+ * into enginesDir.
  *
- * Tier order (High-performance & Store-safe):
- *  1. Native 7-Zip (if available)   ← fastest, precise -bsp1 stream progress
- *  2. Native OS tar.exe / tar       ← ultra-fast C binary (built into Windows 10/11 & macOS/Linux)
- *  3. PowerShell Expand-Archive     ← native Windows .NET ZipFile fallback
- *  4. Throttled AdmZip worker       ← fallback for lightweight archives only
+ * Tier order (Low-CPU, Defender-friendly, Store-safe):
+ *  1. Bundled 7-Zip (-mmt=1, PRIORITY_LOW) ← native C++, low RAM, real -bsp1 progress
+ *  2. Native OS tar.exe / tar (PRIORITY_LOW) ← built into Windows 10/11 & macOS/Linux
+ *  3. PowerShell Expand-Archive (PRIORITY_LOW) ← native Windows .NET ZipFile fallback
+ *  4. Paced AdmZip worker (last-resort fallback if no native extractor exists)
  *
- * For heavy modules (Office ~317MB, eBook ~280MB), native tools extract in 4-8 seconds
- * instead of several minutes with JS AdmZip, completely eliminating stall and freeze issues.
+ * Extracting into enginesDir/.staging/<moduleId> and renaming into place avoids
+ * partial/corrupted files in enginesDir on cancellation and prevents duplicate
+ * Defender scans on overwrite.
  */
 async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {}, isCancelled = () => false) {
   await fs.promises.mkdir(enginesDir, { recursive: true });
+
+  const stagingRoot = path.join(enginesDir, '.staging');
+  const stagingDir  = path.join(stagingRoot, moduleId);
+  await fs.promises.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
+  await fs.promises.mkdir(stagingDir, { recursive: true });
+
+  const cleanupStaging = async () => {
+    await fs.promises.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
+    try {
+      const rem = await fs.promises.readdir(stagingRoot);
+      if (rem.length === 0) await fs.promises.rmdir(stagingRoot);
+    } catch (_) {}
+  };
 
   const MODULE_ENGINE_MAP = {
     ocr: ['tesseract'],
@@ -1632,7 +1690,6 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
 
   const expectedEngines = MODULE_ENGINE_MAP[moduleId] || [];
   let extracted = false;
-  const isHeavy = moduleId === 'office' || moduleId === 'ebook';
 
   // Native tools detection
   const tarExe = IS_WIN
@@ -1661,94 +1718,66 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
     if (fs.existsSync(c)) { found7z = c; break; }
   }
 
-  // Pre-read ZIP central directory metadata (headers only, no decompression)
-  // so tar/PowerShell tiers can compute exact byte-weighted Inno Setup progress.
-  const readZipManifest = () => {
-    try {
-      const zip = new AdmZip(zipPath);
-      const entries = zip.getEntries();
-      const sizeMap = new Map();
-      let totalBytes = 0;
-      let totalFiles = 0;
-      for (const entry of entries) {
-        if (entry.isDirectory) continue;
-        const sz = entry.header && entry.header.size ? entry.header.size : 0;
-        const norm = String(entry.entryName || '').replace(/\\/g, '/').replace(/^\.\//, '');
-        sizeMap.set(norm, sz);
-        totalBytes += sz;
-        totalFiles++;
+  // Smooth simulated progress ticker for native extraction processes (tar, PowerShell)
+  const startProgressTicker = (startPct = 8, endPct = 94) => {
+    let current = startPct;
+    onProgress(current, 'Installing module files…');
+    const isLarge = moduleId === 'office' || moduleId === 'ebook';
+    const estDurationMs = isLarge ? 24000 : 8000;
+    const intervalMs = 250;
+    const totalTicks = estDurationMs / intervalMs;
+    const baseIncrement = (endPct - startPct) / totalTicks;
+
+    const timer = setInterval(() => {
+      if (current < endPct) {
+        const remaining = endPct - current;
+        const step = current < 75
+          ? baseIncrement
+          : Math.max(0.08, remaining * 0.04);
+        current = Math.min(endPct, current + step);
+        onProgress(Math.round(current), 'Installing module files…');
       }
-      return { sizeMap, totalBytes: Math.max(1, totalBytes), totalFiles: Math.max(1, totalFiles) };
-    } catch (_) {
-      return null;
-    }
+    }, intervalMs);
+    return () => clearInterval(timer);
   };
 
-  // Helper to throttle child process priority so UI stays 100% responsive and system never lags
+  // Run extraction child processes at lowest OS priority (IDLE_PRIORITY_CLASS on Windows)
+  // so CPU stays cool and the UI / desktop remain responsive.
   const throttleChildPriority = (child) => {
     if (!child || !child.pid) return;
     try {
       if (os.constants && os.constants.priority && typeof os.setPriority === 'function') {
-        os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL);
+        const prio = os.constants.priority.PRIORITY_LOW ?? os.constants.priority.PRIORITY_BELOW_NORMAL;
+        os.setPriority(child.pid, prio);
       }
     } catch (_) {}
   };
 
-  // ─── Tier 1: Bundled 7-Zip (High-speed, zero-lag, stream-based) ───────────
+  // ─── Tier 1: Bundled 7-Zip (Single-threaded, lowest OS priority) ─────────
   if (!extracted && !isCancelled() && found7z) {
     try {
-      console.log(`[extract] Attempting 7-Zip extraction for ${moduleId} using: ${found7z}`);
+      console.log(`[extract] Extracting ${moduleId} using bundled 7-Zip: ${found7z}`);
       await new Promise((resolve, reject) => {
-        // -bsp1 streams percentage, -bb1 streams extracted file names, -mmt=2 caps CPU usage
-        const child = spawn(found7z, ['x', zipPath, `-o${enginesDir}`, '-y', '-aoa', '-bsp1', '-bb1', '-mmt=2'], { windowsHide: true });
+        // -mmt=1 limits to 1 thread so CPU never spikes or overheats
+        const child = spawn(found7z, ['x', zipPath, `-o${stagingDir}`, '-y', '-aoa', '-bsp1', '-mmt=1'], { windowsHide: true });
         if (_activeInstall) _activeInstall.child = child;
         throttleChildPriority(child);
 
         let lastPct = 0;
         let lastEmit = 0;
-        let lastFile = '';
-        let lineBuf = '';
 
         const parseProgress = (chunk) => {
           if (isCancelled()) return;
-          lineBuf += chunk.toString();
-          const parts = lineBuf.split(/[\r\n]+/);
-          lineBuf = parts.pop() || '';
-
-          let dirtyFile = false;
-          let dirtyPct = false;
-
-          for (const rawLine of parts) {
-            const line = rawLine.trim();
-            if (!line) continue;
-
-            // Percentage line: e.g. " 42%" or " 42% 12 - path\to\file"
-            const pctMatch = line.match(/^([0-9]{1,3})%/);
-            if (pctMatch) {
-              const p = parseInt(pctMatch[1], 10);
-              if (!isNaN(p) && p > lastPct) {
-                lastPct = Math.min(97, Math.max(1, p));
-                dirtyPct = true;
-              }
-              const dashIdx = line.indexOf(' - ');
-              if (dashIdx !== -1) {
-                const f = line.slice(dashIdx + 3).trim();
-                if (f) { lastFile = f; dirtyFile = true; }
-              }
-              continue;
+          const str = chunk.toString();
+          const matches = str.match(/([0-9]{1,3})%/g);
+          if (matches && matches.length > 0) {
+            const p = parseInt(matches[matches.length - 1], 10);
+            const now = Date.now();
+            if (!isNaN(p) && p >= lastPct && (now - lastEmit >= 120 || p >= 96)) {
+              lastPct = p;
+              lastEmit = now;
+              onProgress(Math.min(95, Math.max(5, p)), 'Installing module files…');
             }
-
-            // -bb1 file line: "- path\to\extracted\file"
-            if (line.startsWith('- ')) {
-              const f = line.slice(2).trim();
-              if (f) { lastFile = f; dirtyFile = true; }
-            }
-          }
-
-          const now = Date.now();
-          if ((dirtyPct || dirtyFile) && (now - lastEmit >= 65 || lastPct >= 97)) {
-            lastEmit = now;
-            onProgress(Math.max(1, lastPct), 'Extracting files…', lastFile);
           }
         };
 
@@ -1757,8 +1786,7 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
 
         child.on('close', (code) => {
           if (isCancelled()) return resolve();
-          // Code 0: OK, Code 1: Minor non-fatal warnings (e.g. minor NTFS metadata warnings)
-          if (code === 0 || code === 1 || _isModuleInstalled(moduleId)) {
+          if (code === 0 || code === 1) {
             resolve();
           } else {
             reject(new Error(`7-Zip extraction exited with code ${code}`));
@@ -1767,172 +1795,91 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
         child.on('error', reject);
       });
 
-      if (!isCancelled() && _isModuleInstalled(moduleId)) {
-        extracted = true;
-        onProgress(98, 'Finishing installation…', '');
+      if (!isCancelled()) {
+        const stagedEntries = await fs.promises.readdir(stagingDir).catch(() => []);
+        if (stagedEntries.length > 0) extracted = true;
       }
     } catch (err) {
-      console.warn('[extract] 7-Zip extraction skipped or failed:', err.message);
+      console.warn('[extract] 7-Zip extraction failed, falling back:', err.message);
+      await fs.promises.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
+      await fs.promises.mkdir(stagingDir, { recursive: true });
     }
   }
 
-  // ─── Tier 2: Native OS tar (Built into Windows 10/11 & macOS/Linux) ────────
+  // ─── Tier 2: Native OS tar (Lowest OS priority fallback) ─────────────────
   if (!extracted && !isCancelled() && hasTar) {
     try {
-      console.log(`[extract] Attempting native tar extraction for ${moduleId}...`);
-      const manifest = readZipManifest();
-      onProgress(1, 'Extracting files…', '');
+      console.log(`[extract] Attempting native tar fallback for ${moduleId}...`);
+      const stopTicker = startProgressTicker(15, 94);
+      try {
+        await new Promise((resolve, reject) => {
+          const child = spawn(tarExe, ['-xf', zipPath, '-C', stagingDir], { windowsHide: true });
+          if (_activeInstall) _activeInstall.child = child;
+          throttleChildPriority(child);
 
-      await new Promise((resolve, reject) => {
-        const child = spawn(tarExe, ['-xvf', zipPath, '-C', enginesDir], { windowsHide: true });
-        if (_activeInstall) _activeInstall.child = child;
-        throttleChildPriority(child);
-
-        let extractedBytes = 0;
-        let extractedFiles = 0;
-        let lastPct = 1;
-        let lastEmit = 0;
-        let lastFile = '';
-        let lineBuf = '';
-
-        const parseTarOutput = (chunk) => {
-          if (isCancelled()) return;
-          lineBuf += chunk.toString();
-          const parts = lineBuf.split(/[\r\n]+/);
-          lineBuf = parts.pop() || '';
-
-          for (const rawLine of parts) {
-            let line = rawLine.trim();
-            if (!line) continue;
-            // bsdtar (Windows/macOS) prefixes verbose lines with "x "
-            if (line.startsWith('x ')) line = line.slice(2).trim();
-            if (!line || line.endsWith('/')) continue;
-
-            lastFile = line;
-            extractedFiles++;
-            if (manifest) {
-              const norm = line.replace(/\\/g, '/').replace(/^\.\//, '');
-              extractedBytes += manifest.sizeMap.get(norm) || 0;
-            }
-          }
-
-          const now = Date.now();
-          if (lastFile && (now - lastEmit >= 65)) {
-            lastEmit = now;
-            let pct = lastPct;
-            if (manifest) {
-              const bytePct = Math.round((extractedBytes / manifest.totalBytes) * 97);
-              const filePct = Math.round((extractedFiles / manifest.totalFiles) * 97);
-              pct = Math.min(97, Math.max(lastPct, manifest.totalBytes > 1 ? bytePct : filePct));
-            } else {
-              pct = Math.min(95, Math.max(lastPct, lastPct + 1));
-            }
-            lastPct = pct;
-            onProgress(pct, 'Extracting files…', lastFile);
-          }
-        };
-
-        if (child.stdout) child.stdout.on('data', parseTarOutput);
-        if (child.stderr) child.stderr.on('data', parseTarOutput);
-
-        child.on('close', (code) => {
-          if (isCancelled()) return resolve();
-          if (code === 0 || code === 1 || _isModuleInstalled(moduleId)) resolve();
-          else reject(new Error(`tar extraction exited with code ${code}`));
+          child.on('close', (code) => {
+            if (isCancelled()) return resolve();
+            if (code === 0 || code === 1) resolve();
+            else reject(new Error(`tar extraction exited with code ${code}`));
+          });
+          child.on('error', reject);
         });
-        child.on('error', reject);
-      });
+      } finally {
+        stopTicker();
+      }
 
-      if (!isCancelled() && _isModuleInstalled(moduleId)) {
-        extracted = true;
-        onProgress(98, 'Finishing installation…', '');
+      if (!isCancelled()) {
+        const stagedEntries = await fs.promises.readdir(stagingDir).catch(() => []);
+        if (stagedEntries.length > 0) extracted = true;
       }
     } catch (err) {
       console.warn('[extract] Native tar extraction failed:', err.message);
+      await fs.promises.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
+      await fs.promises.mkdir(stagingDir, { recursive: true });
     }
   }
 
-  // ─── Tier 3: PowerShell .NET ZipFile (Windows fallback with live streaming) ──
+  // ─── Tier 3: PowerShell Expand-Archive (Windows fallback) ─────────────────
   if (!extracted && !isCancelled() && IS_WIN) {
     try {
-      console.log(`[extract] Attempting PowerShell ZipFile extraction for ${moduleId}...`);
-      onProgress(1, 'Extracting files…', '');
+      console.log(`[extract] Attempting PowerShell Expand-Archive fallback for ${moduleId}...`);
+      const stopTicker = startProgressTicker(20, 92);
+      try {
+        await new Promise((resolve, reject) => {
+          const psArgs = [
+            '-NoProfile',
+            '-NonInteractive',
+            '-ExecutionPolicy', 'Bypass',
+            '-Command',
+            `Expand-Archive -LiteralPath '${zipPath.replace(/'/g, "''")}' -DestinationPath '${stagingDir.replace(/'/g, "''")}' -Force`
+          ];
+          const child = spawn('powershell.exe', psArgs, { windowsHide: true });
+          if (_activeInstall) _activeInstall.child = child;
+          throttleChildPriority(child);
 
-      await new Promise((resolve, reject) => {
-        const safeZip = zipPath.replace(/'/g, "''");
-        const safeDest = enginesDir.replace(/'/g, "''");
-        const psScript = `
-          Add-Type -AssemblyName System.IO.Compression.FileSystem
-          $zip = [System.IO.Compression.ZipFile]::OpenRead('${safeZip}')
-          try {
-            $destRoot = [System.IO.Path]::GetFullPath('${safeDest}')
-            $totalBytes = ($zip.Entries | Where-Object { -not $_.FullName.EndsWith('/') } | Measure-Object -Property Length -Sum).Sum
-            if (-not $totalBytes -or $totalBytes -le 0) { $totalBytes = 1 }
-            $doneBytes = [long]0
-            $lastEmit = [DateTime]::UtcNow
-            foreach ($entry in $zip.Entries) {
-              $targetPath = [System.IO.Path]::GetFullPath((Join-Path $destRoot $entry.FullName))
-              if (-not $targetPath.StartsWith($destRoot, [System.StringComparison]::OrdinalIgnoreCase)) { continue }
-              if ($entry.FullName.EndsWith('/')) {
-                [System.IO.Directory]::CreateDirectory($targetPath) | Out-Null
-                continue
-              }
-              $parentDir = [System.IO.Path]::GetDirectoryName($targetPath)
-              if ($parentDir) { [System.IO.Directory]::CreateDirectory($parentDir) | Out-Null }
-              [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $targetPath, $true)
-              $doneBytes += $entry.Length
-              $now = [DateTime]::UtcNow
-              if (($now - $lastEmit).TotalMilliseconds -ge 65) {
-                $lastEmit = $now
-                $pct = [Math]::Min(97, [Math]::Max(1, [int][Math]::Round(($doneBytes / $totalBytes) * 97)))
-                Write-Output "PROGRESS|$pct|$($entry.FullName)"
-              }
-            }
-          } finally {
-            $zip.Dispose()
-          }
-        `;
-        const psArgs = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', psScript];
-        const child = spawn('powershell.exe', psArgs, { windowsHide: true });
-        if (_activeInstall) _activeInstall.child = child;
-        throttleChildPriority(child);
-
-        let lineBuf = '';
-        let lastPct = 1;
-        if (child.stdout) {
-          child.stdout.on('data', (chunk) => {
-            if (isCancelled()) return;
-            lineBuf += chunk.toString();
-            const lines = lineBuf.split(/[\r\n]+/);
-            lineBuf = lines.pop() || '';
-            for (const line of lines) {
-              if (!line.startsWith('PROGRESS|')) continue;
-              const [, pctStr, fileName] = line.split('|');
-              const p = parseInt(pctStr, 10);
-              if (!isNaN(p)) lastPct = Math.max(lastPct, Math.min(97, p));
-              onProgress(lastPct, 'Extracting files…', fileName || '');
-            }
+          child.on('close', (code) => {
+            if (isCancelled()) return resolve();
+            if (code === 0) resolve();
+            else reject(new Error(`PowerShell Expand-Archive failed with code ${code}`));
           });
-        }
-
-        child.on('close', (code) => {
-          if (isCancelled()) return resolve();
-          if (code === 0 || _isModuleInstalled(moduleId)) resolve();
-          else reject(new Error(`PowerShell ZipFile extraction failed with code ${code}`));
+          child.on('error', reject);
         });
-        child.on('error', reject);
-      });
+      } finally {
+        stopTicker();
+      }
 
-      if (!isCancelled() && _isModuleInstalled(moduleId)) {
-        extracted = true;
-        onProgress(98, 'Finishing installation…', '');
+      if (!isCancelled()) {
+        const stagedEntries = await fs.promises.readdir(stagingDir).catch(() => []);
+        if (stagedEntries.length > 0) extracted = true;
       }
     } catch (err) {
-      console.warn('[extract] PowerShell ZipFile extraction failed:', err.message);
+      console.warn('[extract] PowerShell Expand-Archive fallback failed:', err.message);
+      await fs.promises.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
+      await fs.promises.mkdir(stagingDir, { recursive: true });
     }
   }
 
-  // ─── Tier 4: AdmZip worker thread (Last resort fallback) ───────────────────
+  // ─── Tier 4: Paced AdmZip worker (Last-resort fallback) ──────────────────
   if (!extracted && !isCancelled()) {
     const { Worker } = require('worker_threads');
 
@@ -1953,50 +1900,48 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
       const { workerData, parentPort } = require('worker_threads');
       const AdmZip = require(workerData.admZipPath);
       const yieldMs = (ms) => new Promise(r => setTimeout(r, ms));
+      const SCAN_SENSITIVE_RE = /\\.(exe|dll|pyd|so|sys|ocx|scr|bat|cmd|ps1|vbs|msi)$/i;
 
       (async () => {
         try {
-          parentPort.postMessage({ type: 'progress', percent: 1, currentFile: '' });
+          parentPort.postMessage({ type: 'progress', percent: 5 });
           const zip = new AdmZip(workerData.zipPath);
           const entries = zip.getEntries();
-          const totalEntries = entries.length;
-          let totalBytes = 0;
-          for (const e of entries) {
-            if (!e.isDirectory && e.header && e.header.size) totalBytes += e.header.size;
-          }
-          totalBytes = Math.max(1, totalBytes);
+          const total = entries.length;
+          parentPort.postMessage({ type: 'progress', percent: 6 });
 
-          let extractedBytes = 0;
           let lastSent = 0;
           let batchCount = 0;
+          let batchBytes = 0;
 
-          for (let i = 0; i < totalEntries; i++) {
+          for (let i = 0; i < total; i++) {
             const entry = entries[i];
             if (!entry.isDirectory) {
-              zip.extractEntryTo(entry, workerData.enginesDir, true, true);
-              batchCount++;
-
+              zip.extractEntryTo(entry, workerData.stagingDir, true, true);
               const entryBytes = entry.header && entry.header.size ? entry.header.size : 0;
-              extractedBytes += entryBytes;
-              const fileSizeMb = entryBytes / (1024 * 1024);
-              const yieldEvery = fileSizeMb > 10 ? 2 : fileSizeMb > 1 ? 8 : 25;
-              const yieldDelay = fileSizeMb > 10 ? 20 : fileSizeMb > 1 ? 10 : 5;
+              batchCount++;
+              batchBytes += entryBytes;
 
-              if (batchCount >= yieldEvery) {
+              if (SCAN_SENSITIVE_RE.test(entry.entryName || '')) {
                 batchCount = 0;
-                await yieldMs(yieldDelay);
+                batchBytes = 0;
+                await yieldMs(18);
+              } else if (entryBytes > 10 * 1024 * 1024) {
+                batchCount = 0;
+                batchBytes = 0;
+                await yieldMs(25);
+              } else if (batchCount >= 8 || batchBytes >= 1.5 * 1024 * 1024) {
+                batchCount = 0;
+                batchBytes = 0;
+                await yieldMs(12);
               }
             }
 
             const now = Date.now();
-            if (now - lastSent >= 65 || i === totalEntries - 1) {
+            if (now - lastSent >= 150 || i === total - 1) {
               lastSent = now;
-              const pct = Math.min(97, Math.max(1, Math.round((extractedBytes / totalBytes) * 97)));
-              parentPort.postMessage({
-                type: 'progress',
-                percent: pct,
-                currentFile: entry.isDirectory ? '' : (entry.entryName || ''),
-              });
+              const pct = Math.min(95, Math.max(6, Math.floor(((i + 1) / Math.max(1, total)) * 95)));
+              parentPort.postMessage({ type: 'progress', percent: pct });
             }
           }
 
@@ -2011,7 +1956,7 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
       await new Promise((resolve, reject) => {
         const worker = new Worker(workerCode, {
           eval: true,
-          workerData: { zipPath, enginesDir, admZipPath },
+          workerData: { zipPath, stagingDir, admZipPath },
         });
         if (_activeInstall) _activeInstall.child = worker;
 
@@ -2026,7 +1971,6 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
 
         let lastActivity = Date.now();
         let stallTimer = setInterval(() => {
-          // Allow up to 120 seconds of sustained extraction before watchdog triggers
           if (Date.now() - lastActivity > 120000) {
             console.warn('[extract] AdmZip worker stalled for 120s, terminating...');
             try { worker.terminate(); } catch (_) {}
@@ -2038,7 +1982,7 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
           lastActivity = Date.now();
           if (isCancelled()) { if (stallTimer) clearInterval(stallTimer); settle(resolve, undefined); return; }
           if (msg.type === 'progress') {
-            onProgress(msg.percent, 'Extracting files…', msg.currentFile || '');
+            onProgress(msg.percent, 'Installing module files…');
           } else if (msg.ok) {
             settle(resolve, undefined);
           } else {
@@ -2054,12 +1998,39 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
         });
       });
 
-      if (!isCancelled() && _isModuleInstalled(moduleId)) {
-        extracted = true;
+      if (!isCancelled()) {
+        const stagedEntries = await fs.promises.readdir(stagingDir).catch(() => []);
+        if (stagedEntries.length > 0) extracted = true;
       }
     } catch (err) {
-      console.warn('[extract] AdmZip worker fallback failed:', err.message);
+      console.warn('[extract] Paced AdmZip fallback failed:', err.message);
     }
+  }
+
+  if (isCancelled()) {
+    await cleanupStaging();
+    return;
+  }
+
+  if (!extracted) {
+    await cleanupStaging();
+    throw new Error(`Failed to extract module "${moduleId}".`);
+  }
+
+  // ─── ATOMIC MOVE FROM STAGING TO ENGINES DIR ──────────────────────────────
+  onProgress(96, 'Finalizing module files…');
+  try {
+    const entries = await fs.promises.readdir(stagingDir);
+    for (const name of entries) {
+      const srcPath  = path.join(stagingDir, name);
+      const destPath = path.join(enginesDir, name);
+      if (fs.existsSync(destPath)) {
+        await fs.promises.rm(destPath, { recursive: true, force: true });
+      }
+      await fs.promises.rename(srcPath, destPath);
+    }
+  } finally {
+    await cleanupStaging();
   }
 
   if (isCancelled()) return;
@@ -2067,10 +2038,10 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
   // ─── MANDATORY VERIFICATION GATE ──────────────────────────────────────────
   onProgress(98, 'Verifying installation…');
 
-  // Multi-pass verification with NTFS cache flush & Defender scan debounce
+  // Multi-pass verification with brief NTFS cache settle
   let isInstalled = _isModuleInstalled(moduleId);
-  for (let attempt = 1; !isInstalled && attempt <= 5; attempt++) {
-    await new Promise((r) => setTimeout(r, attempt * 300));
+  for (let attempt = 1; !isInstalled && attempt <= 3; attempt++) {
+    await new Promise((r) => setTimeout(r, attempt * 250));
     isInstalled = _isModuleInstalled(moduleId);
   }
 
@@ -2078,7 +2049,6 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
     throw new Error(`Engine verification failed: executables for module "${moduleId}" were not found after extraction.`);
   }
 
-  extracted = true;
   onProgress(99, 'Configuring module links…');
 
   // Compatibility links / junctions (safe cleanup & recreate)
@@ -2181,13 +2151,13 @@ function showDesktopBanner({ title = 'ToolCEO', body = '', type = '', duration =
   }
 }
 
-/** Send a themed desktop notification banner only when window is minimized or app is running in the background. */
+/** Send a themed desktop notification banner only when the main window is minimized or hidden (no window open on screen). */
 function _notify(title, body, type = '') {
   try {
     if (mainWindow && !mainWindow.isDestroyed()) {
-      const isInsideApp = mainWindow.isVisible() && !mainWindow.isMinimized() && mainWindow.isFocused();
-      if (isInsideApp) {
-        // User is actively inside the app — in-app notifications handle messaging
+      const isWindowOpen = mainWindow.isVisible() && !mainWindow.isMinimized();
+      if (isWindowOpen) {
+        // App window (normal/restored or maximized) is open on screen — in-app notifications handle messaging
         return;
       }
     }
@@ -3059,28 +3029,25 @@ app.whenReady().then(async () => {
       child: null,
       cancelled: false,
       percent: 0,
-      message: 'Extracting files…',
-      currentFile: '',
+      message: 'Installing module files…',
     };
 
-    const sendInstallProgress = (percent, message, currentFile = '') => {
+    const sendInstallProgress = (percent, message) => {
       if (_activeInstall) {
         _activeInstall.percent = percent;
         _activeInstall.message = message;
-        if (currentFile) _activeInstall.currentFile = currentFile;
       }
       if (mainWindow && !mainWindow.isDestroyed()) {
         mainWindow.webContents.send('module-install-progress', {
           moduleId,
           percent,
           phase: 'installing',
-          message: message || 'Extracting files…',
-          currentFile: currentFile || (_activeInstall ? _activeInstall.currentFile : ''),
+          message: message || 'Installing module files…',
         });
       }
     };
 
-    sendInstallProgress(0, 'Preparing installation…', '');
+    sendInstallProgress(0, 'Preparing installation…');
 
     try {
       const enginesDir = _getEnginesDir();
@@ -3142,16 +3109,19 @@ app.whenReady().then(async () => {
 
     if (child) {
       try {
-        if (IS_WIN && child.pid) {
+        if (typeof child.terminate === 'function') {
+          child.terminate();
+        } else if (IS_WIN && child.pid) {
           spawn('taskkill', ['/pid', child.pid.toString(), '/f', '/t'], { windowsHide: true });
-        } else {
+        } else if (typeof child.kill === 'function') {
           child.kill('SIGKILL');
         }
       } catch (_) {}
     }
 
-    // Clean up partial engine files in engines/ without deleting the downloaded archive
+    // Clean up partial engine files and staging dir without deleting the downloaded archive
     const enginesDir = _getEnginesDir();
+    try { fs.rmSync(path.join(enginesDir, '.staging', moduleId), { recursive: true, force: true }); } catch (_) {}
     const MODULE_ENGINE_MAP = {
       ocr: ['tesseract'],
       office: ['libreoffice'],
@@ -3202,8 +3172,7 @@ app.whenReady().then(async () => {
         paused:   false,
         phase:    'installing',
         percent:  _activeInstall.percent || 0,
-        message:  _activeInstall.message || 'Extracting files…',
-        currentFile: _activeInstall.currentFile || '',
+        message:  _activeInstall.message || 'Installing module files…',
       };
     }
     return null;

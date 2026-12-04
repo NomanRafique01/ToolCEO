@@ -52,6 +52,18 @@ export function getActiveDownloadModuleId() {
   return _active ? _currentModuleId : null;
 }
 
+/** Human label for the active module operation — used by the exit confirmation overlay. */
+export function getActiveModuleLabel() {
+  if (!_active) return null;
+  const id = _currentModuleId;
+  const name = _currentModuleName || MODULE_NAMES[id] || (id ? id.replace(/[-_]/g, ' ') : '');
+  return {
+    id,
+    name: name ? name.replace(/^./, (c) => c.toUpperCase()) : 'Module',
+    phase: _currentPhase,
+  };
+}
+
 /** Notify any listening UI components of a module's state change. */
 export function notifyModuleState(moduleId, state, percent = null) {
   if (!moduleId) return;
@@ -76,8 +88,7 @@ export function syncActiveDownload(activeDl) {
     _updateProgress({
       percent: activeDl.percent || 0,
       phase: 'installing',
-      message: activeDl.message || 'Extracting files…',
-      currentFile: activeDl.currentFile || '',
+      message: activeDl.message || 'Installing module files…',
     });
     notifyModuleState(activeDl.moduleId, 'installing', activeDl.percent);
   } else {
@@ -291,12 +302,13 @@ function _startInstallProgressAnimation() {
     if (!instBar || !pctEl) return;
 
     if (_displayInstallPercent < _targetInstallPercent) {
-      // Smoothly advance toward real byte-weighted target (no fake micro-crawl)
+      // Smoothly advance toward target with proportional ease
       const diff = _targetInstallPercent - _displayInstallPercent;
-      const step = Math.max(0.35, Math.min(3.5, diff * 0.25));
+      const step = Math.max(0.2, Math.min(2.0, diff * 0.14));
       _displayInstallPercent = Math.min(_targetInstallPercent, _displayInstallPercent + step);
-    } else {
-      _stopInstallProgressAnimation();
+    } else if (_targetInstallPercent > 0 && _targetInstallPercent < 95) {
+      // Micro-crawl during quiet periods between backend chunks so progress never looks frozen
+      _displayInstallPercent = Math.min(95, _displayInstallPercent + 0.04);
     }
 
     const rounded = Math.round(_displayInstallPercent);
@@ -358,8 +370,6 @@ async function _handleInstallComplete(payload = {}) {
   if (pctEl) pctEl.textContent = '100%';
   const sizeEl = _el('mod-dl-size');
   if (sizeEl) sizeEl.textContent = 'Installation complete';
-  const streamEl = _el('mod-dl-extract-file');
-  if (streamEl) streamEl.textContent = 'Installation complete.';
   notifyModuleState(completedModuleId, 'installing', 100);
 
   setTimeout(() => {
@@ -423,12 +433,8 @@ export function initModuleDownloadPanel() {
       </span>
     </div>
     <div id="mod-dl-status-msg" class="mod-dl-status-msg" style="display:none"></div>
-    <div id="mod-dl-inno-extract" class="mod-dl-inno-extract" style="display:none">
-      <div class="mod-dl-inno-status" id="mod-dl-inno-status">Extracting files…</div>
-      <div class="mod-dl-extract-file" id="mod-dl-extract-file" title="">Preparing extraction…</div>
-    </div>
     <div class="mod-dl-bar-row">
-      <div class="mod-dl-bar-wrap" id="mod-dl-bar-wrap">
+      <div class="mod-dl-bar-wrap">
         <div class="mod-dl-bar-fill mod-dl-bar-fill--download" id="mod-dl-bar-download"></div>
         <div class="mod-dl-bar-fill mod-dl-bar-fill--install" id="mod-dl-bar-install"></div>
       </div>
@@ -539,8 +545,7 @@ export function initModuleDownloadPanel() {
       _updateProgress({
         percent: payload.percent,
         phase: 'installing',
-        message: payload.message || 'Extracting files…',
-        currentFile: payload.currentFile || '',
+        message: payload.message || 'Installing module files…',
       });
       notifyModuleState(payload.moduleId, 'installing', payload.percent);
     });
@@ -664,11 +669,6 @@ function _showPanel(moduleName, expectedSize, phase = 'downloading') {
   const iconEl = panel.querySelector('.mod-dl-icon');
   const dlBar = _el('mod-dl-bar-download');
   const instBar = _el('mod-dl-bar-install');
-  const barWrap = _el('mod-dl-bar-wrap');
-  const innoExtract = _el('mod-dl-inno-extract');
-  const innoStatus = _el('mod-dl-inno-status');
-  const extractFileEl = _el('mod-dl-extract-file');
-  const pctEl = _el('mod-dl-percent');
 
   if (phase === 'installing') {
     _maxInstallPercent = 0;
@@ -682,16 +682,7 @@ function _showPanel(moduleName, expectedSize, phase = 'downloading') {
     }
     _el('mod-dl-title').innerHTML = `Installing <strong>${moduleName}</strong>`;
     const sizeEl = _el('mod-dl-size');
-    if (sizeEl) sizeEl.textContent = 'Inno Setup Extraction';
-
-    if (innoExtract) innoExtract.style.display = '';
-    if (innoStatus) innoStatus.textContent = 'Extracting files…';
-    if (extractFileEl) {
-      extractFileEl.textContent = 'Preparing extraction…';
-      extractFileEl.title = '';
-    }
-    if (barWrap) barWrap.classList.add('mod-dl-bar-wrap--inno');
-    if (pctEl) pctEl.classList.add('mod-dl-percent--inno');
+    if (sizeEl) sizeEl.textContent = 'Installing module files — this may take a few minutes…';
 
     // The completed download bar smoothly fades out without retreating backward
     if (dlBar) {
@@ -707,9 +698,6 @@ function _showPanel(moduleName, expectedSize, phase = 'downloading') {
     }
   } else {
     _maxInstallPercent = 0;
-    if (innoExtract) innoExtract.style.display = 'none';
-    if (barWrap) barWrap.classList.remove('mod-dl-bar-wrap--inno');
-    if (pctEl) pctEl.classList.remove('mod-dl-percent--inno');
     if (iconEl) {
       iconEl.innerHTML = `
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
@@ -759,12 +747,6 @@ function _hidePanel() {
   const panel = document.getElementById('mod-dl-panel');
   if (panel) panel.classList.remove('mod-dl-panel--visible');
   syncFloatingPanelsStack();
-  const innoExtract = _el('mod-dl-inno-extract');
-  if (innoExtract) innoExtract.style.display = 'none';
-  const barWrap = _el('mod-dl-bar-wrap');
-  if (barWrap) barWrap.classList.remove('mod-dl-bar-wrap--inno');
-  const pctEl = _el('mod-dl-percent');
-  if (pctEl) pctEl.classList.remove('mod-dl-percent--inno');
   const dlBar = _el('mod-dl-bar-download');
   if (dlBar) {
     dlBar.style.transition = 'none';
@@ -779,17 +761,7 @@ function _hidePanel() {
   }
 }
 
-function _formatStreamPath(filePath) {
-  if (!filePath) return '';
-  const norm = String(filePath).replace(/\//g, '\\');
-  if (norm.length <= 46) return norm;
-  const parts = norm.split('\\').filter(Boolean);
-  if (parts.length <= 2) return '…' + norm.slice(-44);
-  const tail = parts.slice(-2).join('\\');
-  return parts[0] + '\\…\\' + tail;
-}
-
-function _updateProgress({ percent = 0, receivedBytes = 0, totalBytes = 0, phase = 'downloading', message = '', currentFile = '' }) {
+function _updateProgress({ percent = 0, receivedBytes = 0, totalBytes = 0, phase = 'downloading', message = '' }) {
   const isExtracting = phase === 'installing' || phase === 'extracting';
   const rawPercent = Math.max(0, Math.min(100, Math.round(percent)));
 
@@ -799,15 +771,6 @@ function _updateProgress({ percent = 0, receivedBytes = 0, totalBytes = 0, phase
     const titleEl = _el('mod-dl-title');
     if (titleEl) {
       titleEl.innerHTML = `Installing <strong>${_currentModuleName || 'Module'}</strong>`;
-    }
-    const innoStatus = _el('mod-dl-inno-status');
-    if (innoStatus && message) {
-      innoStatus.textContent = message;
-    }
-    const extractFileEl = _el('mod-dl-extract-file');
-    if (extractFileEl && currentFile) {
-      extractFileEl.textContent = _formatStreamPath(currentFile);
-      extractFileEl.title = currentFile;
     }
     const sizeEl = _el('mod-dl-size');
     if (sizeEl && message) {

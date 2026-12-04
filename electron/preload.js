@@ -93,6 +93,16 @@ contextBridge.exposeInMainWorld('toolceo', {
     return () => ipcRenderer.removeListener('quick-launch:open-tool', handler);
   },
 
+  // ── Exit confirmation (close while work is in progress) ─────────────────────
+  onExitConfirmRequest: (callback) => {
+    const handler = (_event, payload) => callback(payload);
+    ipcRenderer.on('exit-confirm:request', handler);
+    return () => ipcRenderer.removeListener('exit-confirm:request', handler);
+  },
+
+  confirmQuitApp: () =>
+    ipcRenderer.invoke('exit-confirm:decision', 'quit'),
+
   // ── Desktop Notification Banner ───────────────────────────────────────────────
   closeNotifyBanner: () =>
     ipcRenderer.invoke('notify-banner:close'),
