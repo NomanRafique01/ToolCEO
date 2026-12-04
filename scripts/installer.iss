@@ -62,12 +62,66 @@ Root: HKA; Subkey: "Software\Classes\ToolCEO.Vault"; ValueType: string; ValueNam
 Root: HKA; Subkey: "Software\Classes\ToolCEO.Vault\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\icon.ico,0"
 Root: HKA; Subkey: "Software\Classes\ToolCEO.Vault\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" ""%1"""
 
-; Register Windows Explorer right-click context menu for .pdf files at the TOP
+; Register Windows Explorer right-click context menu for .pdf, .ppt, and .pptx files at the TOP
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.pdf\shell\ToolCEOConvert"; ValueType: string; ValueName: ""; ValueData: "Convert with ToolCEO"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.pdf\shell\ToolCEOConvert"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\app_icon_{#MyAppVersion}.ico,0"
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.pdf\shell\ToolCEOConvert"; ValueType: string; ValueName: "Position"; ValueData: "Top"
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.pdf\shell\ToolCEOConvert"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"
 Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.pdf\shell\ToolCEOConvert\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" --quick-convert ""%1"""
+
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.ppt\shell\ToolCEOConvert"; ValueType: string; ValueName: ""; ValueData: "Convert with ToolCEO"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.ppt\shell\ToolCEOConvert"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\app_icon_{#MyAppVersion}.ico,0"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.ppt\shell\ToolCEOConvert"; ValueType: string; ValueName: "Position"; ValueData: "Top"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.ppt\shell\ToolCEOConvert"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.ppt\shell\ToolCEOConvert\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" --quick-convert ""%1"""
+
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.pptx\shell\ToolCEOConvert"; ValueType: string; ValueName: ""; ValueData: "Convert with ToolCEO"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.pptx\shell\ToolCEOConvert"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\app_icon_{#MyAppVersion}.ico,0"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.pptx\shell\ToolCEOConvert"; ValueType: string; ValueName: "Position"; ValueData: "Top"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.pptx\shell\ToolCEOConvert"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.pptx\shell\ToolCEOConvert\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" --quick-convert ""%1"""
+
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.doc\shell\ToolCEOConvert"; ValueType: string; ValueName: ""; ValueData: "Convert with ToolCEO"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.doc\shell\ToolCEOConvert"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\app_icon_{#MyAppVersion}.ico,0"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.doc\shell\ToolCEOConvert"; ValueType: string; ValueName: "Position"; ValueData: "Top"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.doc\shell\ToolCEOConvert"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.doc\shell\ToolCEOConvert\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" --quick-convert ""%1"""
+
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.docx\shell\ToolCEOConvert"; ValueType: string; ValueName: ""; ValueData: "Convert with ToolCEO"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.docx\shell\ToolCEOConvert"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\app_icon_{#MyAppVersion}.ico,0"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.docx\shell\ToolCEOConvert"; ValueType: string; ValueName: "Position"; ValueData: "Top"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.docx\shell\ToolCEOConvert"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.docx\shell\ToolCEOConvert\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" --quick-convert ""%1"""
+
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.png\shell\ToolCEOConvert"; ValueType: string; ValueName: ""; ValueData: "Convert with ToolCEO"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.png\shell\ToolCEOConvert"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\app_icon_{#MyAppVersion}.ico,0"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.png\shell\ToolCEOConvert"; ValueType: string; ValueName: "Position"; ValueData: "Top"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.png\shell\ToolCEOConvert"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.png\shell\ToolCEOConvert\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" --quick-convert ""%1"""
+
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.jpg\shell\ToolCEOConvert"; ValueType: string; ValueName: ""; ValueData: "Convert with ToolCEO"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.jpg\shell\ToolCEOConvert"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\app_icon_{#MyAppVersion}.ico,0"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.jpg\shell\ToolCEOConvert"; ValueType: string; ValueName: "Position"; ValueData: "Top"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.jpg\shell\ToolCEOConvert"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.jpg\shell\ToolCEOConvert\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" --quick-convert ""%1"""
+
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.jpeg\shell\ToolCEOConvert"; ValueType: string; ValueName: ""; ValueData: "Convert with ToolCEO"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.jpeg\shell\ToolCEOConvert"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\app_icon_{#MyAppVersion}.ico,0"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.jpeg\shell\ToolCEOConvert"; ValueType: string; ValueName: "Position"; ValueData: "Top"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.jpeg\shell\ToolCEOConvert"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.jpeg\shell\ToolCEOConvert\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" --quick-convert ""%1"""
+
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.svg\shell\ToolCEOConvert"; ValueType: string; ValueName: ""; ValueData: "Convert with ToolCEO"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.svg\shell\ToolCEOConvert"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\app_icon_{#MyAppVersion}.ico,0"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.svg\shell\ToolCEOConvert"; ValueType: string; ValueName: "Position"; ValueData: "Top"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.svg\shell\ToolCEOConvert"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.svg\shell\ToolCEOConvert\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" --quick-convert ""%1"""
+
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.webp\shell\ToolCEOConvert"; ValueType: string; ValueName: ""; ValueData: "Convert with ToolCEO"; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.webp\shell\ToolCEOConvert"; ValueType: string; ValueName: "Icon"; ValueData: "{app}\app_icon_{#MyAppVersion}.ico,0"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.webp\shell\ToolCEOConvert"; ValueType: string; ValueName: "Position"; ValueData: "Top"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.webp\shell\ToolCEOConvert"; ValueType: string; ValueName: "MultiSelectModel"; ValueData: "Player"
+Root: HKCU; Subkey: "Software\Classes\SystemFileAssociations\.webp\shell\ToolCEOConvert\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#MyAppExeName}"" --quick-convert ""%1"""
 
 [Run]
 Filename: "ie4uinit.exe"; Parameters: "-ClearIconCache"; Flags: runhidden nowait

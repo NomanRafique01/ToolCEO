@@ -2,11 +2,13 @@
 !include "LogicLib.nsh"
 
 !ifndef BUILD_UNINSTALLER
+  Var TaskStartMenuShortcut
   Var TaskDesktopShortcut
   Var TaskQuickLaunch
   Var TaskFirewallRule
 
   Var TasksDialog
+  Var CheckboxStartMenu
   Var CheckboxDesktop
   Var CheckboxQuickLaunch
   Var CheckboxFirewall
@@ -41,19 +43,25 @@
   ${NSD_CreateLabel} 0 28u 100% 12u "Additional icons & integrations:"
   Pop $0
 
-  ${NSD_CreateCheckbox} 12u 44u 100% 14u "Create a &desktop shortcut"
+  ${NSD_CreateCheckbox} 12u 44u 100% 14u "Create a &Start Menu shortcut"
+  Pop $CheckboxStartMenu
+  ${If} $TaskStartMenuShortcut == "1"
+    ${NSD_Check} $CheckboxStartMenu
+  ${EndIf}
+
+  ${NSD_CreateCheckbox} 12u 62u 100% 14u "Create a &desktop shortcut"
   Pop $CheckboxDesktop
   ${If} $TaskDesktopShortcut == "1"
     ${NSD_Check} $CheckboxDesktop
   ${EndIf}
 
-  ${NSD_CreateCheckbox} 12u 62u 100% 14u "Add $\"Convert with ToolCEO$\" to PDF &right-click menu (Quick Launch)"
+  ${NSD_CreateCheckbox} 12u 80u 100% 14u "Add $\"Convert with ToolCEO$\" to file &right-click menu (Quick Launch)"
   Pop $CheckboxQuickLaunch
   ${If} $TaskQuickLaunch == "1"
     ${NSD_Check} $CheckboxQuickLaunch
   ${EndIf}
 
-  ${NSD_CreateCheckbox} 12u 80u 100% 14u "Allow offline local backend in Windows &Firewall (recommended)"
+  ${NSD_CreateCheckbox} 12u 98u 100% 14u "Allow offline local backend in Windows &Firewall (recommended)"
   Pop $CheckboxFirewall
   ${If} $TaskFirewallRule == "1"
     ${NSD_Check} $CheckboxFirewall
@@ -63,6 +71,13 @@
 FunctionEnd
 
 Function TasksPageLeave
+  ${NSD_GetState} $CheckboxStartMenu $0
+  ${If} $0 == ${BST_CHECKED}
+    StrCpy $TaskStartMenuShortcut "1"
+  ${Else}
+    StrCpy $TaskStartMenuShortcut "0"
+  ${EndIf}
+
   ${NSD_GetState} $CheckboxDesktop $0
   ${If} $0 == ${BST_CHECKED}
     StrCpy $TaskDesktopShortcut "1"
@@ -106,16 +121,20 @@ Function ReadyPageCreate
   Pop $0
 
   StrCpy $1 "Destination location:$\r$\n      $INSTDIR$\r$\n$\r$\nAdditional tasks:"
+  ${If} $TaskStartMenuShortcut == "1"
+    StrCpy $1 "$1$\r$\n      - Create a Start Menu shortcut"
+  ${EndIf}
   ${If} $TaskDesktopShortcut == "1"
     StrCpy $1 "$1$\r$\n      - Create a desktop shortcut"
   ${EndIf}
   ${If} $TaskQuickLaunch == "1"
-    StrCpy $1 "$1$\r$\n      - Add $\"Convert with ToolCEO$\" to PDF right-click menu (Quick Launch)"
+    StrCpy $1 "$1$\r$\n      - Add $\"Convert with ToolCEO$\" to file right-click menu (Quick Launch)"
   ${EndIf}
   ${If} $TaskFirewallRule == "1"
     StrCpy $1 "$1$\r$\n      - Allow offline local backend in Windows Firewall"
   ${EndIf}
-  ${If} $TaskDesktopShortcut != "1"
+  ${If} $TaskStartMenuShortcut != "1"
+  ${AndIf} $TaskDesktopShortcut != "1"
   ${AndIf} $TaskQuickLaunch != "1"
   ${AndIf} $TaskFirewallRule != "1"
     StrCpy $1 "$1$\r$\n      - (None)"
@@ -149,6 +168,7 @@ Function ReadyPageCreate
   SetDetailsView hide
 
   # Default all tasks to enabled (for silent installs and default Next->Next flow)
+  StrCpy $TaskStartMenuShortcut "1"
   StrCpy $TaskDesktopShortcut "1"
   StrCpy $TaskQuickLaunch "1"
   StrCpy $TaskFirewallRule "1"
@@ -177,36 +197,127 @@ Function ReadyPageCreate
 
   # Purge any old/stale ToolCEO shortcuts from previous installs (both subfolder and root, current and all users)
   SetShellVarContext all
+  WinShell::UninstShortcut "$SMPROGRAMS\ToolCEO.lnk"
+  WinShell::UninstShortcut "$SMPROGRAMS\ToolCEO\ToolCEO.lnk"
   Delete "$SMPROGRAMS\ToolCEO.lnk"
   RMDir /r "$SMPROGRAMS\ToolCEO"
   Delete "$DESKTOP\ToolCEO.lnk"
   SetShellVarContext current
+  WinShell::UninstShortcut "$SMPROGRAMS\ToolCEO.lnk"
+  WinShell::UninstShortcut "$SMPROGRAMS\ToolCEO\ToolCEO.lnk"
   Delete "$SMPROGRAMS\ToolCEO.lnk"
   RMDir /r "$SMPROGRAMS\ToolCEO"
   Delete "$DESKTOP\ToolCEO.lnk"
   Delete "$QUICKLAUNCH\ToolCEO.lnk"
   Delete "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\ToolCEO.lnk"
 
-  # Create fresh Start Menu shortcut using ToolCEO.exe's embedded icon (never blank or stale-cached)
+  # Use a versioned icon filename so Windows IconCache never serves an old cached icon
+  Delete "$INSTDIR\app_icon_*.ico"
+  ${If} ${FileExists} "$INSTDIR\icon.ico"
+    CopyFiles /SILENT "$INSTDIR\icon.ico" "$INSTDIR\app_icon_${VERSION}.ico"
+  ${EndIf}
+  StrCpy $0 "$INSTDIR\ToolCEO.exe"
+  ${If} ${FileExists} "$INSTDIR\app_icon_${VERSION}.ico"
+    StrCpy $0 "$INSTDIR\app_icon_${VERSION}.ico"
+  ${EndIf}
+
+  # Create fresh Start Menu shortcut with matching AppUserModelId and uncached icon
   SetOutPath "$INSTDIR"
-  CreateShortCut "$SMPROGRAMS\ToolCEO.lnk" "$INSTDIR\ToolCEO.exe" "" "$INSTDIR\ToolCEO.exe" 0 SW_SHOWNORMAL "" "ToolCEO - All-in-one offline file toolkit"
+  ${If} $TaskStartMenuShortcut == "1"
+    CreateShortCut "$SMPROGRAMS\ToolCEO.lnk" "$INSTDIR\ToolCEO.exe" "" "$0" 0 SW_SHOWNORMAL "" "ToolCEO - All-in-one offline file toolkit"
+    ClearErrors
+    !ifdef APP_ID
+      WinShell::SetLnkAUMI "$SMPROGRAMS\ToolCEO.lnk" "${APP_ID}"
+    !else
+      WinShell::SetLnkAUMI "$SMPROGRAMS\ToolCEO.lnk" "com.nythris.toolceo"
+    !endif
+    System::Call 'shell32.dll::SHChangeNotify(i 0x00000002, i 0x0005, w "$SMPROGRAMS\ToolCEO.lnk", p 0)'
+    System::Call 'shell32.dll::SHChangeNotify(i 0x00001000, i 0x0005, w "$SMPROGRAMS", p 0)'
+  ${EndIf}
 
   # Respect the user's Desktop shortcut choice from the Additional Tasks page.
   ${If} $TaskDesktopShortcut == "1"
-    CreateShortCut "$DESKTOP\ToolCEO.lnk" "$INSTDIR\ToolCEO.exe" "" "$INSTDIR\ToolCEO.exe" 0 SW_SHOWNORMAL "" "ToolCEO - All-in-one offline file toolkit"
+    CreateShortCut "$DESKTOP\ToolCEO.lnk" "$INSTDIR\ToolCEO.exe" "" "$0" 0 SW_SHOWNORMAL "" "ToolCEO - All-in-one offline file toolkit"
+    ClearErrors
+    !ifdef APP_ID
+      WinShell::SetLnkAUMI "$DESKTOP\ToolCEO.lnk" "${APP_ID}"
+    !else
+      WinShell::SetLnkAUMI "$DESKTOP\ToolCEO.lnk" "com.nythris.toolceo"
+    !endif
   ${EndIf}
 
-  # Register Windows Explorer right-click context menu for .pdf files at the TOP
+  # Ensure Uninstall registry entry has InstallLocation and uncached DisplayIcon for Start Menu Uninstall
+  !ifdef UNINSTALL_REGISTRY_KEY
+    WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" "InstallLocation" "$INSTDIR"
+    WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" "DisplayIcon" "$0,0"
+  !endif
+
+  # Register Windows Explorer right-click context menu for .pdf, .ppt, and .pptx files at the TOP
   ${If} $TaskQuickLaunch == "1"
     WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\ToolCEOConvert" "" "Convert with ToolCEO"
-    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\ToolCEOConvert" "Icon" "$INSTDIR\ToolCEO.exe,0"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\ToolCEOConvert" "Icon" "$0,0"
     WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\ToolCEOConvert" "Position" "Top"
     WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\ToolCEOConvert" "MultiSelectModel" "Player"
     WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\ToolCEOConvert\command" "" '"$INSTDIR\ToolCEO.exe" --quick-convert "%1"'
+
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.ppt\shell\ToolCEOConvert" "" "Convert with ToolCEO"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.ppt\shell\ToolCEOConvert" "Icon" "$0,0"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.ppt\shell\ToolCEOConvert" "Position" "Top"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.ppt\shell\ToolCEOConvert" "MultiSelectModel" "Player"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.ppt\shell\ToolCEOConvert\command" "" '"$INSTDIR\ToolCEO.exe" --quick-convert "%1"'
+
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pptx\shell\ToolCEOConvert" "" "Convert with ToolCEO"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pptx\shell\ToolCEOConvert" "Icon" "$0,0"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pptx\shell\ToolCEOConvert" "Position" "Top"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pptx\shell\ToolCEOConvert" "MultiSelectModel" "Player"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.pptx\shell\ToolCEOConvert\command" "" '"$INSTDIR\ToolCEO.exe" --quick-convert "%1"'
+
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.doc\shell\ToolCEOConvert" "" "Convert with ToolCEO"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.doc\shell\ToolCEOConvert" "Icon" "$0,0"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.doc\shell\ToolCEOConvert" "Position" "Top"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.doc\shell\ToolCEOConvert" "MultiSelectModel" "Player"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.doc\shell\ToolCEOConvert\command" "" '"$INSTDIR\ToolCEO.exe" --quick-convert "%1"'
+
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.docx\shell\ToolCEOConvert" "" "Convert with ToolCEO"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.docx\shell\ToolCEOConvert" "Icon" "$0,0"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.docx\shell\ToolCEOConvert" "Position" "Top"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.docx\shell\ToolCEOConvert" "MultiSelectModel" "Player"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.docx\shell\ToolCEOConvert\command" "" '"$INSTDIR\ToolCEO.exe" --quick-convert "%1"'
+
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.png\shell\ToolCEOConvert" "" "Convert with ToolCEO"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.png\shell\ToolCEOConvert" "Icon" "$0,0"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.png\shell\ToolCEOConvert" "Position" "Top"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.png\shell\ToolCEOConvert" "MultiSelectModel" "Player"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.png\shell\ToolCEOConvert\command" "" '"$INSTDIR\ToolCEO.exe" --quick-convert "%1"'
+
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.jpg\shell\ToolCEOConvert" "" "Convert with ToolCEO"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.jpg\shell\ToolCEOConvert" "Icon" "$0,0"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.jpg\shell\ToolCEOConvert" "Position" "Top"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.jpg\shell\ToolCEOConvert" "MultiSelectModel" "Player"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.jpg\shell\ToolCEOConvert\command" "" '"$INSTDIR\ToolCEO.exe" --quick-convert "%1"'
+
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.jpeg\shell\ToolCEOConvert" "" "Convert with ToolCEO"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.jpeg\shell\ToolCEOConvert" "Icon" "$0,0"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.jpeg\shell\ToolCEOConvert" "Position" "Top"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.jpeg\shell\ToolCEOConvert" "MultiSelectModel" "Player"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.jpeg\shell\ToolCEOConvert\command" "" '"$INSTDIR\ToolCEO.exe" --quick-convert "%1"'
+
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.svg\shell\ToolCEOConvert" "" "Convert with ToolCEO"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.svg\shell\ToolCEOConvert" "Icon" "$0,0"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.svg\shell\ToolCEOConvert" "Position" "Top"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.svg\shell\ToolCEOConvert" "MultiSelectModel" "Player"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.svg\shell\ToolCEOConvert\command" "" '"$INSTDIR\ToolCEO.exe" --quick-convert "%1"'
+
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.webp\shell\ToolCEOConvert" "" "Convert with ToolCEO"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.webp\shell\ToolCEOConvert" "Icon" "$0,0"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.webp\shell\ToolCEOConvert" "Position" "Top"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.webp\shell\ToolCEOConvert" "MultiSelectModel" "Player"
+    WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.webp\shell\ToolCEOConvert\command" "" '"$INSTDIR\ToolCEO.exe" --quick-convert "%1"'
   ${EndIf}
 
-  # Refresh Windows Shell icon cache so old ToolCEO icons never linger
-  nsExec::Exec 'ie4uinit.exe -ClearIconCache'
+  # Refresh Windows Shell and Windows Search icon caches so old ToolCEO icons never linger
+  nsExec::Exec 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "Get-ChildItem \"$env:LOCALAPPDATA\Packages\Microsoft.Windows.Search_*\LocalState\AppIconCache\",\"$env:LOCALAPPDATA\Packages\Microsoft.Windows.Cortana_*\LocalState\AppIconCache\" -Recurse -ErrorAction SilentlyContinue | Where-Object { -not $_.PSIsContainer -and ($_.Name -like \"*toolceo*\" -or $_.Name -like \"*nythris*\") } | Remove-Item -Force -ErrorAction SilentlyContinue"'
+  System::Call 'shell32.dll::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   nsExec::Exec 'ie4uinit.exe -show'
 !macroend
 
@@ -225,17 +336,33 @@ Function ReadyPageCreate
   DetailPrint "Removing ToolCEO..."
   # Clean up shortcuts, firewall rule, PDF context menu, and icon cache on uninstall
   SetShellVarContext all
+  WinShell::UninstShortcut "$SMPROGRAMS\ToolCEO.lnk"
+  WinShell::UninstShortcut "$SMPROGRAMS\ToolCEO\ToolCEO.lnk"
+  WinShell::UninstShortcut "$DESKTOP\ToolCEO.lnk"
   Delete "$SMPROGRAMS\ToolCEO.lnk"
   RMDir /r "$SMPROGRAMS\ToolCEO"
   Delete "$DESKTOP\ToolCEO.lnk"
   SetShellVarContext current
+  WinShell::UninstShortcut "$SMPROGRAMS\ToolCEO.lnk"
+  WinShell::UninstShortcut "$SMPROGRAMS\ToolCEO\ToolCEO.lnk"
+  WinShell::UninstShortcut "$DESKTOP\ToolCEO.lnk"
   Delete "$SMPROGRAMS\ToolCEO.lnk"
   RMDir /r "$SMPROGRAMS\ToolCEO"
   Delete "$DESKTOP\ToolCEO.lnk"
   Delete "$QUICKLAUNCH\ToolCEO.lnk"
   Delete "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\ToolCEO.lnk"
+  Delete "$INSTDIR\app_icon_*.ico"
   nsExec::Exec 'netsh advfirewall firewall delete rule name="ToolCEO Backend"'
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\ToolCEOConvert"
-  nsExec::Exec 'ie4uinit.exe -ClearIconCache'
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.ppt\shell\ToolCEOConvert"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.pptx\shell\ToolCEOConvert"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.doc\shell\ToolCEOConvert"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.docx\shell\ToolCEOConvert"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.png\shell\ToolCEOConvert"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.jpg\shell\ToolCEOConvert"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.jpeg\shell\ToolCEOConvert"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.svg\shell\ToolCEOConvert"
+  DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.webp\shell\ToolCEOConvert"
+  System::Call 'shell32.dll::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   nsExec::Exec 'ie4uinit.exe -show'
 !macroend
