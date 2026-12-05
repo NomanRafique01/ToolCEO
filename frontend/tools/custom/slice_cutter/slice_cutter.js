@@ -940,7 +940,6 @@ function _downloadSingleAsset(asset) {
   a.click();
   a.remove();
 }
-
 async function _deleteAsset(asset) {
   if (_busy) return;
   try {

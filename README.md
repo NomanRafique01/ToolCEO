@@ -61,6 +61,11 @@ Web converters force you to upload private documents to someone else's server, q
 > **New in ToolCEO v3.0.0**: Wirelessly beam files straight from your smartphone into any active desktop conversion tool over local Wi-Fi. 100% offline, zero cloud uploads, zero account setups, and instant QR pairing.
 
 <p align="center">
+  <a href="https://github.com/NomanRafique01/ToolCEO/releases/latest/download/ToolCEO.Setup.3.0.0.exe">
+    <img src="https://img.shields.io/badge/Download-Windows%20x64%20Installer-00f5d4?style=for-the-badge&logo=windows&logoColor=white&labelColor=1a1a24" alt="Download Windows installer"/>
+  </a>
+  <a href="https://github.com/NomanRafique01/ToolCEO/releases/latest">
+    <img src="https://img.shields.io/badge/All%20Releases-GitHub-64748b?style=for-the-badge&logo=github&logoColor=white&labelColor=1a1a24" alt="All releases"/>
   <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v3.0.0/ToolCEO.Setup.3.0.0.exe" title="Download ToolCEO v3.0.0 (Phone Transfer Edition)">
     <img src="assets/btn-download-v3.svg" alt="Download ToolCEO v3.0.0 (Phone Transfer Edition)" height="72" />
   </a>
@@ -154,7 +159,7 @@ Pre-built packages are available for 64-bit Windows.
 
 | Package | Description | Download |
 |---|---|---|
-| **Installer** (`.exe`) | Setup wizard with Start Menu entry, desktop shortcut, and uninstaller | [Download ToolCEO v2.0.1](https://github.com/NomanRafique01/ToolCEO/releases/download/v2.0.1/ToolCEO-Setup-2.0.1.exe) |
+| **Installer** (`.exe`) | Setup wizard with Start Menu entry, desktop shortcut, and uninstaller | [Download](https://github.com/NomanRafique01/ToolCEO/releases/latest/download/ToolCEO.Setup.3.0.0.exe) |
 
 ### System Requirements
 

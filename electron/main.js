@@ -128,6 +128,8 @@ let mainWindow     = null;
 let quickLaunchWindow = null;
 let notifyBannerWindow = null;
 let backendProcess = null;
+let _allowWindowClose = false;
+let _closeHandshakePending = false;
 
 /** .tceo path queued before the window was ready (cold-start or second-instance). */
 let _pendingVaultFile = null;
@@ -860,6 +862,44 @@ async function registerFileAssociation() {
 const BACKEND_PORT = process.env.TOOLCEO_PORT ? parseInt(process.env.TOOLCEO_PORT, 10) : 8765;
 const BACKEND_URL = `http://127.0.0.1:${BACKEND_PORT}`;
 
+function stopIncompatibleWindowsBackend() {
+  if (!IS_WIN) return false;
+
+  try {
+    const netstat = execFileSync('netstat', ['-ano', '-p', 'tcp'], {
+      encoding: 'utf8',
+      windowsHide: true,
+    });
+    const listeningPids = new Set();
+
+    for (const line of netstat.split(/\r?\n/)) {
+      const match = line.trim().match(/^TCP\s+(\S+)\s+\S+\s+LISTENING\s+(\d+)$/i);
+      if (!match) continue;
+      const localAddress = match[1];
+      if (localAddress.endsWith(`:${BACKEND_PORT}`)) listeningPids.add(match[2]);
+    }
+
+    for (const pid of listeningPids) {
+      const task = execFileSync('tasklist', ['/fi', `PID eq ${pid}`, '/fo', 'csv', '/nh'], {
+        encoding: 'utf8',
+        windowsHide: true,
+      });
+      if (!/"main_backend\.exe"/i.test(task)) continue;
+
+      console.warn(`[backend] Replacing incompatible ToolCEO backend on port ${BACKEND_PORT} (pid ${pid}).`);
+      execFileSync('taskkill', ['/pid', pid, '/f', '/t'], {
+        stdio: 'ignore',
+        windowsHide: true,
+      });
+      return true;
+    }
+  } catch (err) {
+    console.warn('[backend] Could not inspect an incompatible backend:', err.message);
+  }
+
+  return false;
+}
+
 function startBackend() {
   // ── Manual backend override ───────────────────────────────────────────────
   // Set TOOLCEO_MANUAL_BACKEND=1 to skip auto-spawn (e.g. you started uvicorn manually).
@@ -883,7 +923,7 @@ function startBackend() {
       res.on('end', () => {
         try {
           const json = JSON.parse(body);
-          resolve(Boolean(json && json.status === 'ok'));
+          resolve(Boolean(json && json.status === 'ok' && json.mobile_transfer_api === true));
         } catch (_) {
           resolve(false);
         }
@@ -898,7 +938,14 @@ function startBackend() {
       console.log(`[backend] Backend already running on port ${BACKEND_PORT} — skipping spawn.`);
       return;
     }
-    _spawnBackend();
+    const replaced = stopIncompatibleWindowsBackend();
+    if (replaced) {
+      // Give Windows a moment to release the old listener before binding the
+      // same port with the current packaged backend.
+      setTimeout(_spawnBackend, 150);
+    } else {
+      _spawnBackend();
+    }
   });
 }
 
@@ -948,35 +995,71 @@ function _spawnBackend() {
             }
           });
         }
+
+        execFile('netsh', [
+          'advfirewall', 'firewall', 'add', 'rule',
+          'name=ToolCEO Mobile Port',
+          'dir=in',
+          'action=allow',
+          'protocol=TCP',
+          `localport=${BACKEND_PORT}`,
+          'enable=yes'
+        ], { windowsHide: true }, () => {});
       } catch (_) {}
     }
 
-    backendProcess = spawn(backendExePath, [], {
+    backendProcess = spawn(backendExePath, ['--port', String(BACKEND_PORT)], {
       detached: false,
       stdio: 'ignore',
       windowsHide: true,
       env,
     });
   } else {
-    // Development mode — prefer pythonw.exe (windowless) so child processes
-    // like pandoc.exe / soffice.exe can NEVER inherit a visible console.
-    const venvPythonW = path.join(__dirname, '..', 'backend', 'venv', 'Scripts', 'pythonw.exe');
+    // Development mode — use python.exe because Windows Firewall has an active
+    // 'Allow' rule for python.exe on Public networks (pythonw.exe has an explicit
+    // 'Block' rule in Windows Defender on Public Wi-Fi profiles).
+    // windowsHide: true guarantees no terminal window is ever visible.
     const venvPython  = path.join(__dirname, '..', 'backend', 'venv', 'Scripts', 'python.exe');
+    const venvPythonW = path.join(__dirname, '..', 'backend', 'venv', 'Scripts', 'pythonw.exe');
     let pythonCmd;
-    if (IS_WIN && fs.existsSync(venvPythonW)) {
-      pythonCmd = venvPythonW;
-    } else if (fs.existsSync(venvPython)) {
+    if (IS_WIN && fs.existsSync(venvPython)) {
       pythonCmd = venvPython;
+    } else if (fs.existsSync(venvPythonW)) {
+      pythonCmd = venvPythonW;
     } else {
       pythonCmd = IS_WIN ? 'python.exe' : 'python3';
     }
     const backendDir = path.join(__dirname, '..', 'backend');
 
+    // Pre-authorize firewall rule for dev python and mobile port
+    if (IS_WIN) {
+      try {
+        execFile('netsh', [
+          'advfirewall', 'firewall', 'add', 'rule',
+          'name=ToolCEO Dev Backend',
+          'dir=in',
+          'action=allow',
+          `program=${pythonCmd}`,
+          'enable=yes'
+        ], { windowsHide: true }, () => {});
+
+        execFile('netsh', [
+          'advfirewall', 'firewall', 'add', 'rule',
+          'name=ToolCEO Mobile Port',
+          'dir=in',
+          'action=allow',
+          'protocol=TCP',
+          `localport=${BACKEND_PORT}`,
+          'enable=yes'
+        ], { windowsHide: true }, () => {});
+      } catch (_) {}
+    }
+
     console.log('[backend] Launching dev backend on port', BACKEND_PORT, 'with:', pythonCmd);
     console.log('[backend] User engines dir:', userEnginesDir);
     backendProcess = spawn(
       pythonCmd,
-      ['-m', 'uvicorn', 'main:app', '--host', '127.0.0.1', '--port', String(BACKEND_PORT)],
+      ['-m', 'uvicorn', 'main:app', '--host', '0.0.0.0', '--port', String(BACKEND_PORT)],
       { cwd: backendDir, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env }
     );
 
@@ -1117,19 +1200,45 @@ function createWindow() {
     }
   });
 
-  mainWindow.on('close', (e) => {
-    // After an explicit confirm, or once the renderer is gone, let it close.
-    if (_exitConfirmed || !mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.on('close', (event) => {
+    if (_allowWindowClose) return;
+    if (_closeHandshakePending) {
+      event.preventDefault();
+      return;
+    }
 
-    // Renderer not ready yet (still loading / crashed) — nothing to confirm.
-    if (mainWindow.webContents.isLoading()) return;
+    if (!_exitConfirmed && mainWindow && !mainWindow.isDestroyed() &&
+        !mainWindow.webContents.isLoading()) {
+      event.preventDefault();
+      try {
+        mainWindow.webContents.send('exit-confirm:request');
+      } catch (_) {}
+      return;
+    }
 
-    // Route the close attempt to the renderer's exit-confirmation overlay.
-    // It either replies with 'exit-confirm:decision' (quit) or stays open (cancel).
-    e.preventDefault();
-    try {
-      mainWindow.webContents.send('exit-confirm:request');
-    } catch (_) {}
+    event.preventDefault();
+    _closeHandshakePending = true;
+    let timeout = null;
+    let finished = false;
+    const finishClose = () => {
+      if (finished || _allowWindowClose) return;
+      finished = true;
+      if (timeout) clearTimeout(timeout);
+      ipcMain.removeListener('app-close-session-complete', onAppCloseComplete);
+      _allowWindowClose = true;
+      _closeHandshakePending = false;
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
+    };
+    const onAppCloseComplete = (ipcEvent) => {
+      if (!mainWindow || ipcEvent.sender !== mainWindow.webContents) return;
+      finishClose();
+    };
+
+    ipcMain.on('app-close-session-complete', onAppCloseComplete);
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.webContents.isLoading()) {
+      try { mainWindow.webContents.send('app-closing'); } catch (_) {}
+    }
+    timeout = setTimeout(finishClose, 900);
   });
 
   const dismissDesktopBanner = () => {
@@ -1145,11 +1254,15 @@ function createWindow() {
     mainWindow = null;
     dismissDesktopBanner();
   });
+
 }
 
 // ─── EXIT CONFIRMATION IPC ────────────────────────────────────────────────────
 
-ipcMain.handle('exit-confirm:decision', (_event, decision) => {
+ipcMain.handle('exit-confirm:decision', (event, decision) => {
+  if (!mainWindow || mainWindow.isDestroyed() || event.sender !== mainWindow.webContents) {
+    return { ok: false };
+  }
   if (decision === 'quit') {
     _exitConfirmed = true;
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -1158,7 +1271,7 @@ ipcMain.handle('exit-confirm:decision', (_event, decision) => {
       app.quit();
     }
   }
-  return { ok: true };
+  return { ok: decision === 'quit' };
 });
 
 function openQuickLaunchWindow(fileInput = null) {
@@ -2215,6 +2328,10 @@ app.whenReady().then(async () => {
     app.setAppUserModelId('com.nythris.toolceo');
     syncWindowsStartMenuShortcut();
   }
+  // ── Pre-warm qrcode module so first 'generate-qr-code' IPC call ───────────
+  // ── is instant (cold require does disk I/O + V8 compile on first open) ──────
+  try { require('qrcode'); } catch (_) {}
+
   // ── Initialize SQLite History Database ─────────────────────────────────────
   try {
     historyDb.initDatabase(app);
@@ -2575,6 +2692,66 @@ app.whenReady().then(async () => {
       }
 
       return { ok: false, error: 'No file or image found in clipboard' };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+
+  // ── IPC: Generate QR code data URL for mobile transfer ──────────────────────
+  ipcMain.handle('generate-qr-code', async (_event, text, options = {}) => {
+    try {
+      const QRCode = require('qrcode');
+      const dataUrl = await QRCode.toDataURL(text, {
+        width: options.width || 256,
+        margin: options.margin !== undefined ? options.margin : 2,
+        color: {
+          dark: options.dark || '#000000',
+          light: options.light || '#ffffff',
+        },
+      });
+      return { ok: true, dataUrl };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+
+  // ── IPC: Get local LAN IP address ───────────────────────────────────────────
+  ipcMain.handle('get-network-ip', () => {
+    try {
+      const interfaces = os.networkInterfaces();
+      const preferred = [];
+      const fallback = [];
+
+      for (const [name, addrs] of Object.entries(interfaces)) {
+        const isVirtual = /vethernet|virtualbox|vmware|hyper-v|wsl|docker|hamachi|tailscale|loopback/i.test(name);
+        for (const iface of addrs) {
+          if (iface.family === 'IPv4' && !iface.internal && !iface.address.startsWith('169.254.')) {
+            if (!isVirtual) {
+              preferred.push(iface.address);
+            } else {
+              fallback.push(iface.address);
+            }
+          }
+        }
+      }
+
+      if (preferred.length > 0) return preferred[0];
+      if (fallback.length > 0) return fallback[0];
+    } catch (_) {}
+    return '127.0.0.1';
+  });
+
+  // ── IPC: Request Windows Firewall access for mobile transfer ─────────────────
+  ipcMain.handle('request-firewall-access', async () => {
+    if (!IS_WIN) return { ok: true };
+    try {
+      const batPath = path.join(__dirname, '..', 'scripts', 'allow-firewall.bat');
+      if (fs.existsSync(batPath)) {
+        exec(`powershell -Command "Start-Process cmd -ArgumentList '/c \\"${batPath}\\"' -Verb RunAs"`);
+        return { ok: true };
+      }
+      exec(`powershell -Command "Start-Process netsh -ArgumentList 'advfirewall firewall add rule name=\\\"ToolCEO Mobile Transfer\\\" dir=in action=allow protocol=TCP localport=${BACKEND_PORT} profile=any' -Verb RunAs"`);
+      return { ok: true };
     } catch (err) {
       return { ok: false, error: err.message };
     }

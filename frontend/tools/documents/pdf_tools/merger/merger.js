@@ -139,9 +139,6 @@ function _renderThumbStrip() {
           if (t && _updateDropZoneForTool) _updateDropZoneForTool(t);
         }).catch(() => {});
       }
-      import('../../../../scripts/mobileTransferModal.js').then(({ notifyDesktopClearAll }) => {
-        notifyDesktopClearAll?.();
-      }).catch(() => {});
     });
 
     zone.appendChild(toolbar);

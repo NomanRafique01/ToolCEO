@@ -22,6 +22,7 @@
   let _wasShowingJob = false;  // were we showing a job view?
   let _jobDoneShown  = false;  // guard: don't re-trigger done view
   let _jobDownloadStarted = false;
+  let _desktopClearEpoch = null; // adopt on first poll; reset queue on change
 
   const DEFAULT_COLOR = '#00E5C0';
   const DEFAULT_BG    = 'rgba(0, 229, 192, 0.15)';
@@ -368,10 +369,6 @@
             showDisconnectedScreen('closed');
             return;
           }
-          if (data.pending_clear && data.clear_source === 'desktop') {
-            fetch(`/api/mobile/session/${sessionId}/clear_ack`, { method: 'POST', keepalive: true }).catch(() => {});
-            resetToEmptyDropzone();
-          }
           if (data.job) {
             if (data.job.status === 'processing') {
               showJobProgress(data.job.progress || 0, data.job.filename || '');
@@ -459,6 +456,11 @@
       if (!el) return;
       el.style.display = (id === viewId) ? (id === 'form-view' ? '' : 'flex') : 'none';
     });
+  }
+
+  /** Basename comparison key shared with the desktop remove mirror. */
+  function _baseName(name) {
+    return String(name || '').replace(/\\/g, '/').split('/').pop().trim().toLowerCase();
   }
 
   // ── Ensure dropzone overlays match desktop exact DOM ──────────────────────
@@ -746,6 +748,49 @@
 
       if (data.status === 'cancelled') {
         showDisconnectedScreen('cancelled');
+        return;
+      }
+
+      // ── Desktop per-file removal mirror ───────────────────────────────
+      // The desktop queues filenames it dropped. Remove the matching items
+      // from the phone selection and acknowledge so they aren't re-sent.
+      const desktopRemoves = Array.isArray(data.desktop_removes) ? data.desktop_removes : [];
+      if (desktopRemoves.length) {
+        const wanted = new Set(desktopRemoves.map(_baseName).filter(Boolean));
+        const before = selectedItems.length;
+        selectedItems = selectedItems.filter((item) => {
+          const names = [item.serverName, item.file?.name].filter(Boolean).map(_baseName);
+          return !names.some((n) => wanted.has(n));
+        });
+        fetch(`/api/mobile/session/${sessionId}/desktop_remove_ack`, {
+          method: 'POST',
+          keepalive: true,
+        }).catch(() => {});
+        if (selectedItems.length !== before) {
+          if (selectedItems.length === 0) {
+            resetToEmptyDropzone();
+            _switchToView('form-view');
+          } else {
+            renderDropzoneStrip();
+          }
+        }
+      }
+
+      // ── Desktop "Clear All" mirror ────────────────────────────────────
+      // The desktop bumps this epoch whenever its queue is cleared. Adopt
+      // the current value on the first poll (reload-safe), then reset the
+      // phone dropzone to match on every subsequent change.
+      const desktopClearEpoch = Number(data.desktop_clear_epoch) || 0;
+      if (_desktopClearEpoch === null) {
+        _desktopClearEpoch = desktopClearEpoch;
+      } else if (desktopClearEpoch !== _desktopClearEpoch) {
+        _desktopClearEpoch = desktopClearEpoch;
+        resetToEmptyDropzone();
+        _switchToView('form-view');
+        _pollInterval = 2000;
+        if (!sessionEnded) {
+          statusPollTimer = setTimeout(_pollSessionStatus, _pollInterval);
+        }
         return;
       }
 
