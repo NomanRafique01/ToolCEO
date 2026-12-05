@@ -312,9 +312,13 @@ function _confirmQuit() {
 
 // ─── REQUEST HANDLER ───────────────────────────────────────────────────────────
 
-function _handleRequest() {
+function _handleRequest(payload = {}) {
   if (!_isBusy()) {
     _confirmQuit();
+    return;
+  }
+  if (payload && payload.minimized && window.toolceo?.showMinimizedExitConfirm) {
+    window.toolceo.showMinimizedExitConfirm(_buildCopy()).catch(() => _showOverlay());
     return;
   }
   _showOverlay();
@@ -325,5 +329,10 @@ function _handleRequest() {
 export function initExitConfirm() {
   if (window.toolceo?.onExitConfirmRequest) {
     window.toolceo.onExitConfirmRequest(_handleRequest);
+  }
+  if (window.toolceo?.onExitConfirmSave) {
+    window.toolceo.onExitConfirmSave(() => {
+      _triggerSaveOutputs().catch(() => {});
+    });
   }
 }
