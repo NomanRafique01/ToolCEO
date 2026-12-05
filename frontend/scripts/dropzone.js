@@ -402,6 +402,9 @@ function _rememberToolFiles(tool, files) {
 function _clearActiveToolFiles() {
   const tool = getActiveTool();
   if (tool && tool.id) clearToolFileState(tool.id);
+  import('./mobileTransferModal.js').then(({ notifyDesktopClearAll }) => {
+    notifyDesktopClearAll?.();
+  }).catch(() => {});
 }
 
 function _isForgetFilesClick(target) {
@@ -756,10 +759,13 @@ function _updateDropZone(tool) {
       <span class="hero-selected-row">
         <span class="hero-selected-dot" style="background:${color}"></span>
         Ready to process your file
-        ${_tagBadge(tag, color, bg)}
       </span>`;
   }
-  if (heroHintEl) { heroHintEl.textContent = 'Drop or click below'; heroHintEl.style.display = ''; heroHintEl.style.color = color; }
+  if (heroHintEl) {
+    heroHintEl.innerHTML = _tagBadge(tag, color, bg);
+    heroHintEl.style.display = '';
+    heroHintEl.style.color = '';
+  }
 
   // Fresh DOM query after _resetZoneContent
   const mainEl = zone.querySelector('.drop-main-text');
@@ -1519,9 +1525,27 @@ export async function handleExternalFiles(files) {
   return await _submitFile(files, { fromPhone: true });
 }
 
+function _tryOpenMultiPdfQuickMerge(files) {
+  const fileArray = Array.from(files || []);
+  if (fileArray.length < 2) return false;
+  if (!fileArray.every((f) => _isPdfFile(f))) return false;
+  const paths = fileArray
+    .map((f) => window.toolceo?.getPathForFile?.(f) || f.path || '')
+    .filter(Boolean);
+  if (paths.length >= 2 && window.toolceo?.openQuickLaunch) {
+    window.toolceo.openQuickLaunch(paths);
+    return true;
+  }
+  return false;
+}
+
 async function _submitFile(files, { fromPhone = false } = {}) {
   const tool = getActiveTool();
-  if (!tool) { showNoToolWarning(); return; }
+  if (!tool) {
+    if (_tryOpenMultiPdfQuickMerge(files)) return;
+    showNoToolWarning();
+    return;
+  }
   if (!fromPhone && _blockDesktopUploadWhilePhonePaired()) return;
 
   const fileArray = Array.from(files);
@@ -2237,8 +2261,12 @@ export function initDropZone() {
       '.imgcmp-panel, .dz-imgcmp-add-btn, .dz-imgcmp-card-remove, ' +
       '.dz-arc-conv-thumb-wrap, .dz-extract-thumb-wrap'
     )) return;
-    if (!getActiveTool()) { showNoToolWarning(); return; }
-    // If already processing, scanning, done, or phone transfer active, do not open file window
+    if (!getActiveTool()) {
+      if (_tryOpenMultiPdfQuickMerge(e.dataTransfer?.files)) return;
+      showNoToolWarning();
+      return;
+    }
+    // If already processing, scanning, done, phone transfer active, or a file thumbnail is currently loaded, do not open file window
     if (dropZone.classList.contains('dz-has-phone-transfer')) return;
     if (_blockDesktopUploadWhilePhonePaired(dropZone)) return;
     if (dropZone.classList.contains('dz-state-processing')) return;
@@ -2426,7 +2454,11 @@ export function initDropZone() {
   dropZone.addEventListener('drop', (e) => {
     e.preventDefault();
     dropZone.classList.remove('drag-active');
-    if (!getActiveTool()) { showNoToolWarning(); return; }
+    if (!getActiveTool()) {
+      if (_tryOpenMultiPdfQuickMerge(e.dataTransfer?.files)) return;
+      showNoToolWarning();
+      return;
+    }
     if (_blockDesktopUploadWhilePhonePaired(dropZone)) return;
     if (dropZone.classList.contains('dz-state-processing')) return;
     if (dropZone.classList.contains('dz-state-scanning')) return;

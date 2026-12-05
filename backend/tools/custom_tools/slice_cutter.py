@@ -9,7 +9,7 @@ Routes (all prefixed /api in main.py):
   DELETE /slice-cutter/sessions/{id}        delete session
   POST   /slice-cutter/extract              crop a rectangle → PNG asset
   DELETE /slice-cutter/sessions/{id}/assets/{aid}  remove one asset
-  GET    /slice-cutter/sessions/{id}/export ZIP of all assets + manifest.json
+  GET    /slice-cutter/sessions/{id}/export ZIP of all extracted assets
 """
 
 import io
@@ -404,24 +404,8 @@ async def export_zip(session_id: str):
 
     zip_buf = io.BytesIO()
     with zipfile.ZipFile(zip_buf, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
-        manifest_assets = []
         for i, asset in enumerate(ordered):
-            fname = _export_filename(i)
-            zf.writestr(fname, asset["png"])
-            manifest_assets.append({
-                "filename": fname,
-                "width": asset["width"],
-                "height": asset["height"],
-                "method": asset["method"],
-                "sequence": asset["sequence"],
-            })
-        import datetime
-        manifest = {
-            "generator": "slice-cutter",
-            "exportedAt": datetime.datetime.utcnow().isoformat() + "Z",
-            "assets": manifest_assets,
-        }
-        zf.writestr("manifest.json", json.dumps(manifest, indent=2))
+            zf.writestr(_export_filename(i), asset["png"])
 
     zip_bytes = zip_buf.getvalue()
     zip_filename = f"{s.get('image_stem') or 'slice-cutter'}_assets.zip"

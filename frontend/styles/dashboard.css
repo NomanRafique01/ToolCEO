@@ -40,9 +40,9 @@
 
 .hero-card-header {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   margin-bottom: 20px;
 }
 
@@ -82,7 +82,8 @@
   font-size: var(--fs-caption);
   color: var(--text-muted);
   white-space: nowrap;
-  margin-top: 4px;
+  flex-shrink: 0;
+  margin-top: 0;
   transition: color 240ms ease;
 }
 
@@ -538,19 +539,15 @@
   pointer-events: none;
 }
 
-/* ── Download overlay — fills the zone, card centred inside ── */
+/* ── Download container — in-flow so drop-zone expands dynamically without clipping ── */
 .dz-download-wrap {
-  position: absolute;
-  inset: 0;
+  width: 100%;
   display: flex;
-  /* safe center: if the card is taller than the zone it aligns to top,
-     never lets content bleed below the drop-zone boundary */
-  align-items: safe center;
+  align-items: center;
   justify-content: center;
-  padding: 10px 20px;
+  padding: clamp(4px, 0.8vh, 10px) 0;
   pointer-events: auto;
   animation: dropIconFadeIn 260ms ease forwards;
-  overflow: hidden;
 }
 
 /* ── In-zone save card ── */
@@ -565,15 +562,11 @@
   background: rgba(255, 255, 255, 0.04);
   border: 1px solid color-mix(in srgb, var(--save-color) 35%, transparent);
   border-radius: 10px;
-  padding: 10px 14px;
+  padding: clamp(10px, 1.4vh, 14px) clamp(12px, 1.5vw, 18px);
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: clamp(6px, 0.9vh, 9px);
   backdrop-filter: blur(4px);
-}
-
-.dz-save-card::-webkit-scrollbar {
-  display: none;                /* Chrome/Edge: hide scrollbar */
 }
 
 .dz-save-close {

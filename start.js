@@ -34,7 +34,12 @@ const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;
 // Preserve installed modules across `npm start`; pass TOOLCEO_CLEAN_ON_START=1 explicitly to reset.
 
-const args = process.argv.slice(2);
+// Uninstall/reset all modules on every `npm start` run for clean dev testing.
+const rawArgs = process.argv.slice(2);
+env.TOOLCEO_CLEAN_ON_START = '1';
+env.TOOLCEO_RESET_MODULES_ON_START = '1';
+
+const args = rawArgs.filter((arg) => arg !== '--clean');
 if (args.length === 0) {
   args.push('.');
 }
