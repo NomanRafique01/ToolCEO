@@ -239,16 +239,314 @@ def _convert_with_word_com(data: bytes, job_id: Optional[str] = None) -> Optiona
     return None
 
 
+def _resolve_rpr_prop(
+    run_el,
+    para_el,
+    style_index,
+    getter,
+):
+    """Walk run rPr -> rStyle -> para rPr -> pStyle basedOn chain -> docDefaults."""
+    from tools.documents.docx_convertor.font_resolver import _w
+
+    # 1. Run rPr
+    run_style_id = None
+    if run_el is not None:
+        rpr = run_el.find(_w("rPr"))
+        if rpr is not None:
+            val = getter(rpr)
+            if val is not None:
+                return val
+            rs = rpr.find(_w("rStyle"))
+            if rs is not None:
+                run_style_id = rs.get(_w("val"))
+
+    # 2. Run style chain
+    if run_style_id:
+        for st in style_index.iter_chain(run_style_id):
+            if st.rpr is not None:
+                val = getter(st.rpr)
+                if val is not None:
+                    return val
+
+    # 3. Paragraph rPr & pStyle chain
+    para_style_id = style_index.default_paragraph_style_id
+    if para_el is not None:
+        ppr = para_el.find(_w("pPr"))
+        if ppr is not None:
+            ps = ppr.find(_w("pStyle"))
+            if ps is not None and ps.get(_w("val")):
+                para_style_id = ps.get(_w("val"))
+            p_rpr = ppr.find(_w("rPr"))
+            if p_rpr is not None:
+                val = getter(p_rpr)
+                if val is not None:
+                    return val
+
+    if para_style_id:
+        for st in style_index.iter_chain(para_style_id):
+            if st.rpr is not None:
+                val = getter(st.rpr)
+                if val is not None:
+                    return val
+
+    # 4. docDefaults
+    if style_index.doc_default_rpr is not None:
+        val = getter(style_index.doc_default_rpr)
+        if val is not None:
+            return val
+
+    return None
+
+
+def _resolve_ppr_prop(para_el, style_index, getter):
+    """Walk para pPr -> pStyle basedOn chain -> docDefaults."""
+    from tools.documents.docx_convertor.font_resolver import _w
+
+    para_style_id = style_index.default_paragraph_style_id
+    if para_el is not None:
+        ppr = para_el.find(_w("pPr"))
+        if ppr is not None:
+            ps = ppr.find(_w("pStyle"))
+            if ps is not None and ps.get(_w("val")):
+                para_style_id = ps.get(_w("val"))
+            val = getter(ppr)
+            if val is not None:
+                return val
+
+    if para_style_id:
+        for st in style_index.iter_chain(para_style_id):
+            if st.ppr is not None:
+                val = getter(st.ppr)
+                if val is not None:
+                    return val
+
+    if style_index.doc_default_ppr is not None:
+        val = getter(style_index.doc_default_ppr)
+        if val is not None:
+            return val
+
+    return None
+
+
+def _convert_with_pymupdf(norm, job_id: Optional[str] = None) -> bytes:
+    """
+    Pure-Python PDF fallback using PyMuPDF ``Story`` with ``@font-face`` rules
+    pointing directly to the resolved (embedded, bundled, or substituted) font files.
+    Preserves exact font families, sizes, colors, bold/italic weights, and spacing.
+    """
+    import html as html_lib
+    import io
+    import shutil
+    import zipfile
+    from lxml import etree
+    import pymupdf
+    from tools.documents.docx_convertor.font_resolver import _w
+
+    _report(job_id, 40)
+
+    def _bool_prop(tag: str):
+        def _get(rpr):
+            el = rpr.find(_w(tag))
+            if el is None:
+                return None
+            val = el.get(_w("val"))
+            if val is None:
+                return True
+            return val.lower() not in {"0", "false", "off"}
+        return _get
+
+    def _sz_prop(rpr):
+        el = rpr.find(_w("sz"))
+        if el is not None and el.get(_w("val")):
+            try:
+                return float(el.get(_w("val"))) / 2.0
+            except ValueError:
+                pass
+        return None
+
+    def _color_prop(rpr):
+        el = rpr.find(_w("color"))
+        if el is not None:
+            val = (el.get(_w("val")) or "").strip()
+            if val and val.lower() != "auto" and len(val) == 6:
+                return f"#{val}"
+        return None
+
+    def _spacing_prop(ppr):
+        el = ppr.find(_w("spacing"))
+        if el is None:
+            return None
+        before = el.get(_w("before"))
+        after = el.get(_w("after"))
+        if before is None and after is None:
+            return None
+        return (
+            float(before) / 20.0 if before is not None else None,
+            float(after) / 20.0 if after is not None else None,
+        )
+
+    def _jc_prop(ppr):
+        el = ppr.find(_w("jc"))
+        if el is not None:
+            val = (el.get(_w("val")) or "").lower()
+            if val in {"left", "center", "right", "both"}:
+                return "justify" if val == "both" else val
+        return None
+
+    with zipfile.ZipFile(io.BytesIO(norm.docx_bytes), "r") as zf:
+        doc_root = etree.fromstring(zf.read("word/document.xml"))
+
+    body = doc_root.find(_w("body"))
+    used_families = set()
+    para_html_blocks: list[str] = []
+
+    def _render_para(para_el) -> str:
+        spacing = _resolve_ppr_prop(para_el, norm.style_index, _spacing_prop)
+        before_pt = spacing[0] if spacing and spacing[0] is not None else 0.0
+        after_pt = spacing[1] if spacing and spacing[1] is not None else 6.0
+        align = _resolve_ppr_prop(para_el, norm.style_index, _jc_prop) or "left"
+
+        spans_html: list[str] = []
+        for run in para_el.findall(_w("r")):
+            rpr = run.find(_w("rPr"))
+            rfonts = rpr.find(_w("rFonts")) if rpr is not None else None
+            fam = None
+            if rfonts is not None:
+                fam = rfonts.get(_w("ascii")) or rfonts.get(_w("hAnsi"))
+            if not fam:
+                fam = norm.sub_config.get("global_default", "Calibri")
+            used_families.add(fam)
+
+            sz = _resolve_rpr_prop(run, para_el, norm.style_index, _sz_prop) or 11.0
+            color = _resolve_rpr_prop(run, para_el, norm.style_index, _color_prop) or "#000000"
+            is_bold = bool(_resolve_rpr_prop(run, para_el, norm.style_index, _bool_prop("b")))
+            is_italic = bool(_resolve_rpr_prop(run, para_el, norm.style_index, _bool_prop("i")))
+
+            parts: list[str] = []
+            for child in run:
+                if child.tag == _w("t"):
+                    parts.append(html_lib.escape(child.text or ""))
+                elif child.tag == _w("br"):
+                    parts.append("<br/>")
+                elif child.tag == _w("tab"):
+                    parts.append("&nbsp;&nbsp;&nbsp;&nbsp;")
+
+            if not parts:
+                continue
+
+            style_css = (
+                f"font-family: '{fam}'; "
+                f"font-size: {sz:.2f}pt; "
+                f"color: {color}; "
+                f"font-weight: {'bold' if is_bold else 'normal'}; "
+                f"font-style: {'italic' if is_italic else 'normal'};"
+            )
+            spans_html.append(f'<span style="{style_css}">{"".join(parts)}</span>')
+
+        content = "".join(spans_html) or "&nbsp;"
+        p_css = (
+            f"margin-top: {before_pt:.2f}pt; "
+            f"margin-bottom: {after_pt:.2f}pt; "
+            f"text-align: {align};"
+        )
+        return f'<p style="{p_css}">{content}</p>'
+
+    if body is not None:
+        for child in body:
+            if child.tag == _w("p"):
+                para_html_blocks.append(_render_para(child))
+            elif child.tag == _w("tbl"):
+                rows_html = []
+                for tr in child.findall(_w("tr")):
+                    cells_html = []
+                    for tc in tr.findall(_w("tc")):
+                        cell_ps = "".join(_render_para(p) for p in tc.findall(_w("p")))
+                        cells_html.append(
+                            f'<td style="border: 0.5pt solid #ccc; padding: 4pt;">{cell_ps}</td>'
+                        )
+                    rows_html.append(f"<tr>{''.join(cells_html)}</tr>")
+                para_html_blocks.append(
+                    f'<table style="border-collapse: collapse; width: 100%;">{"".join(rows_html)}</table>'
+                )
+
+    _report(job_id, 65)
+
+    with tempfile.TemporaryDirectory() as font_tmp:
+        font_dir = Path(font_tmp)
+        font_face_rules: list[str] = []
+        copied_idx = 0
+        for fam in sorted(used_families):
+            variants = norm.registry.get_all_variants(fam)
+            for (is_b, is_i), src_path in variants.items():
+                if not src_path.exists():
+                    continue
+                local_name = f"f_{copied_idx}{src_path.suffix.lower()}"
+                copied_idx += 1
+                shutil.copy2(src_path, font_dir / local_name)
+                font_face_rules.append(
+                    f"@font-face {{\n"
+                    f"  font-family: '{fam}';\n"
+                    f"  src: url('{local_name}');\n"
+                    f"  font-weight: {'bold' if is_b else 'normal'};\n"
+                    f"  font-style: {'italic' if is_i else 'normal'};\n"
+                    f"}}"
+                )
+
+        full_html = (
+            "<!DOCTYPE html><html><head><meta charset='utf-8'><style>\n"
+            + "\n".join(font_face_rules)
+            + "\nbody { margin: 0; padding: 0; }\n</style></head><body>\n"
+            + "\n".join(para_html_blocks)
+            + "\n</body></html>"
+        )
+
+        arch = pymupdf.Archive(str(font_dir))
+        story = pymupdf.Story(html=full_html, archive=arch)
+        pdf_buf = io.BytesIO()
+        writer = pymupdf.DocumentWriter(pdf_buf)
+        mediabox = pymupdf.paper_rect("letter")
+        where = mediabox + (72, 72, -72, -72)
+        more = True
+        while more:
+            dev = writer.begin_page(mediabox)
+            more, _ = story.place(where)
+            story.draw(dev)
+            writer.end_page()
+        writer.close()
+
+    _report(job_id, 90)
+    return pdf_buf.getvalue()
+
+
 def _convert_to_pdf(data: bytes, job_id: Optional[str] = None) -> bytes:
     """
     Convert Word (.docx / .doc) to PDF.
-    First tries native Microsoft Word via COM to maintain complete fidelity of font
-    families, italics, and boldness. Falls back to LibreOffice headless if Word is not installed.
+    1. For OOXML (.docx), resolves theme fonts (word/theme/theme1.xml), full
+       style inheritance chains, embedded fonts, and deliberate font substitution.
+    2. Tries native Microsoft Word via COM on Windows if available.
+    3. Falls back to LibreOffice headless if installed.
+    4. Falls back to PyMuPDF Story with exact resolved font files if neither is installed.
     """
-    res = _convert_with_word_com(data, job_id)
-    if res is not None:
-        return res
-    return _convert_with_libreoffice(data, "pdf", job_id)
+    is_legacy_doc = data.startswith(b"\xd0\xcf\x11\xe0")
+    if is_legacy_doc:
+        res = _convert_with_word_com(data, job_id)
+        if res is not None:
+            return res
+        return _convert_with_libreoffice(data, "pdf", job_id)
+
+    from tools.documents.docx_convertor.font_resolver import normalize_docx_fonts
+
+    with tempfile.TemporaryDirectory() as emb_tmp:
+        norm = normalize_docx_fonts(data, embedded_dir=Path(emb_tmp))
+        res = _convert_with_word_com(norm.docx_bytes, job_id)
+        if res is not None:
+            return res
+
+        if find_libreoffice():
+            return _convert_with_libreoffice(norm.docx_bytes, "pdf", job_id)
+
+        _log.info("Word COM and LibreOffice unavailable; rendering PDF via PyMuPDF fallback.")
+        return _convert_with_pymupdf(norm, job_id)
 
 
 # ---------------------------------------------------------------------------

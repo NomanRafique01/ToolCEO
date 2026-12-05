@@ -1013,9 +1013,7 @@ async def get_session_file(session_id: str, file_index: int):
 @router.get("/mobile-logo.png")
 async def get_mobile_logo():
     """Serves the official ToolCEO logo."""
-    logo_path = os.path.join(_PROJECT_ROOT, "assets", "icon1.png")
-    if not os.path.exists(logo_path):
-        logo_path = os.path.join(_PROJECT_ROOT, "assets", "icon.png")
+    logo_path = os.path.join(_PROJECT_ROOT, "assets", "icon.png")
     if os.path.exists(logo_path):
         return FileResponse(logo_path, media_type="image/png")
     raise HTTPException(status_code=404, detail="Logo not found")
