@@ -103,6 +103,24 @@ contextBridge.exposeInMainWorld('toolceo', {
   confirmQuitApp: () =>
     ipcRenderer.invoke('exit-confirm:decision', 'quit'),
 
+  showMinimizedExitConfirm: (payload) =>
+    ipcRenderer.invoke('exit-confirm:show-desktop', payload),
+
+  onExitConfirmSave: (callback) => {
+    const handler = () => callback();
+    ipcRenderer.on('exit-confirm:save', handler);
+    return () => ipcRenderer.removeListener('exit-confirm:save', handler);
+  },
+
+  sendDesktopExitDecision: (decision) =>
+    ipcRenderer.invoke('exit-confirm:desktop-decision', decision),
+
+  onDesktopExitUpdate: (callback) => {
+    const handler = (_event, payload) => callback(payload);
+    ipcRenderer.on('exit-confirm:desktop-update', handler);
+    return () => ipcRenderer.removeListener('exit-confirm:desktop-update', handler);
+  },
+
   // ── Desktop Notification Banner ───────────────────────────────────────────────
   closeNotifyBanner: () =>
     ipcRenderer.invoke('notify-banner:close'),

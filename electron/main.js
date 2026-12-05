@@ -127,6 +127,7 @@ const LINUX_MIME_ICON_DEST = path.join(LINUX_MIME_ICON_DIR, 'application-x-tceo.
 let mainWindow     = null;
 let quickLaunchWindow = null;
 let notifyBannerWindow = null;
+let exitConfirmDesktopWindow = null;
 let backendProcess = null;
 
 /** .tceo path queued before the window was ready (cold-start or second-instance). */
@@ -1124,32 +1125,144 @@ function createWindow() {
     // Renderer not ready yet (still loading / crashed) — nothing to confirm.
     if (mainWindow.webContents.isLoading()) return;
 
-    // Route the close attempt to the renderer's exit-confirmation overlay.
-    // It either replies with 'exit-confirm:decision' (quit) or stays open (cancel).
+    // Route the close attempt to the renderer's exit-confirmation overlay
+    // (or top-of-screen desktop confirmation banner if minimized/hidden).
     e.preventDefault();
     try {
-      mainWindow.webContents.send('exit-confirm:request');
+      const minimized = mainWindow.isMinimized() || !mainWindow.isVisible();
+      mainWindow.webContents.send('exit-confirm:request', { minimized });
     } catch (_) {}
   });
 
-  const dismissDesktopBanner = () => {
+  const dismissDesktopOverlays = () => {
     if (notifyBannerWindow && !notifyBannerWindow.isDestroyed()) {
       notifyBannerWindow.close();
     }
+    dismissDesktopExitConfirm();
   };
 
-  mainWindow.on('restore', dismissDesktopBanner);
-  mainWindow.on('show', dismissDesktopBanner);
+  mainWindow.on('restore', dismissDesktopOverlays);
+  mainWindow.on('show', dismissDesktopOverlays);
 
   mainWindow.on('closed', () => {
     mainWindow = null;
-    dismissDesktopBanner();
+    dismissDesktopOverlays();
   });
 }
 
 // ─── EXIT CONFIRMATION IPC ────────────────────────────────────────────────────
 
+function dismissDesktopExitConfirm() {
+  if (exitConfirmDesktopWindow && !exitConfirmDesktopWindow.isDestroyed()) {
+    try { exitConfirmDesktopWindow.close(); } catch (_) {}
+  }
+  exitConfirmDesktopWindow = null;
+}
+
+function showDesktopExitConfirm(payload = {}) {
+  try {
+    const data = {
+      accentColor: String(payload.accentColor || '#00C4A7'),
+      badge:       String(payload.badge       || 'Confirm'),
+      title:       String(payload.title       || 'Quit ToolCEO?'),
+      status:      String(payload.status      || 'Are you sure you want to close the application?'),
+      quitLabel:   String(payload.quitLabel   || 'Quit Anyway'),
+      canSave:     Boolean(payload.canSave),
+    };
+
+    if (exitConfirmDesktopWindow && !exitConfirmDesktopWindow.isDestroyed()) {
+      exitConfirmDesktopWindow.webContents.send('exit-confirm:desktop-update', data);
+      exitConfirmDesktopWindow.show();
+      exitConfirmDesktopWindow.focus();
+      return;
+    }
+
+    const winWidth = 440;
+    const winHeight = 280;
+    let posX;
+    let posY;
+    try {
+      const display = screen.getPrimaryDisplay();
+      const area = display.workArea;
+      posX = area.x + Math.round((area.width - winWidth) / 2);
+      posY = area.y + Math.round((area.height - winHeight) / 2);
+    } catch (_) {
+      posX = undefined;
+      posY = undefined;
+    }
+
+    exitConfirmDesktopWindow = new BrowserWindow({
+      x: posX,
+      y: posY,
+      width: winWidth,
+      height: winHeight,
+      resizable: false,
+      frame: false,
+      transparent: true,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      hasShadow: false,
+      focusable: true,
+      show: false,
+      icon: resolveAppIconPath(),
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+
+    exitConfirmDesktopWindow.loadFile(
+      path.join(__dirname, '..', 'frontend', 'exit-confirm-desktop.html'),
+      {
+        query: {
+          accentColor: data.accentColor,
+          badge:       data.badge,
+          title:       data.title,
+          status:      data.status,
+          quitLabel:   data.quitLabel,
+          canSave:     data.canSave ? '1' : '0',
+        },
+      }
+    );
+
+    exitConfirmDesktopWindow.once('ready-to-show', () => {
+      if (exitConfirmDesktopWindow && !exitConfirmDesktopWindow.isDestroyed()) {
+        exitConfirmDesktopWindow.show();
+        exitConfirmDesktopWindow.focus();
+      }
+    });
+
+    exitConfirmDesktopWindow.on('closed', () => {
+      exitConfirmDesktopWindow = null;
+    });
+  } catch (_) {}
+}
+
+ipcMain.handle('exit-confirm:show-desktop', (_event, payload) => {
+  showDesktopExitConfirm(payload);
+  return { ok: true };
+});
+
+ipcMain.handle('exit-confirm:desktop-decision', (_event, decision) => {
+  dismissDesktopExitConfirm();
+  if (decision === 'quit') {
+    _exitConfirmed = true;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      try { mainWindow.close(); } catch (_) {}
+    } else {
+      app.quit();
+    }
+  } else if (decision === 'save') {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      try { mainWindow.webContents.send('exit-confirm:save'); } catch (_) {}
+    }
+  }
+  return { ok: true };
+});
+
 ipcMain.handle('exit-confirm:decision', (_event, decision) => {
+  dismissDesktopExitConfirm();
   if (decision === 'quit') {
     _exitConfirmed = true;
     if (mainWindow && !mainWindow.isDestroyed()) {
