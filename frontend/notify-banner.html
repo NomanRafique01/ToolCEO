@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ToolCEO Notification</title>
+  <link rel="stylesheet" href="styles/base.css" />
+  <link rel="stylesheet" href="styles/notify-banner.css" />
+</head>
+<body>
+  <div class="dnb-shell" id="dnb-shell">
+    <div class="dnb-card" id="dnb-card" role="status" aria-live="polite">
+      <div class="dnb-icon-wrap">
+        <img src="assets/icon.png" alt="ToolCEO" class="dnb-app-icon" />
+      </div>
+
+      <div class="dnb-content">
+        <div class="dnb-header">
+          <span class="dnb-status-badge" id="dnb-status-badge" aria-hidden="true"></span>
+          <span class="dnb-title" id="dnb-title">ToolCEO</span>
+        </div>
+        <p class="dnb-body" id="dnb-body"></p>
+      </div>
+
+      <button type="button" class="dnb-close" id="dnb-close" title="Dismiss" aria-label="Dismiss notification">
+        <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+          <line x1="1.5" y1="1.5" x2="10.5" y2="10.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+          <line x1="10.5" y1="1.5" x2="1.5" y2="10.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" />
+        </svg>
+      </button>
+
+      <div class="dnb-progress-track">
+        <div class="dnb-progress-bar" id="dnb-progress-bar"></div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="scripts/notifyBanner.js"></script>
+</body>
+</html>

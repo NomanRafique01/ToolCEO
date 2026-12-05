@@ -100,7 +100,7 @@ body.about-active .topbar-search-area {
   font-size: var(--fs-body);
   color: var(--text-muted);
   line-height: var(--lh-body);
-  max-width: 480px;
+  max-width: min(560px, 100%);
 }
 
 .about-hero-badges {
@@ -158,8 +158,8 @@ body.about-active .topbar-search-area {
 
 .about-stats {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(clamp(140px, 14vw, 220px), 1fr));
+  gap: clamp(12px, 1.2vw, 18px);
   margin-bottom: 28px;
 }
 
@@ -264,8 +264,8 @@ body.about-active .topbar-search-area {
 
 .about-features {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(clamp(280px, 32vw, 460px), 1fr));
+  gap: clamp(12px, 1.2vw, 18px);
 }
 
 /* "Click any card to expand" hint label in section header */

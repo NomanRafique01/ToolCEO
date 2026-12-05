@@ -80,6 +80,8 @@
   <link rel="stylesheet" href="styles/module-download.css" />
   <!-- Notification banner -->
   <link rel="stylesheet" href="styles/notification-banner.css" />
+
+  <link rel="stylesheet" href="styles/exit-confirm.css" />
   <!-- Recent conversions history page -->
   <link rel="stylesheet" href="styles/recent.css" />
   <!-- All Tools master directory -->
@@ -88,150 +90,10 @@
   <link rel="stylesheet" href="styles/about.css" />
   <!-- Header search bar & command launcher -->
   <link rel="stylesheet" href="styles/header-search.css" />
-  <style>
-    #app-loading {
-      position: fixed;
-      inset: 0;
-      z-index: 1000;
-      display: grid;
-      place-items: center;
-      background: #081918;
-    }
-
-    .app-loading-content {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      transform: translateY(-5vh);
-    }
-
-    /* ── App icon square card ── */
-    .app-loading-icon-square {
-      width: 108px;
-      height: 108px;
-      margin-bottom: 28px;
-      position: relative;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: linear-gradient(145deg, #0F2E29 0%, #081B19 100%);
-      border: 1.5px solid rgba(0, 229, 192, 0.32);
-      border-radius: 24px;
-      box-shadow:
-        inset 0 1px 1px 0 rgba(255, 255, 255, 0.16),
-        inset 0 0 20px rgba(0, 229, 192, 0.08),
-        0 14px 32px rgba(0, 0, 0, 0.45),
-        0 0 24px rgba(0, 229, 192, 0.22);
-      animation: iconSquarePulse 3s ease-in-out infinite alternate;
-      overflow: hidden;
-    }
-
-    .app-loading-icon-square::before {
-      content: '';
-      position: absolute;
-      inset: 0;
-      border-radius: 22px;
-      background: radial-gradient(circle at 50% 18%, rgba(0, 229, 192, 0.15), transparent 70%);
-      pointer-events: none;
-    }
-
-    .app-loading-icon {
-      width: 82px;
-      height: 82px;
-      object-fit: contain;
-      position: relative;
-      z-index: 1;
-      filter:
-        drop-shadow(0 6px 12px rgba(0, 0, 0, 0.35))
-        drop-shadow(0 0 8px rgba(0, 229, 192, 0.35));
-    }
-
-    @keyframes iconSquarePulse {
-      0% {
-        box-shadow:
-          inset 0 1px 1px rgba(255, 255, 255, 0.16),
-          inset 0 0 16px rgba(0, 229, 192, 0.08),
-          0 14px 32px rgba(0, 0, 0, 0.45),
-          0 0 20px rgba(0, 229, 192, 0.18);
-        border-color: rgba(0, 229, 192, 0.28);
-      }
-      100% {
-        box-shadow:
-          inset 0 1px 1px rgba(255, 255, 255, 0.22),
-          inset 0 0 22px rgba(0, 229, 192, 0.16),
-          0 16px 36px rgba(0, 0, 0, 0.50),
-          0 0 32px rgba(0, 229, 192, 0.34),
-          0 0 54px rgba(0, 229, 192, 0.10);
-        border-color: rgba(0, 229, 192, 0.46);
-      }
-    }
-
-    .app-loading-name {
-      color: #F0EDE4;
-      font-size: 36px;
-      font-weight: 700;
-      letter-spacing: 0.22em;
-      line-height: 1;
-    }
-
-    .app-loading-subtitle {
-      margin-top: 8px;
-      color: #8FAAA6;
-      font-size: 13px;
-      letter-spacing: 0.08em;
-    }
-
-    .app-loading-progress {
-      width: 260px;
-      height: 4px;
-      margin-top: 52px;
-      overflow: hidden;
-      background: rgba(255, 255, 255, 0.08);
-      border-radius: 999px;
-    }
-
-    .app-loading-progress::after {
-      display: block;
-      width: 0;
-      height: 100%;
-      background: #00E5C0;
-      border-radius: inherit;
-      content: '';
-      animation: appLoadingProgress 2s linear forwards;
-    }
-
-    @keyframes appLoadingProgress {
-      from { width: 0; }
-      to { width: 100%; }
-    }
-
-    .app-loading-message {
-      margin-top: 14px;
-      color: #8FAAA6;
-      font-size: 12px;
-      letter-spacing: 0.03em;
-    }
-
-    #app-loading.is-hidden {
-      opacity: 0;
-      visibility: hidden;
-      transition: opacity 280ms ease, visibility 280ms ease;
-    }
-  </style>
+  <!-- Slice Cutter — custom crop tool panel -->
+  <link rel="stylesheet" href="tools/custom/slice_cutter/slice_cutter.css" />
 </head>
 <body>
-
-  <div id="app-loading" aria-label="Loading ToolCEO">
-    <div class="app-loading-content">
-      <div class="app-loading-icon-square">
-        <img class="app-loading-icon" src="assets/icon.png" alt="ToolCEO" draggable="false" />
-      </div>
-      <div class="app-loading-name">TOOLCEO</div>
-      <div class="app-loading-subtitle">Professional File Converter</div>
-      <div class="app-loading-progress" aria-hidden="true"></div>
-      <div class="app-loading-message">Loading conversion tools...</div>
-    </div>
-  </div>
 
   <!-- ════════════════════════════════════════════════════════
        SIDEBAR
@@ -342,12 +204,24 @@
             <span>Data</span>
           </li>
 
+          <li class="nav-item" data-label="Custom Tools">
+            <svg class="nav-icon" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <line x1="2" y1="4" x2="14" y2="4" stroke="#C49A6C" stroke-width="1.3" stroke-linecap="round"/>
+              <circle cx="5" cy="4" r="1.5" fill="#0d1b18" stroke="#C49A6C" stroke-width="1.2"/>
+              <line x1="2" y1="8" x2="14" y2="8" stroke="#C49A6C" stroke-width="1.3" stroke-linecap="round"/>
+              <circle cx="11" cy="8" r="1.5" fill="#0d1b18" stroke="#C49A6C" stroke-width="1.2"/>
+              <line x1="2" y1="12" x2="14" y2="12" stroke="#C49A6C" stroke-width="1.3" stroke-linecap="round"/>
+              <circle cx="7" cy="12" r="1.5" fill="#0d1b18" stroke="#C49A6C" stroke-width="1.2"/>
+            </svg>
+            <span>Custom Tools</span>
+          </li>
+
           <li class="nav-item" data-label="All Tools">
             <svg class="nav-icon" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <rect x="1" y="1" width="6" height="6" rx="1.5" stroke="#00E5C0" stroke-width="1.3"/>
-              <rect x="9" y="1" width="6" height="6" rx="1.5" stroke="#00E5C0" stroke-width="1.3"/>
-              <rect x="1" y="9" width="6" height="6" rx="1.5" stroke="#00E5C0" stroke-width="1.3"/>
-              <rect x="9" y="9" width="6" height="6" rx="1.5" stroke="#00E5C0" stroke-width="1.3"/>
+              <rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1.2" stroke="#00E5C0" stroke-width="1.3"/>
+              <rect x="9" y="1.5" width="5.5" height="5.5" rx="1.2" stroke="#00E5C0" stroke-width="1.3"/>
+              <rect x="1.5" y="9" width="5.5" height="5.5" rx="1.2" stroke="#00E5C0" stroke-width="1.3"/>
+              <rect x="9" y="9" width="5.5" height="5.5" rx="1.2" stroke="#00E5C0" stroke-width="1.3"/>
             </svg>
             <span>All Tools</span>
           </li>
@@ -706,6 +580,26 @@
             <div class="tool-name">Data</div>
             <div class="tool-formats">CSV, JSON, XML, SQL & more</div>
             <div class="tool-count">Coming Soon</div>
+          </div>
+
+          <!-- Custom Tools — light brown #C49A6C -->
+          <div class="tool-card" data-nav="Custom Tools" style="--fmt-color:#C49A6C; --fmt-bg:rgba(196,154,108,0.15)">
+            <div class="tool-card-top">
+              <div class="tool-icon-box">
+                <svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+                  <line x1="2" y1="4" x2="14" y2="4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                  <circle cx="5" cy="4" r="1.5" fill="#0d1b18" stroke="currentColor" stroke-width="1.2"/>
+                  <line x1="2" y1="8" x2="14" y2="8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                  <circle cx="11" cy="8" r="1.5" fill="#0d1b18" stroke="currentColor" stroke-width="1.2"/>
+                  <line x1="2" y1="12" x2="14" y2="12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                  <circle cx="7" cy="12" r="1.5" fill="#0d1b18" stroke="currentColor" stroke-width="1.2"/>
+                </svg>
+              </div>
+              <span class="tool-arrow">›</span>
+            </div>
+            <div class="tool-name">Custom Tools</div>
+            <div class="tool-formats">Custom utilities &amp; workflows</div>
+            <div class="tool-count">1 tool</div>
           </div>
 
           <!-- All Tools — accent green #00E5C0, matches dashboard/sidebar active -->

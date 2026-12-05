@@ -22,6 +22,7 @@ import { renderModules, setPendingLockContext } from './modules.js';
 import { renderFavourites, setNavigateToModule as setFavNav } from './favourites.js';
 import { renderRecent } from './recent.js';
 import { renderArchives, renderArchiveToolView, setNavigateToModule as setArchiveNav, setActivateNavForArchives, routeZipToExtractor } from './archives.js';
+import { renderCustomTools, setNavigateToModule as setCustomToolsNav } from './customTools.js';
 import { renderAllTools, setNavigateToModule as setAllToolsNav } from './allTools.js';
 import { renderAbout }           from './about.js';
 import { setActiveTool }         from './toolstate.js';
@@ -42,8 +43,10 @@ const CATEGORY_RENDERERS = {
   Favorites  : renderFavourites,
   Favourites : renderFavourites,
   Recent     : renderRecent,
-  Archives   : renderArchives,
-  'All Tools': renderAllTools,
+  Archives     : renderArchives,
+  'Custom Tools': renderCustomTools,
+  CustomTools  : renderCustomTools,
+  'All Tools'  : renderAllTools,
   AllTools   : renderAllTools,
   About      : renderAbout,
 };
@@ -105,6 +108,7 @@ export function initNavigation() {
   setDataNav(navigateToModule);
   setImgNav(navigateToModule);
   setArchiveNav(navigateToModule);
+  setCustomToolsNav(navigateToModule);
   setFavNav(navigateToModule);
   setAllToolsNav(navigateToModule);
 
@@ -241,6 +245,7 @@ export function initNavigation() {
     if (fam === 'audio') return 'Audio';
     if (fam === 'video') return 'Video';
     if (fam === 'data') return 'Data';
+    if (fam === 'custom' || fam === 'custom_tools') return 'Custom Tools';
 
     if (tool.familyLabel) {
       const fl = tool.familyLabel.toLowerCase();
@@ -251,6 +256,7 @@ export function initNavigation() {
       if (fl.includes('audio')) return 'Audio';
       if (fl.includes('video')) return 'Video';
       if (fl.includes('data')) return 'Data';
+      if (fl.includes('custom')) return 'Custom Tools';
     }
 
     const id = (tool.id || '').toLowerCase();

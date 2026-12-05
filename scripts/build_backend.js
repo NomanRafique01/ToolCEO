@@ -21,13 +21,19 @@ if (!fs.existsSync(distDir)) {
   fs.mkdirSync(distDir, { recursive: true });
 }
 
-console.log('[build_backend] Building updated main_backend.exe with PyInstaller...');
+console.log('[build_backend] Building main_backend (--onedir, zero temp extraction) with PyInstaller...');
+
+// Remove legacy --onefile binary if present so it is not packaged alongside --onedir
+const legacyOnefileExe = path.join(distDir, 'main_backend.exe');
+if (fs.existsSync(legacyOnefileExe)) {
+  try { fs.unlinkSync(legacyOnefileExe); } catch (_) {}
+}
 
 const args = [
   '-m', 'PyInstaller',
   '--clean',
   '--noconfirm',
-  '--onefile',
+  '--onedir',
   '--noconsole',
   '--name', 'main_backend',
   '--distpath', distDir,
@@ -67,7 +73,7 @@ if (result.status !== 0) {
   process.exit(result.status || 1);
 }
 
-const targetExe = path.join(distDir, 'main_backend.exe');
+const targetExe = path.join(distDir, 'main_backend', 'main_backend.exe');
 if (fs.existsSync(targetExe)) {
   const stat = fs.statSync(targetExe);
   console.log(`[build_backend] ✓ Successfully created ${targetExe} (${(stat.size / (1024 * 1024)).toFixed(2)} MB)`);
