@@ -440,19 +440,20 @@
 /* ── Download All button ─────────────────────────────────── */
 .sc-dl-btn {
   flex-shrink: 0;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  margin: 8px;
-  padding: 8px 10px;
-  border-radius: 8px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
   background: rgba(196,154,108,0.12);
   border: 1px solid rgba(196,154,108,0.32);
   color: #C49A6C;
   font-size: var(--fs-caption);
   font-weight: var(--fw-semibold);
   font-family: var(--font-sans);
+  white-space: nowrap;
   cursor: pointer;
   transition: background var(--duration-micro) var(--ease-micro),
               border-color var(--duration-micro) var(--ease-micro),

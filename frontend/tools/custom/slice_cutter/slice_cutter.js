@@ -263,6 +263,14 @@ function _buildWorkspace() {
             </div>
           </div>
           <div class="sc-toolbar-right">
+            <button class="sc-dl-btn" type="button" disabled>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
+                <path d="M12 3v13M7 11l5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M5 20h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+              Download All (.zip)
+            </button>
+            <div class="sc-tbtn-sep"></div>
             <button class="sc-tbtn sc-zoom-out" title="Zoom out" type="button">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
                 <circle cx="11" cy="11" r="8" stroke="currentColor" stroke-width="1.8"/>
@@ -334,13 +342,6 @@ function _buildWorkspace() {
           </svg>
           <span>No assets yet.<br>Drag on the image to crop.</span>
         </div>
-        <button class="sc-dl-btn" type="button" disabled>
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
-            <path d="M12 3v13M7 11l5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M5 20h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-          </svg>
-          Download All (.zip)
-        </button>
       </div>
     </div>
 
