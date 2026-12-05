@@ -366,7 +366,6 @@ export async function openMobileTransferModal() {
         if (statusText) statusText.textContent = 'Could not load QR code. Please try again.';
       };
       qrImg.src = qrDataUrl;
-
       // Safety net: data URLs can decode so fast that 'load' fires in the
       // same microtask as the src assignment, before the JS engine returns
       // to the event-listener queue. If img.complete is already true after
@@ -749,35 +748,30 @@ function _ensureConnectedBadge(mode = 'connected') {
   document.getElementById('drop-zone')?.querySelector('#dz-phone-disconnect-btn')?.remove();
 
   let badge = document.getElementById('dz-phone-live-badge');
-  let disconnectBtn = document.getElementById('dz-phone-disconnect-btn');
-  if (!badge || !disconnectBtn) {
+  if (!badge) {
     badge?.remove();
-    disconnectBtn?.remove();
 
     host.insertAdjacentHTML('beforeend', `
       <div class="dz-phone-live-badge" id="dz-phone-live-badge" role="status" aria-live="polite">
         <span class="dz-phone-status-dot"></span>
         <span class="dz-phone-live-label">Connected with Phone</span>
+        <button type="button" class="dz-phone-live-disconnect" id="dz-phone-live-disconnect" title="Disconnect phone" aria-label="Disconnect phone">
+          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
       </div>
-      <button type="button" class="dz-phone-disconnect-btn dz-phone-live-disconnect" id="dz-phone-disconnect-btn" title="Disconnect phone" aria-label="Disconnect phone">
-        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="18" y1="6" x2="6" y2="18"></line>
-          <line x1="6" y1="6" x2="18" y2="18"></line>
-        </svg>
-        <span>Disconnect</span>
-      </button>
     `);
     badge = document.getElementById('dz-phone-live-badge');
-    disconnectBtn = document.getElementById('dz-phone-disconnect-btn');
     badge?.addEventListener('click', (e) => e.stopPropagation());
-    disconnectBtn?.addEventListener('click', (e) => {
+    document.getElementById('dz-phone-live-disconnect')?.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
       closeMobileTransferModal();
     });
   }
   if (badge && badge.parentElement !== host) host.appendChild(badge);
-  if (disconnectBtn && disconnectBtn.parentElement !== host) host.appendChild(disconnectBtn);
 
   const tool = getActiveTool();
   if (tool?.color) _applyToolAccent(tool.color);
@@ -927,11 +921,12 @@ function _startPolling(backendUrl, sessionId) {
       }
 
       // Handle pending clear from mobile
-      if (data.pending_clear) {
+      if (data.pending_clear && data.clear_source !== 'desktop') {
         fetch(`${backendUrl}/api/mobile/session/${sessionId}/clear_ack`, { method: 'POST' }).catch(() => {});
         const clearBtn = document.querySelector(
           '#jpg-queue-clear, #png-queue-clear, #webp-queue-clear, #svg-queue-clear, ' +
-          '#imgpdf-queue-clear, #dz-imgpdf-toolbar-clear, .jpg-queue-clear-btn, .dz-queue-clear-btn'
+          '#imgpdf-queue-clear, #dz-imgpdf-toolbar-clear, .jpg-queue-clear-btn, .dz-queue-clear-btn, ' +
+          '#dz-merge-toolbar-clear, #dam-toolbar-clear, .imgcmp-clear-btn, .mqp-clear-btn'
         );
         if (clearBtn) {
           // Phone-initiated clear: do not bounce it back to the phone.
@@ -1038,7 +1033,7 @@ function _startPolling(backendUrl, sessionId) {
         _ensureConnectedBadge('receiving');
         showPhoneReceiveProgress(100, _mobileFormatLabel(getActiveTool()));
         try {
-          await _processTransferredFiles(backendUrl, sessionId, data.files);
+          await _processTransferredFiles(backendUrl, sessionId, uningested);
         } finally {
           _ingestingFiles = false;
         }
@@ -1165,7 +1160,8 @@ async function _processTransferredFiles(backendUrl, sessionId, fileList, replace
     // Mark all received files as ingested to guard against race conditions
     fileList.forEach((f) => _ingestedFileKeys.add(`${sessionId}_${f.name}_${f.size}`));
 
-    // Immediately acknowledge to the backend so status transitions to connected
+    await handleExternalFiles(fileObjects);
+    clearPhoneReceiveProgress();
     if (!replace) {
       try {
         await fetch(`${backendUrl}/api/mobile/session/${sessionId}/ack`, {
@@ -1177,12 +1173,6 @@ async function _processTransferredFiles(backendUrl, sessionId, fileList, replace
         console.warn('[mobile-transfer] Ack failed:', ackErr.message);
       }
     }
-
-    // Clean up the phone receive overlay before handing off to the active tool
-    clearPhoneReceiveProgress();
-
-    // Await full loading in the destination tool (PDF page grid, editor, viewer, etc.)
-    await handleExternalFiles(fileObjects);
 
     if (_activeSessionId === sessionId) {
       const zone = document.getElementById('drop-zone');
@@ -1305,4 +1295,36 @@ if (typeof document !== 'undefined') {
     e.stopImmediatePropagation();
     _notifyDisconnectBeforeLoad(_requestedNameFromTarget(card));
   }, true);
+
+  document.addEventListener('click', (e) => {
+    if (!_activeSessionId) return;
+    const target = e.target;
+    if (!(target instanceof Element)) return;
+
+    const isClearClick = !!target.closest(
+      '#jpg-queue-clear, #png-queue-clear, #webp-queue-clear, #svg-queue-clear, ' +
+      '#imgpdf-queue-clear, #dz-imgpdf-toolbar-clear, .jpg-queue-clear-btn, ' +
+      '.dz-queue-clear-btn, .imgcmp-clear-btn, #dz-merge-toolbar-clear, #dam-toolbar-clear, ' +
+      '.mqp-clear-btn, [data-clear-tool-files], [data-clear-all], ' +
+      '.sip-change-btn, .enc-change-btn, .archive-change-btn'
+    ) || (target.textContent && target.textContent.trim().toLowerCase() === 'clear all');
+
+    if (isClearClick) {
+      notifyDesktopClearAll();
+    }
+  }, true);
+}
+
+/**
+ * Notify the active mobile session that the desktop cleared all files,
+ * so the phone dropzone also clears all its loaded files.
+ */
+export function notifyDesktopClearAll() {
+  if (!_activeSessionId) return;
+  const backendUrl = window.toolceo?.getBackendUrl?.() || 'http://127.0.0.1:8765';
+  fetch(`${backendUrl}/api/mobile/session/${_activeSessionId}/clear`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ source: 'desktop' }),
+  }).catch(() => {});
 }

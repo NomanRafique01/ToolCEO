@@ -7,7 +7,7 @@
 
 'use strict';
 
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 contextBridge.exposeInMainWorld('toolceo', {
   // ── File saving ──────────────────────────────────────────────────────────────
@@ -67,6 +67,71 @@ contextBridge.exposeInMainWorld('toolceo', {
   },
 
   acknowledgeAppClose: () => ipcRenderer.send('app-close-session-complete'),
+
+  // ── Floating Quick-Launch Square ──────────────────────────────────────────────
+  getPathForFile: (file) => {
+    try {
+      return webUtils?.getPathForFile ? webUtils.getPathForFile(file) : (file?.path || '');
+    } catch (_) {
+      return file?.path || '';
+    }
+  },
+
+  openQuickLaunch: (filePaths) =>
+    ipcRenderer.invoke('quick-launch:open', filePaths),
+
+  closeQuickLaunch: () =>
+    ipcRenderer.invoke('quick-launch:close'),
+
+  ensureQuickLaunchBackend: () =>
+    ipcRenderer.invoke('quick-launch:ensure-backend'),
+
+  pickPdfForQuickLaunch: () =>
+    ipcRenderer.invoke('quick-launch:pick-pdf'),
+
+  pickMultiplePdfsForQuickLaunch: () =>
+    ipcRenderer.invoke('quick-launch:pick-pdfs'),
+
+  saveQuickLaunchOutput: (payload) =>
+    ipcRenderer.invoke('quick-launch:save-output', payload),
+
+  showQuickLaunchNotice: (payload) =>
+    ipcRenderer.invoke('quick-launch:notify', payload),
+
+  onQuickLaunchInit: (callback) => {
+    const handler = (_event, payload) => callback(payload);
+    ipcRenderer.on('quick-launch:init', handler);
+    return () => ipcRenderer.removeListener('quick-launch:init', handler);
+  },
+
+  openToolInMain: (payload) =>
+    ipcRenderer.invoke('quick-launch:open-tool', payload),
+
+  onQuickLaunchOpenTool: (callback) => {
+    const handler = (_event, payload) => callback(payload);
+    ipcRenderer.on('quick-launch:open-tool', handler);
+    return () => ipcRenderer.removeListener('quick-launch:open-tool', handler);
+  },
+
+  // ── Exit confirmation (close while work is in progress) ─────────────────────
+  onExitConfirmRequest: (callback) => {
+    const handler = (_event, payload) => callback(payload);
+    ipcRenderer.on('exit-confirm:request', handler);
+    return () => ipcRenderer.removeListener('exit-confirm:request', handler);
+  },
+
+  confirmQuitApp: () =>
+    ipcRenderer.invoke('exit-confirm:decision', 'quit'),
+
+  // ── Desktop Notification Banner ───────────────────────────────────────────────
+  closeNotifyBanner: () =>
+    ipcRenderer.invoke('notify-banner:close'),
+
+  onNotifyBannerUpdate: (callback) => {
+    const handler = (_event, payload) => callback(payload);
+    ipcRenderer.on('notify-banner:update', handler);
+    return () => ipcRenderer.removeListener('notify-banner:update', handler);
+  },
 });
 
 

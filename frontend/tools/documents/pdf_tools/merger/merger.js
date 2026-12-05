@@ -128,7 +128,7 @@ function _renderThumbStrip() {
       if (inp) { inp.multiple = true; inp.accept = '.pdf,application/pdf'; inp.click(); }
     });
 
-    toolbar.querySelector('#dz-merge-toolbar-clear').addEventListener('click', (e) => {
+      toolbar.querySelector('#dz-merge-toolbar-clear').addEventListener('click', (e) => {
       e.stopPropagation();
       removeMergePanel();
       const z = document.getElementById('drop-zone');

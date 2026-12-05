@@ -19,7 +19,7 @@ import { handleArchiveDuplicateFilePicked, removeArchiveDuplicatePanel } from '.
  */
 
 import { getActiveTool, setActiveTool, onToolChange, setBgJob, getBgJob, getBgJobForTool, syncBgJobBar, clearBgJob } from './toolstate.js';
-import { unlinkMirrorJob, notifyDesktopClear, notifyDesktopFileRemove } from './mobileJobMirror.js';
+import { unlinkMirrorJob, notifyDesktopFileRemove } from './mobileJobMirror.js';
 import { applyToolDropZoneSnapshot, captureToolDropZoneSnapshot, clearToolFileState, getToolFileState, isRestoringToolFiles, saveToolFiles, setRestoringToolFiles, shouldSuppressRestoreScan } from './fileState.js';
 import { pushNotification } from './notificationStore.js';
 import { getToolFamily } from './toolFamily.js';
@@ -756,10 +756,13 @@ function _updateDropZone(tool) {
       <span class="hero-selected-row">
         <span class="hero-selected-dot" style="background:${color}"></span>
         Ready to process your file
-        ${_tagBadge(tag, color, bg)}
       </span>`;
   }
-  if (heroHintEl) { heroHintEl.textContent = 'Drop or click below'; heroHintEl.style.display = ''; heroHintEl.style.color = color; }
+  if (heroHintEl) {
+    heroHintEl.innerHTML = _tagBadge(tag, color, bg);
+    heroHintEl.style.display = '';
+    heroHintEl.style.color = '';
+  }
 
   // Fresh DOM query after _resetZoneContent
   const mainEl = zone.querySelector('.drop-main-text');
@@ -1515,13 +1518,31 @@ async function _downloadFile(jobId, filename, color, wrap) {
 
 // ─── GENERIC SUBMIT FILE ──────────────────────────────────────────────────────
 
+function _tryOpenMultiPdfQuickMerge(files) {
+  const fileArray = Array.from(files || []);
+  if (fileArray.length < 2) return false;
+  if (!fileArray.every((f) => _isPdfFile(f))) return false;
+  const paths = fileArray
+    .map((f) => window.toolceo?.getPathForFile?.(f) || f.path || '')
+    .filter(Boolean);
+  if (paths.length >= 2 && window.toolceo?.openQuickLaunch) {
+    window.toolceo.openQuickLaunch(paths);
+    return true;
+  }
+  return false;
+}
+
 export async function handleExternalFiles(files) {
   return await _submitFile(files, { fromPhone: true });
 }
 
 async function _submitFile(files, { fromPhone = false } = {}) {
   const tool = getActiveTool();
-  if (!tool) { showNoToolWarning(); return; }
+  if (!tool) {
+    if (!fromPhone && _tryOpenMultiPdfQuickMerge(files)) return;
+    showNoToolWarning();
+    return;
+  }
   if (!fromPhone && _blockDesktopUploadWhilePhonePaired()) return;
 
   const fileArray = Array.from(files);
@@ -2035,9 +2056,7 @@ export function initDropZone() {
     const target = e.target;
     if (!(target instanceof Element)) return;
 
-    if (_isClearAllClick(target)) {
-      notifyDesktopClear(getActiveTool()?.id || null);
-    } else if (_isFileRemoveClick(target)) {
+    if (_isFileRemoveClick(target)) {
       notifyDesktopFileRemove(_removeControlFilename(target), getActiveTool()?.id || null);
     }
 
@@ -2426,7 +2445,11 @@ export function initDropZone() {
   dropZone.addEventListener('drop', (e) => {
     e.preventDefault();
     dropZone.classList.remove('drag-active');
-    if (!getActiveTool()) { showNoToolWarning(); return; }
+    if (!getActiveTool()) {
+      if (_tryOpenMultiPdfQuickMerge(e.dataTransfer?.files)) return;
+      showNoToolWarning();
+      return;
+    }
     if (_blockDesktopUploadWhilePhonePaired(dropZone)) return;
     if (dropZone.classList.contains('dz-state-processing')) return;
     if (dropZone.classList.contains('dz-state-scanning')) return;

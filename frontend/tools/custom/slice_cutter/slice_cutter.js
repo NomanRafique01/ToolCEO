@@ -38,11 +38,15 @@ let _sessionId   = null;
 let _assets      = [];
 let _busy        = false;
 let _zoom        = 1;
+let _minZoom     = 0.05;
 let _zoomMode    = 'fit';
 let _naturalW    = 0;
 let _naturalH    = 0;
 let _imageReady  = false;
 let _dragging    = false;
+let _panning     = false;
+let _spaceDown   = false;
+let _panStart    = null;
 let _startClient = null;
 let _mode        = 'rectangular-crop'; // 'rectangular-crop' | 'draw-cut'
 let _drawPoints  = [];
@@ -52,6 +56,7 @@ let _sourceStem  = 'slice-cutter';
 
 // DOM refs — slice cutter workspace (in explore-section)
 let _workspace   = null;
+let _scrollEl    = null;
 let _frame       = null;
 let _img         = null;
 let _selection   = null;
@@ -62,8 +67,9 @@ let _lassoStart  = null;
 let _assetList   = null;
 let _assetEmpty  = null;
 let _countEl     = null;
-let _statusEl    = null;
 let _zoomLabel   = null;
+let _zoomInBtn   = null;
+let _zoomOutBtn  = null;
 let _dlBtn       = null;
 let _modal       = null;
 let _modalImg    = null;
@@ -208,16 +214,12 @@ async function _startUpload(file) {
     _naturalH = created.height;
     _imageReady = false;
 
-    const fmt = created.format === 'jpeg' ? 'JPEG' : (created.format || '').toUpperCase();
-    _setStatus(`${fmt} · ${created.width}×${created.height}${created.hasAlpha ? ' · transparent' : ''} — drag to crop`);
-
     _img.src = `${_backend()}/api/slice-cutter/sessions/${_sessionId}/source?t=${Date.now()}`;
     if (_img.complete && _img.naturalWidth > 0) {
       _onImageLoad();
     }
   } catch (err) {
     _hideSpinner();
-    _setStatus(err.message || 'Upload failed.', true);
     pushNotification({ type: 'error', message: 'Upload failed', detail: err.message });
   } finally {
     _setBusy(false);
@@ -263,15 +265,23 @@ function _buildWorkspace() {
             </div>
           </div>
           <div class="sc-toolbar-right">
-            <button class="sc-tbtn sc-zoom-out" title="Zoom out" type="button">
+            <button class="sc-dl-btn" type="button" disabled>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
+                <path d="M12 3v13M7 11l5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M5 20h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+              </svg>
+              Download All (.zip)
+            </button>
+            <div class="sc-tbtn-sep"></div>
+            <button class="sc-tbtn sc-zoom-out" title="Zoom out (-)" type="button">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
                 <circle cx="11" cy="11" r="8" stroke="currentColor" stroke-width="1.8"/>
                 <line x1="8" y1="11" x2="14" y2="11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
                 <line x1="21" y1="21" x2="16.65" y2="16.65" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
               </svg>
             </button>
-            <span class="sc-zoom-label">—</span>
-            <button class="sc-tbtn sc-zoom-in" title="Zoom in" type="button">
+            <button class="sc-zoom-label" type="button" title="Reset zoom to 100% (1)">—</button>
+            <button class="sc-tbtn sc-zoom-in" title="Zoom in (+)" type="button">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
                 <circle cx="11" cy="11" r="8" stroke="currentColor" stroke-width="1.8"/>
                 <line x1="11" y1="8" x2="11" y2="14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
@@ -279,7 +289,7 @@ function _buildWorkspace() {
                 <line x1="21" y1="21" x2="16.65" y2="16.65" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
               </svg>
             </button>
-            <button class="sc-tbtn sc-zoom-fit" title="Fit to window" type="button">
+            <button class="sc-tbtn sc-zoom-fit" title="Fit to window (0)" type="button">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
                 <path d="M4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
               </svg>
@@ -314,33 +324,33 @@ function _buildWorkspace() {
             </div>
           </div>
         </div>
-
-        <div class="sc-statusbar">
-          <span class="sc-status">Select an area to crop</span>
-        </div>
       </div>
 
       <!-- ── Asset sidebar ── -->
       <div class="sc-sidebar">
         <div class="sc-sidebar-head">
-          <span class="sc-sidebar-title">Assets</span>
+          <div class="sc-sidebar-title-wrap">
+            <svg class="sc-sidebar-icon" width="14" height="14" viewBox="0 0 24 24" fill="none">
+              <rect x="3" y="3" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="1.7"/>
+              <rect x="13" y="3" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="1.7"/>
+              <rect x="3" y="13" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="1.7"/>
+              <rect x="13" y="13" width="8" height="8" rx="1.5" stroke="currentColor" stroke-width="1.7"/>
+            </svg>
+            <span class="sc-sidebar-title">Assets</span>
+          </div>
           <span class="sc-asset-count">0</span>
         </div>
         <ul class="sc-asset-list"></ul>
         <div class="sc-asset-empty">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" opacity="0.35">
-            <rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor" stroke-width="1.4"/>
-            <path d="M9 9l6 6M15 9l-6 6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-          </svg>
-          <span>No assets yet.<br>Drag on the image to crop.</span>
+          <div class="sc-asset-empty-badge">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+              <path d="M6 2v4M2 6h4M18 22v-4M22 18h-4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+              <rect x="6" y="6" width="12" height="12" rx="1.5" stroke="currentColor" stroke-width="1.6" stroke-dasharray="3 2"/>
+            </svg>
+          </div>
+          <span class="sc-asset-empty-title">No assets yet</span>
+          <span class="sc-asset-empty-sub">Drag on the canvas to crop, or switch to Draw Cut for freehand.</span>
         </div>
-        <button class="sc-dl-btn" type="button" disabled>
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
-            <path d="M12 3v13M7 11l5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M5 20h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-          </svg>
-          Download All (.zip)
-        </button>
       </div>
     </div>
 
@@ -358,6 +368,7 @@ function _buildWorkspace() {
   exploreSection.appendChild(_workspace);
 
   // Wire DOM refs
+  _scrollEl    = _workspace.querySelector('.sc-canvas-scroll');
   _frame       = _workspace.querySelector('.sc-frame');
   _img         = _workspace.querySelector('.sc-source-img');
   _selection   = _workspace.querySelector('.sc-selection');
@@ -368,8 +379,9 @@ function _buildWorkspace() {
   _assetList   = _workspace.querySelector('.sc-asset-list');
   _assetEmpty  = _workspace.querySelector('.sc-asset-empty');
   _countEl     = _workspace.querySelector('.sc-asset-count');
-  _statusEl    = _workspace.querySelector('.sc-status');
   _zoomLabel   = _workspace.querySelector('.sc-zoom-label');
+  _zoomInBtn   = _workspace.querySelector('.sc-zoom-in');
+  _zoomOutBtn  = _workspace.querySelector('.sc-zoom-out');
   _dlBtn       = _workspace.querySelector('.sc-dl-btn');
   _modal       = _workspace.querySelector('.sc-modal');
   _modalImg    = _workspace.querySelector('.sc-modal-img');
@@ -379,8 +391,11 @@ function _buildWorkspace() {
   _workspace.querySelectorAll('.sc-mode-btn').forEach((btn) => {
     btn.addEventListener('click', () => _setMode(btn.dataset.mode));
   });
-  _workspace.querySelector('.sc-zoom-in').addEventListener('click', () => _zoomBy(1.25));
-  _workspace.querySelector('.sc-zoom-out').addEventListener('click', () => _zoomBy(0.8));
+  _zoomInBtn.addEventListener('click', () => _zoomBy(1.25));
+  _zoomOutBtn.addEventListener('click', () => _zoomBy(0.8));
+  _zoomLabel.addEventListener('click', () => {
+    if (_imageReady) { _zoomMode = 'manual'; _zoomTo(Math.max(_minZoom, 1)); }
+  });
   _workspace.querySelector('.sc-zoom-fit').addEventListener('click', () => _fit());
   _workspace.querySelector('.sc-clear-btn').addEventListener('click', () => _clearSession());
   _dlBtn.addEventListener('click', () => _downloadZip());
@@ -398,17 +413,25 @@ function _buildWorkspace() {
     }
     _hideSpinner();
     _imageReady = false;
-    _setStatus('Image could not be displayed.', true);
+    pushNotification({ type: 'error', message: 'Image could not be displayed.' });
   });
   _img.addEventListener('dragstart', (e) => e.preventDefault());
 
   // Observe canvas container size so fit-to-window recovers if layout settles after load
-  const scrollEl = _workspace.querySelector('.sc-canvas-scroll');
-  if (scrollEl && typeof ResizeObserver === 'function') {
+  if (_scrollEl && typeof ResizeObserver === 'function') {
     _resizeObs = new ResizeObserver(() => {
       if (_imageReady && _zoomMode === 'fit') _fit();
     });
-    _resizeObs.observe(scrollEl);
+    _resizeObs.observe(_scrollEl);
+  }
+
+  // Wire Ctrl/Cmd+Wheel zoom and middle-mouse / Space+drag panning on canvas scroll area
+  if (_scrollEl) {
+    _scrollEl.addEventListener('wheel', _onCanvasWheel, { passive: false });
+    _scrollEl.addEventListener('pointerdown', _onCanvasPointerDown);
+    _scrollEl.addEventListener('pointermove', _onCanvasPointerMove);
+    _scrollEl.addEventListener('pointerup', _onCanvasPointerUp);
+    _scrollEl.addEventListener('pointercancel', _onCanvasPointerUp);
   }
 
   // Wire pointer drag-to-select on the frame
@@ -419,6 +442,7 @@ function _buildWorkspace() {
 
   // Global keyboard / resize
   window.addEventListener('keydown', _onKeyDown);
+  window.addEventListener('keyup',   _onKeyUp);
   window.addEventListener('resize',  _onResize);
 
   _renderAssets();
@@ -428,11 +452,12 @@ function _removeWorkspace() {
   if (_resizeObs) { _resizeObs.disconnect(); _resizeObs = null; }
   if (!_workspace) return;
   window.removeEventListener('keydown', _onKeyDown);
+  window.removeEventListener('keyup',   _onKeyUp);
   window.removeEventListener('resize',  _onResize);
   _workspace.remove();
-  _workspace = null;
+  _workspace = _scrollEl = null;
   _frame = _img = _selection = _lassoSvg = _lassoFill = _lassoStroke = _lassoStart = _assetList = _assetEmpty = null;
-  _countEl = _statusEl = _zoomLabel = _dlBtn = _modal = _modalImg = _modalCap = null;
+  _countEl = _zoomLabel = _zoomInBtn = _zoomOutBtn = _dlBtn = _modal = _modalImg = _modalCap = null;
 }
 
 function _hideSpinner() {
@@ -464,22 +489,65 @@ function _onImageLoad() {
 }
 
 function _fit() {
-  if (!_workspace || !_naturalW) return;
-  const scroll = _workspace.querySelector('.sc-canvas-scroll');
-  if (!scroll) return;
-  const avW = scroll.clientWidth - 32;
+  if (!_workspace || !_naturalW || !_scrollEl) return;
+  const avW = _scrollEl.clientWidth;
   if (avW < 40) return;
-  _zoom = Math.min(avW / _naturalW, 4);
-  _zoom = Math.max(_zoom, 0.05);
+  let fitZoom = Math.max(0.05, Math.min(avW / _naturalW, 4));
+  _minZoom  = fitZoom;
+  _zoom     = fitZoom;
   _zoomMode = 'fit';
   _applyZoom();
+
+  // Re-fit once if vertical scrollbar appearing changed clientWidth
+  const postW = _scrollEl.clientWidth;
+  if (postW >= 40 && postW !== avW) {
+    fitZoom  = Math.max(0.05, Math.min(postW / _naturalW, 4));
+    _minZoom = fitZoom;
+    _zoom    = fitZoom;
+    _applyZoom();
+  }
+  _scrollEl.scrollLeft = 0;
+  _scrollEl.scrollTop  = 0;
 }
 
-function _zoomBy(factor) {
+function _zoomBy(factor, anchorX = null, anchorY = null) {
   if (!_imageReady) return;
   _zoomMode = 'manual';
-  _zoom = Math.min(8, Math.max(0.05, _zoom * factor));
+  _zoomTo(_zoom * factor, anchorX, anchorY);
+}
+
+function _zoomTo(nextZoom, anchorX = null, anchorY = null) {
+  if (!_imageReady || !_frame) return;
+  const clamped = Math.min(8, Math.max(_minZoom, nextZoom));
+  if (Math.abs(clamped - _zoom) < 0.0005) return;
+
+  let ratioX = 0.5;
+  let ratioY = 0.5;
+  let targetClientX = null;
+  let targetClientY = null;
+
+  if (_scrollEl) {
+    const sRect = _scrollEl.getBoundingClientRect();
+    const fRect = _frame.getBoundingClientRect();
+    targetClientX = anchorX !== null ? anchorX : sRect.left + sRect.width / 2;
+    targetClientY = anchorY !== null ? anchorY : sRect.top  + sRect.height / 2;
+    if (fRect.width > 0 && fRect.height > 0) {
+      ratioX = (targetClientX - fRect.left) / fRect.width;
+      ratioY = (targetClientY - fRect.top)  / fRect.height;
+    }
+  }
+
+  _zoom = clamped;
+  if (Math.abs(_zoom - _minZoom) < 0.001) _zoomMode = 'fit';
   _applyZoom();
+
+  if (_scrollEl && targetClientX !== null && targetClientY !== null) {
+    const nfRect = _frame.getBoundingClientRect();
+    const dx = (nfRect.left + ratioX * nfRect.width)  - targetClientX;
+    const dy = (nfRect.top  + ratioY * nfRect.height) - targetClientY;
+    _scrollEl.scrollLeft += dx;
+    _scrollEl.scrollTop  += dy;
+  }
 }
 
 function _applyZoom() {
@@ -490,6 +558,51 @@ function _applyZoom() {
     _img.style.imageRendering = _zoom > 1.5 ? 'pixelated' : '';
   }
   if (_zoomLabel) _zoomLabel.textContent = `${Math.round(_zoom * 100)}%`;
+  if (_zoomOutBtn) _zoomOutBtn.disabled = _zoom <= _minZoom + 0.001;
+  if (_zoomInBtn)  _zoomInBtn.disabled  = _zoom >= 7.99;
+}
+
+function _onCanvasWheel(e) {
+  if (!_imageReady) return;
+  if (e.ctrlKey || e.metaKey) {
+    e.preventDefault();
+    const clampedDelta = Math.max(-100, Math.min(100, e.deltaY));
+    const factor = Math.exp(-clampedDelta * 0.0025);
+    _zoomBy(factor, e.clientX, e.clientY);
+  }
+}
+
+function _onCanvasPointerDown(e) {
+  if (!_imageReady || !_scrollEl) return;
+  const isPanGesture = e.button === 1 || (e.button === 0 && _spaceDown);
+  if (!isPanGesture) return;
+  e.preventDefault();
+  e.stopPropagation();
+  _panning = true;
+  _panStart = {
+    x: e.clientX,
+    y: e.clientY,
+    sl: _scrollEl.scrollLeft,
+    st: _scrollEl.scrollTop,
+  };
+  _scrollEl.classList.add('sc-panning');
+  try { _scrollEl.setPointerCapture(e.pointerId); } catch (_) {}
+}
+
+function _onCanvasPointerMove(e) {
+  if (!_panning || !_panStart || !_scrollEl) return;
+  _scrollEl.scrollLeft = _panStart.sl - (e.clientX - _panStart.x);
+  _scrollEl.scrollTop  = _panStart.st - (e.clientY - _panStart.y);
+}
+
+function _onCanvasPointerUp(e) {
+  if (!_panning) return;
+  _panning = false;
+  _panStart = null;
+  if (_scrollEl) {
+    _scrollEl.classList.remove('sc-panning');
+    try { _scrollEl.releasePointerCapture(e.pointerId); } catch (_) {}
+  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -508,13 +621,6 @@ function _setMode(mode) {
       btn.classList.toggle('sc-mode-btn--active', btn.dataset.mode === mode);
     });
   }
-  if (_imageReady) {
-    _setStatus(
-      mode === 'draw-cut'
-        ? 'Draw a closed boundary around an asset to cut.'
-        : 'Drag a rectangle over an area to crop.'
-    );
-  }
 }
 
 function _clientToFrame(cx, cy, r) {
@@ -526,7 +632,7 @@ function _clientToFrame(cx, cy, r) {
 }
 
 function _onPointerDown(e) {
-  if (!_imageReady || _busy || e.button !== 0) return;
+  if (!_imageReady || _busy || _spaceDown || _panning || e.button !== 0) return;
   e.preventDefault();
   _dragging = true;
   try { _frame.setPointerCapture(e.pointerId); } catch (_) {}
@@ -535,13 +641,11 @@ function _onPointerDown(e) {
     const r = _frame.getBoundingClientRect();
     _drawPoints = [_clientToFrame(e.clientX, e.clientY, r)];
     _renderLasso();
-    _setStatus('Draw around the asset and release to cut. Press Esc to cancel.');
     return;
   }
 
   _startClient = { x: e.clientX, y: e.clientY };
   _updateSelection(e.clientX, e.clientY);
-  _setStatus('Release to crop. Press Esc to cancel.');
 }
 
 function _onPointerMove(e) {
@@ -576,7 +680,11 @@ function _onPointerUp(e) {
 
     const srcPts = _drawPointsToSource(pts, r);
     if (!_isValidClosedDraw(srcPts)) {
-      _setStatus('Draw a closed boundary around an asset to cut (single lines are ignored).', true);
+      pushNotification({
+        type: 'warning',
+        message: 'Draw a closed boundary around an asset to cut',
+        detail: 'Single lines are ignored.',
+      });
       return;
     }
     _extract({ mode: 'draw-cut', points: srcPts });
@@ -586,7 +694,11 @@ function _onPointerUp(e) {
   const srcRect = _selectionToSource(_startClient.x, _startClient.y, e.clientX, e.clientY, r);
   _hideSelection();
   if (srcRect.width < MIN_CROP_PX || srcRect.height < MIN_CROP_PX) {
-    _setStatus('Selection is too small. Drag a larger rectangle.', true);
+    pushNotification({
+      type: 'warning',
+      message: 'Selection is too small',
+      detail: 'Drag a larger rectangle.',
+    });
     return;
   }
   _extract({ mode: 'rectangular-crop', ...srcRect });
@@ -598,7 +710,7 @@ function _onPointerCancel() {
   _drawPoints = [];
   _hideSelection();
   _hideLasso();
-  _setStatus('Selection cancelled.');
+  pushNotification({ type: 'info', message: 'Selection cancelled.' });
 }
 
 function _smoothSvgPath(pts, close = false) {
@@ -710,7 +822,6 @@ function _selectionToSource(cx1, cy1, cx2, cy2, ir) {
 async function _extract(payload) {
   if (_busy || !_sessionId) return;
   _setBusy(true);
-  _setStatus('Cropping…');
   try {
     const res = await fetch(`${_backend()}/api/slice-cutter/extract`, {
       method: 'POST',
@@ -719,7 +830,11 @@ async function _extract(payload) {
     });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
-      _setStatus((data.detail && data.detail.error) || `Error ${res.status}`, true);
+      pushNotification({
+        type: 'error',
+        message: 'Extraction failed',
+        detail: (data.detail && data.detail.error) || `Error ${res.status}`,
+      });
       return;
     }
     const blob = await res.blob();
@@ -734,10 +849,20 @@ async function _extract(payload) {
       url: URL.createObjectURL(blob),
     };
     _assets = _withFilenames([..._assets, asset]);
-    _setStatus(`Added ${asset.filename} (${asset.width}×${asset.height}).`);
+    const added = _assets.find((a) => a.id === asset.id) || asset;
+    pushNotification({
+      type: 'success',
+      message: `Added ${added.filename}`,
+      detail: `${added.width}×${added.height} px`,
+      autoDismiss: true,
+    });
     _renderAssets(true);
   } catch (err) {
-    _setStatus(err.message || 'Extraction failed.', true);
+    pushNotification({
+      type: 'error',
+      message: 'Extraction failed',
+      detail: err.message || 'Could not extract asset.',
+    });
   } finally {
     _setBusy(false);
   }
@@ -758,11 +883,13 @@ function _renderAssets(scrollToLatest = false) {
   if (!_assetList) return;
   const count = _assets.length;
   if (_countEl) _countEl.textContent = count;
+  _assetList.style.display = count === 0 ? 'none' : 'flex';
   if (_assetEmpty) _assetEmpty.style.display = count === 0 ? 'flex' : 'none';
   if (_dlBtn)  _dlBtn.disabled = count === 0 || _busy;
 
   _assetList.innerHTML = '';
   _assets.forEach((asset) => {
+    const methodLabel = asset.method === 'draw-cut' ? 'Free' : 'Rect';
     const li = document.createElement('li');
     li.className = 'sc-asset-item';
     li.innerHTML = `
@@ -772,16 +899,28 @@ function _renderAssets(scrollToLatest = false) {
         </div>
         <span class="sc-asset-info">
           <span class="sc-asset-name">${_esc(asset.filename)}</span>
-          <span class="sc-asset-dims">${asset.width}×${asset.height}</span>
+          <span class="sc-asset-meta">
+            <span class="sc-asset-dims">${asset.width}×${asset.height}</span>
+            <span class="sc-asset-badge">${methodLabel}</span>
+          </span>
         </span>
       </button>
-      <button class="sc-asset-del" type="button" title="Delete" aria-label="Delete ${_esc(asset.filename)}">
-        <svg width="10" height="10" viewBox="0 0 24 24" fill="none">
-          <line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
-          <line x1="6"  y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
-        </svg>
-      </button>`;
+      <div class="sc-asset-actions">
+        <button class="sc-asset-act sc-asset-dl" type="button" title="Download ${_esc(asset.filename)}" aria-label="Download ${_esc(asset.filename)}">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
+            <path d="M12 3v13M7 11l5 5 5-5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M5 20h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </button>
+        <button class="sc-asset-act sc-asset-del" type="button" title="Delete ${_esc(asset.filename)}" aria-label="Delete ${_esc(asset.filename)}">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none">
+            <line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+            <line x1="6"  y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>`;
     li.querySelector('.sc-asset-thumb').addEventListener('click', () => _openModal(asset));
+    li.querySelector('.sc-asset-dl').addEventListener('click', () => _downloadSingleAsset(asset));
     li.querySelector('.sc-asset-del').addEventListener('click', () => _deleteAsset(asset));
     _assetList.appendChild(li);
   });
@@ -792,6 +931,15 @@ function _renderAssets(scrollToLatest = false) {
   }
 }
 
+function _downloadSingleAsset(asset) {
+  if (!asset || !asset.url) return;
+  const a = document.createElement('a');
+  a.href = asset.url;
+  a.download = asset.filename || 'asset.png';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
 async function _deleteAsset(asset) {
   if (_busy) return;
   try {
@@ -800,17 +948,16 @@ async function _deleteAsset(asset) {
     }
     URL.revokeObjectURL(asset.url);
     _assets = _withFilenames(_assets.filter((a) => a.id !== asset.id));
-    _setStatus(`Deleted ${asset.filename}.`);
+    pushNotification({ type: 'info', message: `Deleted ${asset.filename}`, autoDismiss: true });
     _renderAssets();
   } catch (err) {
-    _setStatus(err.message || 'Could not delete asset.', true);
+    pushNotification({ type: 'error', message: 'Could not delete asset', detail: err.message });
   }
 }
 
 async function _downloadZip() {
   if (_busy || !_sessionId || !_assets.length) return;
   _setBusy(true);
-  _setStatus('Preparing ZIP…');
 
   const zone = document.getElementById('drop-zone');
   const mainContent = document.getElementById('main-content');
@@ -849,7 +996,6 @@ async function _downloadZip() {
       const tool = getActiveTool();
       if (tool) setActiveTool({ ...tool });
     }
-    _setStatus(err.message || 'ZIP download failed.', true);
     pushNotification({ type: 'error', message: 'Export failed', detail: err.message });
   } finally {
     _setBusy(false);
@@ -894,9 +1040,42 @@ function _closeModal() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 function _onKeyDown(e) {
-  if (e.key !== 'Escape') return;
-  if (_previewOpen) { _closeModal(); return; }
-  if (_dragging) { _dragging = false; _drawPoints = []; _hideSelection(); _hideLasso(); _setStatus('Selection cancelled.'); }
+  const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+  if (tag === 'input' || tag === 'textarea' || (e.target && e.target.isContentEditable)) return;
+
+  if (e.code === 'Space' && _imageReady && !_previewOpen) {
+    if (!_spaceDown) {
+      _spaceDown = true;
+      if (_scrollEl) _scrollEl.classList.add('sc-space-pan');
+    }
+    e.preventDefault();
+    return;
+  }
+
+  if (e.key === 'Escape') {
+    if (_previewOpen) { _closeModal(); return; }
+    if (_dragging) {
+      _dragging = false;
+      _drawPoints = [];
+      _hideSelection();
+      _hideLasso();
+      pushNotification({ type: 'info', message: 'Selection cancelled.' });
+    }
+    return;
+  }
+
+  if (!_imageReady || _previewOpen) return;
+  if (e.key === '+' || e.key === '=') { e.preventDefault(); _zoomBy(1.25); }
+  else if (e.key === '-' || e.key === '_') { e.preventDefault(); _zoomBy(0.8); }
+  else if (e.key === '0') { e.preventDefault(); _fit(); }
+  else if (e.key === '1') { e.preventDefault(); _zoomMode = 'manual'; _zoomTo(Math.max(_minZoom, 1)); }
+}
+
+function _onKeyUp(e) {
+  if (e.code === 'Space') {
+    _spaceDown = false;
+    if (_scrollEl) _scrollEl.classList.remove('sc-space-pan');
+  }
 }
 
 function _onResize() {
@@ -920,12 +1099,6 @@ function _setBusy(value) {
   if (_dlBtn) _dlBtn.disabled = value || _assets.length === 0;
 }
 
-function _setStatus(msg, isError = false) {
-  if (!_statusEl) return;
-  _statusEl.textContent = msg || '';
-  _statusEl.classList.toggle('sc-status--error', isError);
-}
-
 function _clearAssetUrls() {
   _assets.forEach((a) => { if (a.url) URL.revokeObjectURL(a.url); });
   _assets = [];
@@ -936,11 +1109,15 @@ function _resetState() {
   _assets      = [];
   _busy        = false;
   _zoom        = 1;
+  _minZoom     = 0.05;
   _zoomMode    = 'fit';
   _naturalW    = 0;
   _naturalH    = 0;
   _imageReady  = false;
   _dragging    = false;
+  _panning     = false;
+  _spaceDown   = false;
+  _panStart    = null;
   _startClient = null;
   _mode        = 'rectangular-crop';
   _drawPoints  = [];

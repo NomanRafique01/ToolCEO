@@ -202,4 +202,3 @@ app.include_router(custom_tools_router, prefix="/api")
 # Slice Cutter — session-based image crop tool
 app.include_router(slice_cutter_router, prefix="/api")
 
-
