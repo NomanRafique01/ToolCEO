@@ -71,8 +71,8 @@
   --font-mono: 'JetBrains Mono', 'SF Mono', Consolas, monospace;
 
   /* Dimensions */
-  --sidebar-width:   220px;
-  --header-height:   80px;
+  --sidebar-width:   clamp(200px, 15.5vw, 260px);
+  --header-height:   clamp(80px, 9vh, 96px);
 
   /* Kowalski Motion Tokens */
   --ease-out:        cubic-bezier(0.16, 1, 0.3, 1);
@@ -82,9 +82,9 @@
   --duration-normal: 220ms;
 
   /* ── Type Scale ── */
-  --fs-display:       28px;
-  --fs-page-title:    20px;
-  --fs-section-title: 16px;
+  --fs-display:       clamp(22px, 1.8vw, 30px);
+  --fs-page-title:    clamp(18px, 1.35vw, 22px);
+  --fs-section-title: clamp(15px, 1.1vw, 17px);
   --fs-card-title:    14px;
   --fs-control:       13px;
   --fs-body:          13px;
@@ -116,6 +116,13 @@
   box-sizing: border-box;
   margin: 0;
   padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+input, textarea, [contenteditable="true"] {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 button, input, select, textarea {

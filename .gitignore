@@ -71,3 +71,5 @@ backend/_verify_pillow_ico.py
 .agents
 .agents/
 .agent*
+.qoder/
+Slice Cutter/

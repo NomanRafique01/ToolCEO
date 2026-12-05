@@ -52,6 +52,18 @@ export function getActiveDownloadModuleId() {
   return _active ? _currentModuleId : null;
 }
 
+/** Human label for the active module operation — used by the exit confirmation overlay. */
+export function getActiveModuleLabel() {
+  if (!_active) return null;
+  const id = _currentModuleId;
+  const name = _currentModuleName || MODULE_NAMES[id] || (id ? id.replace(/[-_]/g, ' ') : '');
+  return {
+    id,
+    name: name ? name.replace(/^./, (c) => c.toUpperCase()) : 'Module',
+    phase: _currentPhase,
+  };
+}
+
 /** Notify any listening UI components of a module's state change. */
 export function notifyModuleState(moduleId, state, percent = null) {
   if (!moduleId) return;
