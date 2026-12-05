@@ -167,6 +167,39 @@ export function getBgJobForTool(toolId) {
   return jobs.find((job) => job.tool && job.tool.id === toolId) || null;
 }
 
+/** All jobs currently submitting or running — used by the exit confirmation overlay. */
+export function getRunningBgJobs() {
+  return [..._bgJobs.values()].filter(
+    (job) => job.state === 'running' || job.state === 'submitting'
+  );
+}
+
+/** All completed jobs with an unsaved output — used by the exit confirmation overlay. */
+export function getSaveableBgJobs() {
+  return [..._bgJobs.values()].filter(
+    (job) => job.state === 'done' && !job.noSave && (job.jobId || job.blob)
+  );
+}
+
+/** Trigger the Save As dialog for a completed job by its key. Returns true if saved. */
+export async function saveBgJobByKey(key) {
+  const job = _bgJobs.get(String(key));
+  if (!job || job.state !== 'done' || job.noSave) return false;
+  try {
+    if (job.blob) {
+      await _saveBlobFile(job.blob, job.filename);
+    } else if (job.jobId) {
+      await _downloadJobFile(job.jobId, job.filename);
+    } else {
+      return false;
+    }
+    clearBgJob(job.clientId, true);
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 export function clearBgJob(jobIdOrSilent = null, maybeSilent = false) {
   let key = null;
   let silent = maybeSilent;
