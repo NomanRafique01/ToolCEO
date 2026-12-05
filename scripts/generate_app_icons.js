@@ -3,15 +3,12 @@
 /**
  * scripts/generate_app_icons.js
  * 
- * 1. Takes the master icon from assets/New Icon.png.
+ * 1. Takes the master icon from assets/icon.png.
  * 2. Removes any solid/checkerboard white or light-gray background via BFS flood fill.
  * 3. De-fringes and softens the anti-aliased cyan edge for seamless dark/light UI blending.
  * 4. Writes the transparent master icon to:
- *    - assets/New Icon.png
  *    - assets/icon.png
- *    - assets/icon1.png
  *    - frontend/assets/icon.png
- *    - frontend/assets/icon1.png
  * 5. Generates the Windows multi-resolution ICO (16, 24, 32, 48, 64, 128, 256) with transparency.
  * 6. Generates all branded Microsoft Store / AppX / MSIX tile assets in assets/appx/.
  */
@@ -22,19 +19,15 @@ const { spawnSync } = require('child_process');
 const { Jimp } = require('jimp');
 
 const ROOT = path.resolve(__dirname, '..');
-const SOURCE = path.join(ROOT, 'assets', 'New Icon.png');
+const SOURCE = path.join(ROOT, 'assets', 'icon.png');
 
 const DESTINATIONS_PNG = [
   path.join(ROOT, 'assets', 'icon.png'),
-  path.join(ROOT, 'assets', 'New Icon.png'),
-  path.join(ROOT, 'assets', 'icon1.png'),
   path.join(ROOT, 'frontend', 'assets', 'icon.png'),
-  path.join(ROOT, 'frontend', 'assets', 'icon1.png'),
 ];
 
 const TARGET_ICOS = [
   path.join(ROOT, 'assets', 'icon.ico'),
-  path.join(ROOT, 'assets', 'icon1.ico'),
 ];
 const ICO_SIZES = [16, 24, 32, 48, 64, 128, 256];
 
@@ -273,9 +266,7 @@ async function generateIco(sourceImg, outPath) {
 
 async function main() {
   const candidates = [
-    path.join(ROOT, 'test_transparent.png'),
     SOURCE,
-    path.join(ROOT, 'assets', 'icon.png'),
   ];
   const srcToUse = candidates.find((p) => fs.existsSync(p));
 
@@ -301,9 +292,9 @@ async function main() {
     transparentImg = makeTransparent(rawImg);
   }
 
-  // Optimize sizing & optical margins so taskbar and desktop icons match standard proportions
-  console.log(`[icons] Normalizing optical margins for desktop & taskbar standard sizing (~94% fill)...`);
-  const finalImg = normalizeAndTrim(transparentImg, 0.94);
+  // Optimize sizing & optical margins so taskbar and desktop icons fill the full standard frame (100% fill)
+  console.log(`[icons] Normalizing optical margins for full-size desktop & taskbar icon (100% fill)...`);
+  const finalImg = normalizeAndTrim(transparentImg, 1.0);
   const pngBuffer = await finalImg.getBuffer('image/png');
 
   // 1. Write clean transparent PNG to all targets
@@ -319,7 +310,7 @@ async function main() {
   fs.writeFileSync(path.join(ROOT, 'assets', 'icon-readme.png'), readmeBuf);
   console.log(`[icons] ✓ Updated README preview PNG: assets/icon-readme.png`);
 
-  // 2. Generate multi-resolution Windows ICO (both icon.ico and icon1.ico)
+  // 2. Generate multi-resolution Windows ICO (assets/icon.ico)
   for (const icoPath of TARGET_ICOS) {
     await generateIco(finalImg, icoPath);
   }

@@ -4,7 +4,7 @@ const { Jimp } = require('jimp');
 const fs = require('fs');
 
 async function processIcon() {
-  const img = await Jimp.read('assets/New Icon.png');
+  const img = await Jimp.read('assets/icon.png');
   const w = img.bitmap.width;
   const h = img.bitmap.height;
 
@@ -106,17 +106,15 @@ async function processIcon() {
   }
 
   // Save the transparent version
-  await out.write('test_transparent.png');
-  console.log('Saved test_transparent.png');
+  await out.write('assets/icon.png');
+  console.log('Saved assets/icon.png');
 
   // Now copy to all icon locations
   const pngBuffer = await out.getBuffer('image/png');
   
   const destinations = [
     'assets/icon.png',
-    'assets/icon1.png',
     'frontend/assets/icon.png',
-    'frontend/assets/icon1.png',
   ];
 
   for (const dest of destinations) {

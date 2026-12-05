@@ -125,10 +125,23 @@ const LINUX_MIME_ICON_DEST = path.join(LINUX_MIME_ICON_DIR, 'application-x-tceo.
 // ─── STATE ─────────────────────────────────────────────────────────────────────
 
 let mainWindow     = null;
+let quickLaunchWindow = null;
+let notifyBannerWindow = null;
 let backendProcess = null;
 
 /** .tceo path queued before the window was ready (cold-start or second-instance). */
 let _pendingVaultFile = null;
+/** File path(s) queued via --quick-convert for headless floating square launch. */
+let _pendingQuickConvertFiles = [];
+let _quickConvertBatch = [];
+let _quickConvertBatchTimer = null;
+let _activeQuickLaunchFiles = [];
+/**
+ * True once the renderer has confirmed the exit (user pressed "Quit Anyway",
+ * or nothing was busy). While false, window 'close' events are intercepted and
+ * routed to the renderer's exit-confirmation overlay.
+ */
+let _exitConfirmed = false;
 
 // ─── WINDOWS APP USER MODEL ID ───────────────────────────────────────────────
 if (IS_WIN) {
@@ -163,16 +176,78 @@ function extractTceoPath(argv) {
   ) || null;
 }
 
-// Capture any .tceo path present at cold-start, before app is ready.
+function extractQuickConvertPaths(argv) {
+  const results = [];
+  const hasQuickFlag = argv.some((a) => a === '--quick-convert' || a.startsWith('--quick-convert='));
+  if (!hasQuickFlag) return results;
+
+  const appRoot = path.resolve(path.join(__dirname, '..'));
+  const execPath = path.resolve(process.execPath);
+
+  for (let i = 0; i < argv.length; i++) {
+    const arg = argv[i];
+    if (!arg) continue;
+    if (arg.startsWith('--quick-convert=')) {
+      const val = arg.slice('--quick-convert='.length).replace(/^"|"$/g, '');
+      if (val && !results.includes(val)) results.push(val);
+      continue;
+    }
+    if (arg.startsWith('-')) continue;
+    const resolved = path.resolve(arg);
+    if (resolved === appRoot || resolved === execPath) continue;
+    if (i === 0 && arg.toLowerCase().endsWith('.exe')) continue;
+    if (!results.includes(arg)) results.push(arg);
+  }
+  return results;
+}
+
+function queueQuickConvertFiles(paths) {
+  if (!paths || !paths.length) return;
+  for (const p of paths) {
+    if (p && !_quickConvertBatch.includes(p)) {
+      _quickConvertBatch.push(p);
+    }
+  }
+  if (_quickConvertBatchTimer) clearTimeout(_quickConvertBatchTimer);
+  _quickConvertBatchTimer = setTimeout(() => {
+    _quickConvertBatchTimer = null;
+    const batch = _quickConvertBatch.slice();
+    _quickConvertBatch = [];
+    if (!batch.length) return;
+    if (quickLaunchWindow && !quickLaunchWindow.isDestroyed()) {
+      const merged = [..._activeQuickLaunchFiles];
+      for (const p of batch) {
+        if (!merged.includes(p)) merged.push(p);
+      }
+      openQuickLaunchWindow(merged);
+    } else {
+      openQuickLaunchWindow(batch);
+    }
+  }, 450);
+}
+
+// Capture any .tceo or --quick-convert path present at cold-start, before app is ready.
 // In dev mode:      argv = [electron, '.', ...extra-args]
 // In packaged mode: argv = [ToolCEO.exe, ...extra-args]
-// We skip index 0 (exe) and index 1 (app dir / main script) to avoid
-// accidentally treating the app root as a vault file path.
-_pendingVaultFile = extractTceoPath(process.argv.slice(2));
+// Scan from index 1 so packaged mode (--quick-convert at argv[1]) is never skipped.
+_pendingVaultFile = extractTceoPath(process.argv.slice(1));
+_pendingQuickConvertFiles = extractQuickConvertPaths(process.argv.slice(1));
 
-// ─── SECOND-INSTANCE: already running, user opened another .tceo ──────────────
+// ─── SECOND-INSTANCE: already running, user opened another .tceo or quick-convert ──
 
 app.on('second-instance', (_event, commandLine) => {
+  const quickPaths = extractQuickConvertPaths(commandLine);
+  if (quickPaths.length) {
+    if (app.isReady()) {
+      queueQuickConvertFiles(quickPaths);
+    } else {
+      for (const p of quickPaths) {
+        if (!_pendingQuickConvertFiles.includes(p)) _pendingQuickConvertFiles.push(p);
+      }
+    }
+    return;
+  }
+
   // commandLine[0] = exe, commandLine[1] = app dir (dev) or first real arg (packaged)
   // Search everything from index 1 onward for a .tceo path.
   const tceoPath = commandLine.find(
@@ -351,9 +426,15 @@ function getBundledAssetPath(relativePath) {
 }
 
 function resolveAppIconPath() {
+  const execDir = path.dirname(process.execPath);
+  try {
+    const versioned = fs.readdirSync(execDir).find((f) => /^app_icon_.*\.ico$/i.test(f));
+    if (versioned) return path.join(execDir, versioned);
+  } catch (_) {}
+
   const candidates = [
     // In packaged app, icon.ico is copied to the root of the app directory (next to ToolCEO.exe)
-    path.join(path.dirname(process.execPath), 'icon.ico'),
+    path.join(execDir, 'icon.ico'),
     path.join(process.resourcesPath, '..', 'icon.ico'),
     // In dev mode
     path.join(__dirname, '..', 'assets', 'icon.ico'),
@@ -366,20 +447,56 @@ function resolveAppIconPath() {
   return path.join(__dirname, '..', 'assets', 'icon.ico');
 }
 
-function syncWindowsStartMenuShortcut() {
-  if (!IS_WIN) return;
+function resolveShortcutIconPath() {
+  const execDir = path.dirname(process.execPath);
   try {
-    const iconPath = resolveAppIconPath();
-    const startMenuLnk = path.join(
-      app.getPath('appData'),
-      'Microsoft', 'Windows', 'Start Menu', 'Programs', 'ToolCEO.lnk'
+    const versioned = fs.readdirSync(execDir).find(
+      (name) => /^app_icon_.*\.ico$/i.test(name)
     );
-    shell.writeShortcutLink(startMenuLnk, 'create', {
+    if (versioned) return path.join(execDir, versioned);
+  } catch (_) {}
+  return process.execPath;
+}
+
+function syncWindowsStartMenuShortcut() {
+  if (!IS_WIN || !app.isPackaged) return;
+  try {
+    const preferredIcon = resolveShortcutIconPath();
+    const programsDir = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs');
+    const installerLnk = path.join(programsDir, 'ToolCEO', 'ToolCEO.lnk');
+    const rootLnk = path.join(programsDir, 'ToolCEO.lnk');
+
+    // Only update an existing Start Menu shortcut; do not recreate one if the user opted out.
+    if (!fs.existsSync(installerLnk) && !fs.existsSync(rootLnk)) return;
+
+    const targetLnk = fs.existsSync(installerLnk) ? installerLnk : rootLnk;
+    if (targetLnk === installerLnk && fs.existsSync(rootLnk)) {
+      try { fs.unlinkSync(rootLnk); } catch (_) {}
+    }
+
+    const norm = (p) => String(p || '').toLowerCase();
+    let needsUpdate = true;
+    try {
+      const existing = shell.readShortcutLink(targetLnk);
+      const existingIcon = existing.icon || '';
+      const hasValidIcon = existingIcon && fs.existsSync(existingIcon) && norm(existingIcon) === norm(preferredIcon);
+      if (
+        norm(existing.target) === norm(process.execPath) &&
+        existing.appUserModelId === 'com.nythris.toolceo' &&
+        hasValidIcon
+      ) {
+        needsUpdate = false;
+      }
+    } catch (_) {}
+
+    if (!needsUpdate) return;
+
+    shell.writeShortcutLink(targetLnk, 'replace', {
       target: process.execPath,
-      args: app.isPackaged ? '' : `"${path.join(__dirname, '..')}"`,
+      args: '',
       appUserModelId: 'com.nythris.toolceo',
-      description: 'ToolCEO Desktop Application',
-      icon: iconPath,
+      description: 'ToolCEO - All-in-one offline file toolkit',
+      icon: preferredIcon,
       iconIndex: 0,
       workingDirectory: path.dirname(process.execPath),
     });
@@ -704,9 +821,33 @@ function runCmd(cmd, args) {
  * Registers .tceo file association for the current OS.
  * Fire-and-forget — failures are logged but never crash the app.
  */
+async function registerWindowsPdfContextMenu() {
+  if (!IS_WIN) return;
+  const exePath = process.execPath;
+  const appArg = app.isPackaged ? '' : `"${path.join(__dirname, '..')}" `;
+  const iconPath = resolveAppIconPath();
+  const runReg = (args) => new Promise((resolve) => {
+    execFile('reg', args, { windowsHide: true }, () => resolve());
+  });
+  for (const ext of ['.pdf', '.ppt', '.pptx', '.doc', '.docx', '.png', '.jpg', '.jpeg', '.svg', '.webp']) {
+    const baseKey = `HKCU\\Software\\Classes\\SystemFileAssociations\\${ext}\\shell\\ToolCEOConvert`;
+    const cmdKey = `${baseKey}\\command`;
+    await runReg(['add', baseKey, '/ve', '/d', 'Convert with ToolCEO', '/f']);
+    await runReg(['add', baseKey, '/v', 'Position', '/t', 'REG_SZ', '/d', 'Top', '/f']);
+    await runReg(['add', baseKey, '/v', 'MultiSelectModel', '/t', 'REG_SZ', '/d', 'Player', '/f']);
+    if (fs.existsSync(iconPath)) {
+      await runReg(['add', baseKey, '/v', 'Icon', '/t', 'REG_SZ', '/d', `${iconPath},0`, '/f']);
+    }
+    await runReg(['add', cmdKey, '/ve', '/d', `"${exePath}" ${appArg}--quick-convert "%1"`, '/f']);
+  }
+}
+
 async function registerFileAssociation() {
   try {
-    if (IS_WIN)   await registerWindowsFileAssociation();
+    if (IS_WIN) {
+      await registerWindowsFileAssociation();
+      await registerWindowsPdfContextMenu();
+    }
     if (IS_LINUX) await registerLinuxFileAssociation();
     if (IS_MAC)   await registerMacosFileAssociation();
   } catch (err) {
@@ -762,10 +903,15 @@ function startBackend() {
 }
 
 function _spawnBackend() {
-  const backendExePath = path.join(
+  const onedirExePath = path.join(
+    process.resourcesPath,
+    'engines', 'python', 'main_backend', 'main_backend.exe'
+  );
+  const onefileExePath = path.join(
     process.resourcesPath,
     'engines', 'python', 'main_backend.exe'
   );
+  const backendExePath = fs.existsSync(onedirExePath) ? onedirExePath : onefileExePath;
 
   const userEnginesDir = _getUserEnginesDir();
   const enginesDir = app.isPackaged
@@ -784,17 +930,24 @@ function _spawnBackend() {
     console.log('[backend] Bundled engines dir:', enginesDir);
     console.log('[backend] User engines dir:', userEnginesDir);
 
-    // Pre-authorize firewall rule silently to guarantee no Windows Firewall prompt appears
+    // Pre-authorize firewall rule once per userData instead of spawning netsh on every launch
     if (IS_WIN) {
       try {
-        execFile('netsh', [
-          'advfirewall', 'firewall', 'add', 'rule',
-          'name=ToolCEO Backend',
-          'dir=in',
-          'action=allow',
-          `program=${backendExePath}`,
-          'enable=yes'
-        ], { windowsHide: true }, () => {});
+        const fwFlag = path.join(app.getPath('userData'), 'firewall_rule_added.flag');
+        if (!fs.existsSync(fwFlag)) {
+          execFile('netsh', [
+            'advfirewall', 'firewall', 'add', 'rule',
+            'name=ToolCEO Backend',
+            'dir=in',
+            'action=allow',
+            `program=${backendExePath}`,
+            'enable=yes'
+          ], { windowsHide: true }, (err) => {
+            if (!err) {
+              try { fs.writeFileSync(fwFlag, backendExePath, 'utf8'); } catch (_) {}
+            }
+          });
+        }
       } catch (_) {}
     }
 
@@ -886,6 +1039,7 @@ function computeInitialWindowBounds() {
 }
 
 function createWindow() {
+  _exitConfirmed = false; // a fresh window starts unconfirmed
   const appIconPath = resolveAppIconPath();
   const iconImage = nativeImage.createFromPath(appIconPath);
   const bounds = computeInitialWindowBounds();
@@ -963,7 +1117,142 @@ function createWindow() {
     }
   });
 
-  mainWindow.on('closed', () => { mainWindow = null; });
+  mainWindow.on('close', (e) => {
+    // After an explicit confirm, or once the renderer is gone, let it close.
+    if (_exitConfirmed || !mainWindow || mainWindow.isDestroyed()) return;
+
+    // Renderer not ready yet (still loading / crashed) — nothing to confirm.
+    if (mainWindow.webContents.isLoading()) return;
+
+    // Route the close attempt to the renderer's exit-confirmation overlay.
+    // It either replies with 'exit-confirm:decision' (quit) or stays open (cancel).
+    e.preventDefault();
+    try {
+      mainWindow.webContents.send('exit-confirm:request');
+    } catch (_) {}
+  });
+
+  const dismissDesktopBanner = () => {
+    if (notifyBannerWindow && !notifyBannerWindow.isDestroyed()) {
+      notifyBannerWindow.close();
+    }
+  };
+
+  mainWindow.on('restore', dismissDesktopBanner);
+  mainWindow.on('show', dismissDesktopBanner);
+
+  mainWindow.on('closed', () => {
+    mainWindow = null;
+    dismissDesktopBanner();
+  });
+}
+
+// ─── EXIT CONFIRMATION IPC ────────────────────────────────────────────────────
+
+ipcMain.handle('exit-confirm:decision', (_event, decision) => {
+  if (decision === 'quit') {
+    _exitConfirmed = true;
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      try { mainWindow.close(); } catch (_) {}
+    } else {
+      app.quit();
+    }
+  }
+  return { ok: true };
+});
+
+function openQuickLaunchWindow(fileInput = null) {
+  let rawFiles = fileInput;
+  let forcedMode = null;
+  if (fileInput && typeof fileInput === 'object' && !Array.isArray(fileInput)) {
+    forcedMode = fileInput.mode || null;
+    rawFiles = fileInput.files || fileInput.filePath || null;
+  }
+  const filePaths = Array.isArray(rawFiles)
+    ? rawFiles.filter(Boolean)
+    : (rawFiles ? [rawFiles] : []);
+  _activeQuickLaunchFiles = filePaths;
+  const primaryFile = filePaths[0] || null;
+
+  if (quickLaunchWindow && !quickLaunchWindow.isDestroyed()) {
+    const sendInit = () => {
+      if (quickLaunchWindow && !quickLaunchWindow.isDestroyed()) {
+        quickLaunchWindow.webContents.send('quick-launch:init', {
+          filePath: _activeQuickLaunchFiles[0] || null,
+          filePaths: _activeQuickLaunchFiles,
+          mode: forcedMode,
+          port: BACKEND_PORT,
+        });
+      }
+    };
+    if (quickLaunchWindow.webContents.isLoading()) {
+      quickLaunchWindow.webContents.once('did-finish-load', sendInit);
+    } else {
+      sendInit();
+    }
+    if (quickLaunchWindow.isMinimized()) quickLaunchWindow.restore();
+    quickLaunchWindow.show();
+    quickLaunchWindow.focus();
+    return;
+  }
+
+  const winWidth = 276;
+  const winHeight = 276;
+
+  let posX;
+  let posY;
+  try {
+    const cursor = screen.getCursorScreenPoint();
+    const display = screen.getDisplayNearestPoint(cursor);
+    const area = display.workArea;
+    posX = Math.max(area.x, Math.min(cursor.x - Math.round(winWidth / 2), area.x + area.width - winWidth));
+    posY = Math.max(area.y, Math.min(cursor.y - Math.round(winHeight / 2), area.y + area.height - winHeight));
+  } catch (_) {
+    posX = undefined;
+    posY = undefined;
+  }
+
+  quickLaunchWindow = new BrowserWindow({
+    x: posX,
+    y: posY,
+    width: winWidth,
+    height: winHeight,
+    resizable: false,
+    frame: false,
+    transparent: true,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    hasShadow: false,
+    show: false,
+    icon: resolveAppIconPath(),
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  const query = { port: String(BACKEND_PORT) };
+  if (primaryFile) query.file = primaryFile;
+  if (filePaths.length) query.files = JSON.stringify(filePaths);
+  if (forcedMode) query.mode = String(forcedMode);
+
+  quickLaunchWindow.loadFile(
+    path.join(__dirname, '..', 'frontend', 'quick-launch.html'),
+    { query }
+  );
+
+  quickLaunchWindow.once('ready-to-show', () => {
+    if (quickLaunchWindow && !quickLaunchWindow.isDestroyed()) {
+      quickLaunchWindow.show();
+      quickLaunchWindow.focus();
+    }
+  });
+
+  quickLaunchWindow.on('closed', () => {
+    quickLaunchWindow = null;
+    _activeQuickLaunchFiles = [];
+  });
 }
 
 // ─── MODULE STATE & STORAGE ───────────────────────────────────────────────────
@@ -1362,19 +1651,34 @@ function _resetDevelopmentModules() {
 }
 
 /**
- * Extract a module ZIP without freezing or stuttering.
+ * Extract a module ZIP cleanly into a staging directory, then atomically move
+ * into enginesDir.
  *
- * Tier order (High-performance & Store-safe):
- *  1. Native 7-Zip (if available)   ← fastest, precise -bsp1 stream progress
- *  2. Native OS tar.exe / tar       ← ultra-fast C binary (built into Windows 10/11 & macOS/Linux)
- *  3. PowerShell Expand-Archive     ← native Windows .NET ZipFile fallback
- *  4. Throttled AdmZip worker       ← fallback for lightweight archives only
+ * Tier order (Low-CPU, Defender-friendly, Store-safe):
+ *  1. Bundled 7-Zip (-mmt=1, PRIORITY_LOW) ← native C++, low RAM, real -bsp1 progress
+ *  2. Native OS tar.exe / tar (PRIORITY_LOW) ← built into Windows 10/11 & macOS/Linux
+ *  3. PowerShell Expand-Archive (PRIORITY_LOW) ← native Windows .NET ZipFile fallback
+ *  4. Paced AdmZip worker (last-resort fallback if no native extractor exists)
  *
- * For heavy modules (Office ~317MB, eBook ~280MB), native tools extract in 4-8 seconds
- * instead of several minutes with JS AdmZip, completely eliminating stall and freeze issues.
+ * Extracting into enginesDir/.staging/<moduleId> and renaming into place avoids
+ * partial/corrupted files in enginesDir on cancellation and prevents duplicate
+ * Defender scans on overwrite.
  */
 async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {}, isCancelled = () => false) {
   await fs.promises.mkdir(enginesDir, { recursive: true });
+
+  const stagingRoot = path.join(enginesDir, '.staging');
+  const stagingDir  = path.join(stagingRoot, moduleId);
+  await fs.promises.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
+  await fs.promises.mkdir(stagingDir, { recursive: true });
+
+  const cleanupStaging = async () => {
+    await fs.promises.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
+    try {
+      const rem = await fs.promises.readdir(stagingRoot);
+      if (rem.length === 0) await fs.promises.rmdir(stagingRoot);
+    } catch (_) {}
+  };
 
   const MODULE_ENGINE_MAP = {
     ocr: ['tesseract'],
@@ -1386,7 +1690,6 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
 
   const expectedEngines = MODULE_ENGINE_MAP[moduleId] || [];
   let extracted = false;
-  const isHeavy = moduleId === 'office' || moduleId === 'ebook';
 
   // Native tools detection
   const tarExe = IS_WIN
@@ -1419,7 +1722,6 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
   const startProgressTicker = (startPct = 8, endPct = 94) => {
     let current = startPct;
     onProgress(current, 'Installing module files…');
-    // Calibrate extraction pace to module archive size
     const isLarge = moduleId === 'office' || moduleId === 'ebook';
     const estDurationMs = isLarge ? 24000 : 8000;
     const intervalMs = 250;
@@ -1439,23 +1741,25 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
     return () => clearInterval(timer);
   };
 
-  // Helper to throttle child process priority so UI stays 100% responsive and system never lags
+  // Run extraction child processes at lowest OS priority (IDLE_PRIORITY_CLASS on Windows)
+  // so CPU stays cool and the UI / desktop remain responsive.
   const throttleChildPriority = (child) => {
     if (!child || !child.pid) return;
     try {
       if (os.constants && os.constants.priority && typeof os.setPriority === 'function') {
-        os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL);
+        const prio = os.constants.priority.PRIORITY_LOW ?? os.constants.priority.PRIORITY_BELOW_NORMAL;
+        os.setPriority(child.pid, prio);
       }
     } catch (_) {}
   };
 
-  // ─── Tier 1: Bundled 7-Zip (High-speed, zero-lag, stream-based) ───────────
+  // ─── Tier 1: Bundled 7-Zip (Single-threaded, lowest OS priority) ─────────
   if (!extracted && !isCancelled() && found7z) {
     try {
-      console.log(`[extract] Attempting 7-Zip extraction for ${moduleId} using: ${found7z}`);
+      console.log(`[extract] Extracting ${moduleId} using bundled 7-Zip: ${found7z}`);
       await new Promise((resolve, reject) => {
-        // -mmt=2 limits worker threads so system CPU never spikes to 100%
-        const child = spawn(found7z, ['x', zipPath, `-o${enginesDir}`, '-y', '-aoa', '-bsp1', '-mmt=2'], { windowsHide: true });
+        // -mmt=1 limits to 1 thread so CPU never spikes or overheats
+        const child = spawn(found7z, ['x', zipPath, `-o${stagingDir}`, '-y', '-aoa', '-bsp1', '-mmt=1'], { windowsHide: true });
         if (_activeInstall) _activeInstall.child = child;
         throttleChildPriority(child);
 
@@ -1469,10 +1773,10 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
           if (matches && matches.length > 0) {
             const p = parseInt(matches[matches.length - 1], 10);
             const now = Date.now();
-            if (!isNaN(p) && p >= lastPct && (now - lastEmit >= 100 || p >= 96)) {
+            if (!isNaN(p) && p >= lastPct && (now - lastEmit >= 120 || p >= 96)) {
               lastPct = p;
               lastEmit = now;
-              onProgress(Math.min(96, Math.max(5, p)), 'Installing module files…');
+              onProgress(Math.min(95, Math.max(5, p)), 'Installing module files…');
             }
           }
         };
@@ -1482,8 +1786,7 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
 
         child.on('close', (code) => {
           if (isCancelled()) return resolve();
-          // Code 0: OK, Code 1: Minor non-fatal warnings (e.g. minor NTFS metadata warnings)
-          if (code === 0 || code === 1 || _isModuleInstalled(moduleId)) {
+          if (code === 0 || code === 1) {
             resolve();
           } else {
             reject(new Error(`7-Zip extraction exited with code ${code}`));
@@ -1492,29 +1795,31 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
         child.on('error', reject);
       });
 
-      if (!isCancelled() && _isModuleInstalled(moduleId)) {
-        extracted = true;
-        onProgress(97, 'Verifying extracted files…');
+      if (!isCancelled()) {
+        const stagedEntries = await fs.promises.readdir(stagingDir).catch(() => []);
+        if (stagedEntries.length > 0) extracted = true;
       }
     } catch (err) {
-      console.warn('[extract] 7-Zip extraction skipped or failed:', err.message);
+      console.warn('[extract] 7-Zip extraction failed, falling back:', err.message);
+      await fs.promises.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
+      await fs.promises.mkdir(stagingDir, { recursive: true });
     }
   }
 
-  // ─── Tier 2: Native OS tar (Built into Windows 10/11 & macOS/Linux) ────────
+  // ─── Tier 2: Native OS tar (Lowest OS priority fallback) ─────────────────
   if (!extracted && !isCancelled() && hasTar) {
     try {
-      console.log(`[extract] Attempting native tar extraction for ${moduleId}...`);
-      const stopTicker = startProgressTicker(15, 94, 200);
+      console.log(`[extract] Attempting native tar fallback for ${moduleId}...`);
+      const stopTicker = startProgressTicker(15, 94);
       try {
         await new Promise((resolve, reject) => {
-          const child = spawn(tarExe, ['-xf', zipPath, '-C', enginesDir], { windowsHide: true });
+          const child = spawn(tarExe, ['-xf', zipPath, '-C', stagingDir], { windowsHide: true });
           if (_activeInstall) _activeInstall.child = child;
           throttleChildPriority(child);
 
           child.on('close', (code) => {
             if (isCancelled()) return resolve();
-            if (code === 0 || code === 1 || _isModuleInstalled(moduleId)) resolve();
+            if (code === 0 || code === 1) resolve();
             else reject(new Error(`tar extraction exited with code ${code}`));
           });
           child.on('error', reject);
@@ -1523,19 +1828,22 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
         stopTicker();
       }
 
-      if (!isCancelled() && _isModuleInstalled(moduleId)) {
-        extracted = true;
+      if (!isCancelled()) {
+        const stagedEntries = await fs.promises.readdir(stagingDir).catch(() => []);
+        if (stagedEntries.length > 0) extracted = true;
       }
     } catch (err) {
       console.warn('[extract] Native tar extraction failed:', err.message);
+      await fs.promises.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
+      await fs.promises.mkdir(stagingDir, { recursive: true });
     }
   }
 
-  // ─── Tier 3: PowerShell Expand-Archive (Windows fallback) ──────────────────
+  // ─── Tier 3: PowerShell Expand-Archive (Windows fallback) ─────────────────
   if (!extracted && !isCancelled() && IS_WIN) {
     try {
       console.log(`[extract] Attempting PowerShell Expand-Archive fallback for ${moduleId}...`);
-      const stopTicker = startProgressTicker(20, 92, 350);
+      const stopTicker = startProgressTicker(20, 92);
       try {
         await new Promise((resolve, reject) => {
           const psArgs = [
@@ -1543,7 +1851,7 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
             '-NonInteractive',
             '-ExecutionPolicy', 'Bypass',
             '-Command',
-            `Expand-Archive -LiteralPath '${zipPath.replace(/'/g, "''")}' -DestinationPath '${enginesDir.replace(/'/g, "''")}' -Force`
+            `Expand-Archive -LiteralPath '${zipPath.replace(/'/g, "''")}' -DestinationPath '${stagingDir.replace(/'/g, "''")}' -Force`
           ];
           const child = spawn('powershell.exe', psArgs, { windowsHide: true });
           if (_activeInstall) _activeInstall.child = child;
@@ -1551,7 +1859,7 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
 
           child.on('close', (code) => {
             if (isCancelled()) return resolve();
-            if (code === 0 || _isModuleInstalled(moduleId)) resolve();
+            if (code === 0) resolve();
             else reject(new Error(`PowerShell Expand-Archive failed with code ${code}`));
           });
           child.on('error', reject);
@@ -1560,15 +1868,18 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
         stopTicker();
       }
 
-      if (!isCancelled() && _isModuleInstalled(moduleId)) {
-        extracted = true;
+      if (!isCancelled()) {
+        const stagedEntries = await fs.promises.readdir(stagingDir).catch(() => []);
+        if (stagedEntries.length > 0) extracted = true;
       }
     } catch (err) {
       console.warn('[extract] PowerShell Expand-Archive fallback failed:', err.message);
+      await fs.promises.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
+      await fs.promises.mkdir(stagingDir, { recursive: true });
     }
   }
 
-  // ─── Tier 4: AdmZip worker thread (Last resort fallback) ───────────────────
+  // ─── Tier 4: Paced AdmZip worker (Last-resort fallback) ──────────────────
   if (!extracted && !isCancelled()) {
     const { Worker } = require('worker_threads');
 
@@ -1589,6 +1900,7 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
       const { workerData, parentPort } = require('worker_threads');
       const AdmZip = require(workerData.admZipPath);
       const yieldMs = (ms) => new Promise(r => setTimeout(r, ms));
+      const SCAN_SENSITIVE_RE = /\\.(exe|dll|pyd|so|sys|ocx|scr|bat|cmd|ps1|vbs|msi)$/i;
 
       (async () => {
         try {
@@ -1596,29 +1908,39 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
           const zip = new AdmZip(workerData.zipPath);
           const entries = zip.getEntries();
           const total = entries.length;
+          parentPort.postMessage({ type: 'progress', percent: 6 });
+
           let lastSent = 0;
           let batchCount = 0;
+          let batchBytes = 0;
 
           for (let i = 0; i < total; i++) {
             const entry = entries[i];
             if (!entry.isDirectory) {
-              zip.extractEntryTo(entry, workerData.enginesDir, true, true);
+              zip.extractEntryTo(entry, workerData.stagingDir, true, true);
+              const entryBytes = entry.header && entry.header.size ? entry.header.size : 0;
               batchCount++;
+              batchBytes += entryBytes;
 
-              const fileSizeMb = (entry.header && entry.header.size ? entry.header.size : 0) / (1024 * 1024);
-              const yieldEvery = fileSizeMb > 10 ? 2 : fileSizeMb > 1 ? 8 : 25;
-              const yieldDelay = fileSizeMb > 10 ? 20 : fileSizeMb > 1 ? 10 : 5;
-
-              if (batchCount >= yieldEvery) {
+              if (SCAN_SENSITIVE_RE.test(entry.entryName || '')) {
                 batchCount = 0;
-                await yieldMs(yieldDelay);
+                batchBytes = 0;
+                await yieldMs(18);
+              } else if (entryBytes > 10 * 1024 * 1024) {
+                batchCount = 0;
+                batchBytes = 0;
+                await yieldMs(25);
+              } else if (batchCount >= 8 || batchBytes >= 1.5 * 1024 * 1024) {
+                batchCount = 0;
+                batchBytes = 0;
+                await yieldMs(12);
               }
             }
 
             const now = Date.now();
             if (now - lastSent >= 150 || i === total - 1) {
               lastSent = now;
-              const pct = Math.min(98, Math.floor(((i + 1) / total) * 100));
+              const pct = Math.min(95, Math.max(6, Math.floor(((i + 1) / Math.max(1, total)) * 95)));
               parentPort.postMessage({ type: 'progress', percent: pct });
             }
           }
@@ -1634,7 +1956,7 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
       await new Promise((resolve, reject) => {
         const worker = new Worker(workerCode, {
           eval: true,
-          workerData: { zipPath, enginesDir, admZipPath },
+          workerData: { zipPath, stagingDir, admZipPath },
         });
         if (_activeInstall) _activeInstall.child = worker;
 
@@ -1649,7 +1971,6 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
 
         let lastActivity = Date.now();
         let stallTimer = setInterval(() => {
-          // Allow up to 120 seconds of sustained extraction before watchdog triggers
           if (Date.now() - lastActivity > 120000) {
             console.warn('[extract] AdmZip worker stalled for 120s, terminating...');
             try { worker.terminate(); } catch (_) {}
@@ -1677,12 +1998,39 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
         });
       });
 
-      if (!isCancelled() && _isModuleInstalled(moduleId)) {
-        extracted = true;
+      if (!isCancelled()) {
+        const stagedEntries = await fs.promises.readdir(stagingDir).catch(() => []);
+        if (stagedEntries.length > 0) extracted = true;
       }
     } catch (err) {
-      console.warn('[extract] AdmZip worker fallback failed:', err.message);
+      console.warn('[extract] Paced AdmZip fallback failed:', err.message);
     }
+  }
+
+  if (isCancelled()) {
+    await cleanupStaging();
+    return;
+  }
+
+  if (!extracted) {
+    await cleanupStaging();
+    throw new Error(`Failed to extract module "${moduleId}".`);
+  }
+
+  // ─── ATOMIC MOVE FROM STAGING TO ENGINES DIR ──────────────────────────────
+  onProgress(96, 'Finalizing module files…');
+  try {
+    const entries = await fs.promises.readdir(stagingDir);
+    for (const name of entries) {
+      const srcPath  = path.join(stagingDir, name);
+      const destPath = path.join(enginesDir, name);
+      if (fs.existsSync(destPath)) {
+        await fs.promises.rm(destPath, { recursive: true, force: true });
+      }
+      await fs.promises.rename(srcPath, destPath);
+    }
+  } finally {
+    await cleanupStaging();
   }
 
   if (isCancelled()) return;
@@ -1690,10 +2038,10 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
   // ─── MANDATORY VERIFICATION GATE ──────────────────────────────────────────
   onProgress(98, 'Verifying installation…');
 
-  // Multi-pass verification with NTFS cache flush & Defender scan debounce
+  // Multi-pass verification with brief NTFS cache settle
   let isInstalled = _isModuleInstalled(moduleId);
-  for (let attempt = 1; !isInstalled && attempt <= 5; attempt++) {
-    await new Promise((r) => setTimeout(r, attempt * 300));
+  for (let attempt = 1; !isInstalled && attempt <= 3; attempt++) {
+    await new Promise((r) => setTimeout(r, attempt * 250));
     isInstalled = _isModuleInstalled(moduleId);
   }
 
@@ -1701,7 +2049,6 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
     throw new Error(`Engine verification failed: executables for module "${moduleId}" were not found after extraction.`);
   }
 
-  extracted = true;
   onProgress(99, 'Configuring module links…');
 
   // Compatibility links / junctions (safe cleanup & recreate)
@@ -1725,19 +2072,96 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
   }
 }
 
-/** Send a native OS notification only when window is minimized or app is running in the background. */
-function _notify(title, body) {
+/** Show a themed ToolCEO desktop notification banner (replaces white OS toast). */
+function showDesktopBanner({ title = 'ToolCEO', body = '', type = '', duration = 5000 } = {}) {
+  try {
+    const payload = {
+      title: String(title || 'ToolCEO'),
+      body: String(body || ''),
+      type: String(type || ''),
+      duration: Number(duration) || 5000,
+    };
+
+    if (notifyBannerWindow && !notifyBannerWindow.isDestroyed()) {
+      notifyBannerWindow.webContents.send('notify-banner:update', payload);
+      notifyBannerWindow.showInactive();
+      return;
+    }
+
+    const winWidth = 416;
+    const winHeight = 110;
+    let posX;
+    let posY;
+    try {
+      const display = screen.getPrimaryDisplay();
+      const area = display.workArea;
+      posX = area.x + area.width - winWidth - 18;
+      posY = area.y + area.height - winHeight - 18;
+    } catch (_) {
+      posX = undefined;
+      posY = undefined;
+    }
+
+    notifyBannerWindow = new BrowserWindow({
+      x: posX,
+      y: posY,
+      width: winWidth,
+      height: winHeight,
+      resizable: false,
+      frame: false,
+      transparent: true,
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      hasShadow: false,
+      focusable: false,
+      show: false,
+      icon: resolveAppIconPath(),
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+
+    notifyBannerWindow.loadFile(
+      path.join(__dirname, '..', 'frontend', 'notify-banner.html'),
+      {
+        query: {
+          title: payload.title,
+          body: payload.body,
+          type: payload.type,
+          duration: String(payload.duration),
+        },
+      }
+    );
+
+    notifyBannerWindow.once('ready-to-show', () => {
+      if (notifyBannerWindow && !notifyBannerWindow.isDestroyed()) {
+        notifyBannerWindow.showInactive();
+      }
+    });
+
+    notifyBannerWindow.on('closed', () => {
+      notifyBannerWindow = null;
+    });
+  } catch (_) {
+    if (Notification.isSupported()) {
+      new Notification({ title, body, icon: resolveAppIconPath() }).show();
+    }
+  }
+}
+
+/** Send a themed desktop notification banner only when the main window is minimized or hidden (no window open on screen). */
+function _notify(title, body, type = '') {
   try {
     if (mainWindow && !mainWindow.isDestroyed()) {
-      const isInsideApp = mainWindow.isVisible() && !mainWindow.isMinimized() && mainWindow.isFocused();
-      if (isInsideApp) {
-        // User is actively inside the app — in-app notifications handle messaging
+      const isWindowOpen = mainWindow.isVisible() && !mainWindow.isMinimized();
+      if (isWindowOpen) {
+        // App window (normal/restored or maximized) is open on screen — in-app notifications handle messaging
         return;
       }
     }
-    if (Notification.isSupported()) {
-      new Notification({ title, body }).show();
-    }
+    showDesktopBanner({ title, body, type });
   } catch (_) { /* ignore */ }
 }
 
@@ -2685,16 +3109,19 @@ app.whenReady().then(async () => {
 
     if (child) {
       try {
-        if (IS_WIN && child.pid) {
+        if (typeof child.terminate === 'function') {
+          child.terminate();
+        } else if (IS_WIN && child.pid) {
           spawn('taskkill', ['/pid', child.pid.toString(), '/f', '/t'], { windowsHide: true });
-        } else {
+        } else if (typeof child.kill === 'function') {
           child.kill('SIGKILL');
         }
       } catch (_) {}
     }
 
-    // Clean up partial engine files in engines/ without deleting the downloaded archive
+    // Clean up partial engine files and staging dir without deleting the downloaded archive
     const enginesDir = _getEnginesDir();
+    try { fs.rmSync(path.join(enginesDir, '.staging', moduleId), { recursive: true, force: true }); } catch (_) {}
     const MODULE_ENGINE_MAP = {
       ocr: ['tesseract'],
       office: ['libreoffice'],
@@ -2751,15 +3178,133 @@ app.whenReady().then(async () => {
     return null;
   });
 
+  // ── IPC: Floating Quick-Launch Square ───────────────────────────────────────
+  ipcMain.handle('quick-launch:open', (_event, filePath) => {
+    openQuickLaunchWindow(filePath || null);
+    return { ok: true };
+  });
+
+  ipcMain.handle('quick-launch:close', () => {
+    if (quickLaunchWindow && !quickLaunchWindow.isDestroyed()) {
+      quickLaunchWindow.close();
+    }
+    return { ok: true };
+  });
+
+  ipcMain.handle('quick-launch:open-tool', (_event, { toolId, filePath } = {}) => {
+    if (!toolId) return { ok: false };
+    if (!backendProcess || backendProcess.killed) {
+      startBackend();
+    }
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      createWindow();
+    }
+    const deliver = () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+        mainWindow.webContents.send('quick-launch:open-tool', { toolId, filePath: filePath || null });
+      }
+    };
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.webContents.isLoading()) {
+        mainWindow.webContents.once('did-finish-load', () => setTimeout(deliver, 250));
+      } else {
+        deliver();
+      }
+    }
+    if (quickLaunchWindow && !quickLaunchWindow.isDestroyed()) {
+      quickLaunchWindow.close();
+    }
+    return { ok: true };
+  });
+
+  ipcMain.handle('quick-launch:ensure-backend', () => {
+    if (!backendProcess || backendProcess.killed) {
+      startBackend();
+    }
+    return { ok: true };
+  });
+
+  ipcMain.handle('quick-launch:pick-pdf', async () => {
+    const parentWin = (quickLaunchWindow && !quickLaunchWindow.isDestroyed())
+      ? quickLaunchWindow
+      : mainWindow;
+    const res = await dialog.showOpenDialog(parentWin || undefined, {
+      title: 'Select PDF File',
+      properties: ['openFile'],
+      filters: [{ name: 'PDF Files', extensions: ['pdf'] }],
+    });
+    if (res.canceled || !res.filePaths?.length) return null;
+    return res.filePaths[0];
+  });
+
+  ipcMain.handle('quick-launch:pick-pdfs', async () => {
+    const parentWin = (quickLaunchWindow && !quickLaunchWindow.isDestroyed())
+      ? quickLaunchWindow
+      : mainWindow;
+    const res = await dialog.showOpenDialog(parentWin || undefined, {
+      title: 'Select PDF Files (Ctrl+Click for multiple)',
+      properties: ['openFile', 'multiSelections'],
+      filters: [{ name: 'PDF Files', extensions: ['pdf'] }],
+    });
+    if (res.canceled || !res.filePaths?.length) return [];
+    return res.filePaths;
+  });
+
+  ipcMain.handle('notify-banner:close', () => {
+    if (notifyBannerWindow && !notifyBannerWindow.isDestroyed()) {
+      notifyBannerWindow.close();
+    }
+  });
+
+  ipcMain.handle('quick-launch:notify', (_event, { title, body, type, duration }) => {
+    try {
+      showDesktopBanner({ title, body, type, duration });
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('quick-launch:save-output', (_event, { inputFilePath, outputFilename, base64Data }) => {
+    try {
+      if (!inputFilePath || !outputFilename || !base64Data) {
+        return { ok: false, error: 'Missing output save parameters' };
+      }
+      const targetDir = path.dirname(inputFilePath);
+      const ext = path.extname(outputFilename);
+      const base = path.basename(outputFilename, ext);
+      let destPath = path.join(targetDir, outputFilename);
+      let counter = 1;
+      while (fs.existsSync(destPath)) {
+        destPath = path.join(targetDir, `${base} (${counter})${ext}`);
+        counter += 1;
+      }
+      const buf = Buffer.from(base64Data, 'base64');
+      fs.writeFileSync(destPath, buf);
+      return { ok: true, savedPath: destPath };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+
   // ── Ensure clean modules on fresh install / new build ─────────────────────
   _resetDevelopmentModules();
   _ensureCleanInstallState();
 
-  // ── Load the single renderer window + backend in parallel ──
-  createWindow();
-  startBackend();
-  ensureVaultIcons();           // fire-and-forget — no await
-  registerFileAssociation();    // fire-and-forget
+  // ── Load either headless Quick-Launch Square or the main window + backend ──
+  if (_pendingQuickConvertFiles.length) {
+    // Quick Launch opens standalone without eagerly spawning the Python backend,
+    // registry writers, or icon generators (prevents Defender & CPU spikes on launch).
+    queueQuickConvertFiles(_pendingQuickConvertFiles);
+  } else {
+    createWindow();
+    startBackend();
+    ensureVaultIcons();           // fire-and-forget — no await
+    registerFileAssociation();    // fire-and-forget
+  }
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
