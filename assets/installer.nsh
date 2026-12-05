@@ -2,6 +2,13 @@
 !include "LogicLib.nsh"
 
 !ifndef BUILD_UNINSTALLER
+  # Use NSIS native File /r extraction so the install progress bar advances
+  # smoothly once from left to right (0% -> 100%) without Nsis7z resetting it,
+  # and streams each extracted filename above the progress bar like Inno Setup.
+  !ifndef APP_BUILD_DIR
+    !define APP_BUILD_DIR "${PROJECT_DIR}\dist\win-unpacked"
+  !endif
+
   Var TaskStartMenuShortcut
   Var TaskDesktopShortcut
   Var TaskQuickLaunch
@@ -164,7 +171,7 @@ Function ReadyPageCreate
 !macroend
 
 !macro customInit
-  SetDetailsPrint none
+  SetDetailsPrint textonly
   SetDetailsView hide
 
   # Default all tasks to enabled (for silent installs and default Next->Next flow)
@@ -183,11 +190,17 @@ Function ReadyPageCreate
   # Ensure all ToolCEO and backend processes are stopped so extraction never retries or loops
   nsExec::Exec 'taskkill /F /IM "main_backend.exe" /T'
   nsExec::Exec 'taskkill /F /IM "ToolCEO.exe" /T'
+
+  # Re-enable text-only status streaming after electron-builder's installSection.nsh sets SetDetailsPrint none
+  SetDetailsView hide
+  SetDetailsPrint textonly
+  DetailPrint "Preparing to install ToolCEO..."
 !macroend
 
 !macro customInstall
-  SetDetailsPrint none
   SetDetailsView hide
+  SetDetailsPrint textonly
+  DetailPrint "Configuring firewall and shortcuts..."
 
   # Pre-authorize ToolCEO's offline local backend with Windows Firewall if selected.
   ${If} $TaskFirewallRule == "1"
@@ -316,13 +329,13 @@ Function ReadyPageCreate
   ${EndIf}
 
   # Refresh Windows Shell and Windows Search icon caches so old ToolCEO icons never linger
-  nsExec::Exec 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "Get-ChildItem \"$env:LOCALAPPDATA\Packages\Microsoft.Windows.Search_*\LocalState\AppIconCache\",\"$env:LOCALAPPDATA\Packages\Microsoft.Windows.Cortana_*\LocalState\AppIconCache\" -Recurse -ErrorAction SilentlyContinue | Where-Object { -not $_.PSIsContainer -and ($_.Name -like \"*toolceo*\" -or $_.Name -like \"*nythris*\") } | Remove-Item -Force -ErrorAction SilentlyContinue"'
+  nsExec::Exec 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "Get-ChildItem \"$$env:LOCALAPPDATA\Packages\Microsoft.Windows.Search_*\LocalState\AppIconCache\",\"$$env:LOCALAPPDATA\Packages\Microsoft.Windows.Cortana_*\LocalState\AppIconCache\" -Recurse -ErrorAction SilentlyContinue | Where-Object { -not $$_.PSIsContainer -and ($$_.Name -like \"*toolceo*\" -or $$_.Name -like \"*nythris*\") } | Remove-Item -Force -ErrorAction SilentlyContinue"'
   System::Call 'shell32.dll::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   nsExec::Exec 'ie4uinit.exe -show'
 !macroend
 
 !macro customUnInit
-  SetDetailsPrint none
+  SetDetailsPrint textonly
   SetDetailsView hide
 
   # Stop backend and app before uninstalling so files are cleanly removed
@@ -331,7 +344,7 @@ Function ReadyPageCreate
 !macroend
 
 !macro customUnInstall
-  SetDetailsPrint none
+  SetDetailsPrint textonly
   SetDetailsView hide
   DetailPrint "Removing ToolCEO..."
   # Clean up shortcuts, firewall rule, PDF context menu, and icon cache on uninstall
