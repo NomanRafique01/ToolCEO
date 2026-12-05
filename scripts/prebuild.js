@@ -182,11 +182,31 @@ try {
   console.error('[prebuild] ⚠ Error cleaning modules:', modErr.message);
 }
 
-// 5. Ensure main_backend.exe exists (rebuild if missing or if REBUILD_BACKEND=1)
+// 5. Ensure main_backend.exe exists and is up-to-date with backend/ sources
 try {
   const onedirExe = path.join(rootDir, 'engines', 'python', 'main_backend', 'main_backend.exe');
   const onefileExe = path.join(rootDir, 'engines', 'python', 'main_backend.exe');
-  if ((!fs.existsSync(onedirExe) && !fs.existsSync(onefileExe)) || process.env.REBUILD_BACKEND === '1') {
+  const activeExe = fs.existsSync(onedirExe) ? onedirExe : (fs.existsSync(onefileExe) ? onefileExe : null);
+
+  let backendStale = !activeExe || process.env.REBUILD_BACKEND === '1';
+  if (!backendStale && activeExe) {
+    const exeMtime = fs.statSync(activeExe).mtimeMs;
+    const backendRoot = path.join(rootDir, 'backend');
+    const skipDirs = new Set(['venv', 'build', '__pycache__', '.pytest_cache']);
+    const checkDir = (dir) => {
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (entry.isDirectory()) {
+          if (!skipDirs.has(entry.name) && checkDir(path.join(dir, entry.name))) return true;
+        } else if (entry.name.endsWith('.py')) {
+          if (fs.statSync(path.join(dir, entry.name)).mtimeMs > exeMtime) return true;
+        }
+      }
+      return false;
+    };
+    backendStale = checkDir(backendRoot);
+  }
+
+  if (backendStale) {
     console.log('[prebuild] Building main_backend (--onedir)...');
     const buildBackendScript = path.join(rootDir, 'scripts', 'build_backend.js');
     const bRes = spawnSync(process.execPath, [buildBackendScript], { stdio: 'inherit' });
