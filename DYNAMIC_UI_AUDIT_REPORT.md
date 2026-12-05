@@ -43,18 +43,56 @@ A full codebase audit and surgical UI-layer retrofit was completed across the El
 
 ## 4. Grids, Cards, Dashboard & Overlays
 
-| File | Changes Made |
-|---|---|
-| `frontend/styles/cards.css` | Replaced `repeat(4, 1fr)` and rigid `140px` height with `repeat(auto-fill, minmax(clamp(200px, 18vw, 270px), 1fr))`, fluid `gap`, `min-height: clamp(128px, 13vh, 160px)`, and fluid padding. |
-| `frontend/styles/documents.css` | Aligned `.fmt-grid` and `.fmt-card` with `auto-fill` `clamp()` grid and fluid padding. |
-| `frontend/styles/modules.css` | Converted `.mod-grid` from `repeat(3, 1fr)` to `repeat(auto-fill, minmax(clamp(260px, 24vw, 360px), 1fr))` with fluid gap. |
-| `frontend/styles/all-tools.css` | Converted `.all-tools-grid` to `minmax(clamp(168px, 15vw, 230px), 1fr)` and `.all-tools-empty-sub` to `max-width: min(380px, 100%)`. |
-| `frontend/styles/recent.css` | Removed `@media (min-width: 1400px)` breakpoint; converted `.recent-grid` and `.recent-card-tile` to `clamp()` sizing. |
-| `frontend/styles/about.css` | Converted `.about-stats` (`repeat(4, 1fr)`) and `.about-features` (`1fr 1fr`) to `auto-fit` + `minmax(clamp(...), 1fr)`. |
-| `frontend/styles/dashboard.css` | Made `.drop-zone` (`min-height: clamp(190px, 24vh, 260px); height: auto; padding: clamp(...)`), `.drop-icon`, `.drop-main-text`, `.dz-save-card`, multi-file queue strips (`.drop-zone.dz-has-queue`, `.dz-*-thumb-strip`), `.dz-pdf-thumb-frame`, `.dash-right`, `.tools-grid`, `.bg-job-bar`, and `.features-strip` (thin single-row `auto-fit` strip) fully dynamic. |
-| `frontend/styles/module-download.css` | Made `#mod-dl-panel` width `min(clamp(320px, 25vw, 420px), calc(100vw - 32px))`. |
-| `frontend/styles/notification-banner.css` | Made `.nb-pill` `min-width` and `.notif-modal` width/height fluid (`min(clamp(...), calc(100vw - 32px))`, `max-height: min(480px, 70vh)`). |
-| `frontend/tools/archives/archive_protect.css`, `archive_duplicate.css` | Converted `#archive-protect-panel` and `.ad-binding-name-input` widths/padding to `clamp()`. |
+<table>
+<thead>
+<tr>
+<th>File</th>
+<th>Changes Made</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>frontend/styles/cards.css</code></td>
+<td>Replaced <code>repeat(4, 1fr)</code> and rigid <code>140px</code> height with <code>repeat(auto-fill, minmax(clamp(200px, 18vw, 270px), 1fr))</code>, fluid <code>gap</code>, <code>min-height: clamp(128px, 13vh, 160px)</code>, and fluid padding.</td>
+</tr>
+<tr>
+<td><code>frontend/styles/documents.css</code></td>
+<td>Aligned <code>.fmt-grid</code> and <code>.fmt-card</code> with <code>auto-fill</code> <code>clamp()</code> grid and fluid padding.</td>
+</tr>
+<tr>
+<td><code>frontend/styles/modules.css</code></td>
+<td>Converted <code>.mod-grid</code> from <code>repeat(3, 1fr)</code> to <code>repeat(auto-fill, minmax(clamp(260px, 24vw, 360px), 1fr))</code> with fluid gap.</td>
+</tr>
+<tr>
+<td><code>frontend/styles/all-tools.css</code></td>
+<td>Converted <code>.all-tools-grid</code> to <code>minmax(clamp(168px, 15vw, 230px), 1fr)</code> and <code>.all-tools-empty-sub</code> to <code>max-width: min(380px, 100%)</code>.</td>
+</tr>
+<tr>
+<td><code>frontend/styles/recent.css</code></td>
+<td>Removed <code>@media (min-width: 1400px)</code> breakpoint; converted <code>.recent-grid</code> and <code>.recent-card-tile</code> to <code>clamp()</code> sizing.</td>
+</tr>
+<tr>
+<td><code>frontend/styles/about.css</code></td>
+<td>Converted <code>.about-stats</code> (<code>repeat(4, 1fr)</code>) and <code>.about-features</code> (<code>1fr 1fr</code>) to <code>auto-fit</code> + <code>minmax(clamp(...), 1fr)</code>.</td>
+</tr>
+<tr>
+<td><code>frontend/styles/dashboard.css</code></td>
+<td>Made <code>.drop-zone</code> (<code>min-height: clamp(190px, 24vh, 260px); height: auto; padding: clamp(...)</code>), <code>.drop-icon</code>, <code>.drop-main-text</code>, <code>.dz-save-card</code>, multi-file queue strips (<code>.drop-zone.dz-has-queue</code>, <code>.dz-*-thumb-strip</code>), <code>.dz-pdf-thumb-frame</code>, <code>.dash-right</code>, <code>.tools-grid</code>, <code>.bg-job-bar</code>, and <code>.features-strip</code> (thin single-row <code>auto-fit</code> strip) fully dynamic.</td>
+</tr>
+<tr>
+<td><code>frontend/styles/module-download.css</code></td>
+<td>Made <code>#mod-dl-panel</code> width <code>min(clamp(320px, 25vw, 420px), calc(100vw - 32px))</code>.</td>
+</tr>
+<tr>
+<td><code>frontend/styles/notification-banner.css</code></td>
+<td>Made <code>.nb-pill</code> <code>min-width</code> and <code>.notif-modal</code> width/height fluid (<code>min(clamp(...), calc(100vw - 32px))</code>, <code>max-height: min(480px, 70vh)</code>).</td>
+</tr>
+<tr>
+<td><code>frontend/tools/archives/archive_protect.css</code>, <code>archive_duplicate.css</code></td>
+<td>Converted <code>#archive-protect-panel</code> and <code>.ad-binding-name-input</code> widths/padding to <code>clamp()</code>.</td>
+</tr>
+</tbody>
+</table>
 
 ---
 

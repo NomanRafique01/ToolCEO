@@ -72,7 +72,7 @@ const result = runPython([
   '--noconfirm',
   '--distpath', distDir,
   '--workpath', path.join(backendDir, 'build'),
-    'main_backend.spec',
+  'main_backend.spec',
 ]);
 
 if (result.error) {

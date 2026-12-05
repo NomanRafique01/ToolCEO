@@ -259,15 +259,19 @@
     const text = document.getElementById('status-badge-text') || badge?.querySelector('span:not(.pulse-dot)');
     if (!badge) return;
 
+    badge.classList.remove('is-receiving');
+    badge.classList.toggle('is-sending', state === 'sending');
+
     if (state === 'sending') {
-      badge.style.borderColor = 'rgba(234, 179, 8, 0.4)';
-      badge.style.background = 'rgba(234, 179, 8, 0.12)';
-      badge.style.color = '#EAB308';
+      const color = _themeData.color || DEFAULT_COLOR;
+      badge.style.borderColor = '';
+      badge.style.background = '';
+      badge.style.color = color;
       if (dot) {
-        dot.style.background = '#EAB308';
-        dot.style.boxShadow = '0 0 8px #EAB308';
+        dot.style.background = color;
+        dot.style.boxShadow = `0 0 8px ${color}`;
       }
-      if (text) text.textContent = 'Sending…';
+      if (text) text.textContent = 'Sending Files to PC';
     } else if (state === 'offline' || state === 'disconnected') {
       badge.style.borderColor = 'rgba(239, 68, 68, 0.4)';
       badge.style.background = 'rgba(239, 68, 68, 0.12)';
@@ -287,12 +291,13 @@
       }
       if (text) text.textContent = 'Reconnecting…';
     } else {
+      const color = _themeData.color || DEFAULT_COLOR;
       badge.style.borderColor = '';
       badge.style.background = '';
-      badge.style.color = '';
+      badge.style.color = color;
       if (dot) {
-        dot.style.background = '';
-        dot.style.boxShadow = '';
+        dot.style.background = color;
+        dot.style.boxShadow = `0 0 8px ${color}`;
       }
       if (text) text.textContent = 'Connected';
     }
@@ -300,22 +305,34 @@
 
   function showDisconnectedScreen(reason) {
     sessionEnded = true;
-    if (heartbeatTimer) clearInterval(heartbeatTimer);
-    if (statusPollTimer) clearInterval(statusPollTimer);
+    pickingFiles = false;
+    if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+    if (statusPollTimer) { clearTimeout(statusPollTimer); clearInterval(statusPollTimer); statusPollTimer = null; }
     setConnectionBadge(reason === 'offline' ? 'offline' : 'disconnected');
-    _switchToView('disconnected-view');
     const titleEl = document.getElementById('disconnected-title');
     const descEl = document.getElementById('disconnected-desc');
     if (reason === 'offline') {
-      if (titleEl) titleEl.textContent = 'Connection Lost';
-      if (descEl) descEl.innerHTML = 'You are currently offline.<br>Check your Wi-Fi or mobile data.';
+      if (titleEl) titleEl.textContent = `Phone Disconnected — ${_themeData.tool_name || 'Current Tool'}`;
+      if (descEl) {
+        descEl.innerHTML = 'You are offline.<br>The transfer session has ended. Reconnect and scan a new QR code to continue.';
+      }
+    } else if (reason === 'cancelled' || reason === 'closed') {
+      if (titleEl) titleEl.textContent = `Phone Disconnected — ${_themeData.tool_name || 'Current Tool'}`;
+      if (descEl) {
+        descEl.innerHTML = 'The desktop closed this transfer session.<br>Scan a new QR code to start again.';
+      }
     } else if (reason === 'not_found' || reason === 'expired') {
       if (titleEl) titleEl.textContent = 'Session Expired';
-      if (descEl) descEl.innerHTML = 'This transfer session has expired.<br>Scan a new QR code from your desktop.';
+      if (descEl) {
+        descEl.innerHTML = 'This transfer session has expired.<br>Scan a new QR code from your desktop.';
+      }
     } else {
-      if (titleEl) titleEl.textContent = 'Session Ended';
-      if (descEl) descEl.innerHTML = 'The desktop closed this transfer session.<br>Scan a new QR code to start again.';
+      if (titleEl) titleEl.textContent = `Phone Disconnected — ${_themeData.tool_name || 'Current Tool'}`;
+      if (descEl) {
+        descEl.innerHTML = 'The transfer session was closed.<br>Scan a new QR code to start again.';
+      }
     }
+    _switchToView('disconnected-view');
   }
 
   function startHeartbeat() {
@@ -690,41 +707,6 @@
     resetForMoreFiles();
   }
 
-  function setConnectionBadge(mode) {
-    const badge = document.querySelector('.status-badge');
-    if (!badge) return;
-    const label = badge.querySelector('span:last-child');
-    badge.classList.remove('is-receiving');
-    badge.classList.toggle('is-sending', mode === 'sending');
-    if (label) label.textContent = mode === 'sending' ? 'Sending Files' : 'Connected';
-  }
-
-  function showDisconnectedScreen(reason) {
-    sessionEnded = true;
-    pickingFiles = false;
-    if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
-    if (statusPollTimer) { clearTimeout(statusPollTimer); statusPollTimer = null; }
-    const statusBadge = document.querySelector('.status-badge');
-    if (statusBadge) {
-      statusBadge.style.background  = 'rgba(239, 68, 68, 0.12)';
-      statusBadge.style.borderColor = 'rgba(239, 68, 68, 0.25)';
-      statusBadge.style.color       = '#F87171';
-      statusBadge.innerHTML = '<span style="width:7px;height:7px;border-radius:50%;background:#EF4444;display:inline-block"></span> Disconnected';
-    }
-    const titleEl = document.getElementById('disconnected-title');
-    const descEl = document.getElementById('disconnected-desc');
-    if (reason === 'offline') {
-      if (titleEl) titleEl.textContent = `Phone Disconnected — ${_themeData.tool_name || 'Current Tool'}`;
-      if (descEl) {
-        descEl.innerHTML = 'You are offline.<br>The transfer session has ended. Reconnect and scan a new QR code to continue.';
-      }
-    }
-    if (reason === 'cancelled' && descEl) {
-      descEl.innerHTML = 'The desktop closed this transfer session.<br>Scan a new QR code to start again.';
-    }
-    _switchToView('disconnected-view');
-  }
-
   // ── Status polling (Adaptive timer: 750ms while job runs, 2000ms idle) ──
 
   let _pollInterval = 2000;
@@ -745,6 +727,15 @@
           method: 'POST',
           keepalive: true,
         }).catch(() => {});
+      }
+
+      // A desktop clear-all clears loaded files on mobile too.
+      if (data.pending_clear && data.clear_source === 'desktop') {
+        fetch(`/api/mobile/session/${sessionId}/clear_ack`, {
+          method: 'POST',
+          keepalive: true,
+        }).catch(() => {});
+        resetToEmptyDropzone();
       }
 
       if (data.status === 'uploading') {

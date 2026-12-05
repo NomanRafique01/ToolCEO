@@ -395,6 +395,7 @@ async def create_session(request: Request, tool: Optional[str] = "images-pdf", t
         "pending_clear": False,
         "desktop_clear_epoch": 0,
         "desktop_removes": [],
+        "clear_source": None,
         "pending_job_clear": False,
         "job_clear_source": None,
         "transfer_progress": 0,
@@ -500,6 +501,7 @@ async def get_session_status(session_id: str):
         "pending_clear": bool(sess.get("pending_clear")),
         "desktop_clear_epoch": int(sess.get("desktop_clear_epoch") or 0),
         "desktop_removes": list(sess.get("desktop_removes") or []),
+        "clear_source": sess.get("clear_source", "phone"),
         "pending_job_clear": bool(sess.get("pending_job_clear")),
         "job_clear_source": sess.get("job_clear_source"),
         "transfer_progress": int(sess.get("transfer_progress") or 0),
@@ -544,16 +546,25 @@ async def ack_session_execute(session_id: str):
 
 
 @router.post("/api/mobile/session/{session_id}/clear")
-async def clear_session_files(session_id: str):
+async def clear_session_files(request: Request, session_id: str):
     sess = SESSIONS.get(session_id)
     if not sess:
         raise HTTPException(status_code=404, detail="Session expired")
+    source = "phone"
+    try:
+        raw = await request.body()
+        if raw:
+            payload = json.loads(raw.decode("utf-8"))
+            source = "desktop" if isinstance(payload, dict) and payload.get("source") == "desktop" else "phone"
+    except Exception:
+        source = "phone"
     sess["files"] = []
     sess["acked_until"] = 0
     sess["pending_clear"] = True
+    sess["clear_source"] = source
     sess["pending_remove"] = []
     sess["pending_execution"] = None
-    return {"ok": True}
+    return {"ok": True, "clear_source": source}
 
 
 @router.post("/api/mobile/session/{session_id}/clear_ack")
@@ -561,6 +572,7 @@ async def ack_session_clear(session_id: str):
     sess = SESSIONS.get(session_id)
     if sess:
         sess["pending_clear"] = False
+        sess["clear_source"] = None
     return {"ok": True}
 
 
