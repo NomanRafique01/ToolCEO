@@ -22,6 +22,7 @@
     "productName": "ToolCEO",
     "npmRebuild": false,
     "compression": "normal",
+    "afterPack": "scripts/trim-electron.js",
     "asarUnpack": [
       "node_modules/adm-zip/**"
     ],
@@ -34,6 +35,9 @@
     },
     "nsis": {
       "artifactName": "ToolCEO-Setup-${version}.exe",
+      "installerLanguages": [
+        "en_US"
+      ],
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
