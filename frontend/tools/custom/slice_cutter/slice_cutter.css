@@ -12,7 +12,7 @@
   display: flex;
   flex-direction: column;
   width: 100%;
-  min-height: 360px;
+  height: clamp(460px, 72vh, 780px);
   border-radius: 14px;
   overflow: hidden;
   background: var(--bg-surface);
@@ -157,8 +157,7 @@
 /* ── Scrollable canvas area ──────────────────────────────── */
 .sc-canvas-scroll {
   flex: 1;
-  min-height: 320px;
-  max-height: 76vh;
+  min-height: 0;
   overflow: auto;
   display: flex;
   background: var(--bg-primary);
