@@ -184,6 +184,29 @@ function _stemOf(name) {
   return clean || 'slice-cutter';
 }
 
+async function _waitForBackendReady(maxWaitMs = 30000) {
+  try {
+    await window.toolceo?.ensureQuickLaunchBackend?.();
+  } catch (_) {}
+  const started = Date.now();
+  while (Date.now() - started < maxWaitMs) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1500);
+    try {
+      const res = await fetch(`${_backend()}/health`, {
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+      if (res.ok) return true;
+    } catch (_) {
+    } finally {
+      clearTimeout(timer);
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return false;
+}
+
 async function _startUpload(file) {
   _sourceStem = _stemOf(file?.name);
   _setBusy(true);
@@ -196,6 +219,10 @@ async function _startUpload(file) {
   }
 
   try {
+    const ready = await _waitForBackendReady();
+    if (!ready) {
+      throw new Error('Conversion engine is still starting up. Please try again.');
+    }
     const fd = new FormData();
     fd.append('image', file, file.name || 'upload');
     const res = await fetch(`${_backend()}/api/slice-cutter/session`, { method: 'POST', body: fd });

@@ -33,7 +33,13 @@ from typing import Optional
 
 from PIL import Image
 
-from platform_tools import find_libreoffice, find_pandoc, install_message, get_subprocess_kwargs
+from platform_tools import (
+    find_libreoffice,
+    find_pandoc,
+    install_message,
+    get_subprocess_kwargs,
+    libreoffice_user_installation_arg,
+)
 
 _log = logging.getLogger(__name__)
 
@@ -101,6 +107,7 @@ def _run_libreoffice(soffice: str, input_path: Path, out_dir: Path, fmt: str) ->
     lo_fmt = _LO_FORMAT_MAP[fmt]
     cmd = [
         soffice,
+        libreoffice_user_installation_arg(out_dir / "_lo_profile"),
         "--headless",
         "--norestore",
         "--nofirststartwizard",
@@ -323,6 +330,7 @@ def _convert_to_images(data: bytes, job_id: Optional[str]) -> bytes:
         _report(job_id, 20)
         pdf_cmd = [
             soffice,
+            libreoffice_user_installation_arg(tmp_path / "_lo_profile"),
             "--headless",
             "--norestore",
             "--nofirststartwizard",
