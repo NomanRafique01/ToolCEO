@@ -518,17 +518,19 @@ function _onImageLoad() {
 function _fit() {
   if (!_workspace || !_naturalW || !_scrollEl) return;
   const avW = _scrollEl.clientWidth;
-  if (avW < 40) return;
-  let fitZoom = Math.max(0.05, Math.min(avW / _naturalW, 4));
+  const avH = _scrollEl.clientHeight;
+  if (avW < 40 || avH < 40) return;
+  let fitZoom = Math.max(0.05, Math.min(avW / _naturalW, avH / _naturalH, 4));
   _minZoom  = fitZoom;
   _zoom     = fitZoom;
   _zoomMode = 'fit';
   _applyZoom();
 
-  // Re-fit once if vertical scrollbar appearing changed clientWidth
+  // Re-fit once if scrollbar appearing changed clientWidth/clientHeight
   const postW = _scrollEl.clientWidth;
-  if (postW >= 40 && postW !== avW) {
-    fitZoom  = Math.max(0.05, Math.min(postW / _naturalW, 4));
+  const postH = _scrollEl.clientHeight;
+  if (postW >= 40 && postH >= 40 && (postW !== avW || postH !== avH)) {
+    fitZoom  = Math.max(0.05, Math.min(postW / _naturalW, postH / _naturalH, 4));
     _minZoom = fitZoom;
     _zoom    = fitZoom;
     _applyZoom();
