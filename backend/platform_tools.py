@@ -463,6 +463,12 @@ def find_rar() -> str | None:
     return shutil.which("rar")
 
 
+def libreoffice_user_installation_arg(profile_dir: Path) -> str:
+    """Return a per-job -env:UserInstallation=... flag for headless LibreOffice."""
+    profile_dir.mkdir(parents=True, exist_ok=True)
+    return f"-env:UserInstallation={profile_dir.resolve().as_uri()}"
+
+
 LIBREOFFICE_PATH = find_libreoffice()
 PANDOC_PATH = find_pandoc()
 FFMPEG_PATH = find_ffmpeg()

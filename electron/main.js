@@ -866,6 +866,11 @@ async function registerFileAssociation() {
 
 const BACKEND_PORT = process.env.TOOLCEO_PORT ? parseInt(process.env.TOOLCEO_PORT, 10) : 8765;
 const BACKEND_URL = `http://127.0.0.1:${BACKEND_PORT}`;
+let _backendStartPromise = null;
+
+function _isBackendProcessAlive() {
+  return Boolean(backendProcess && !backendProcess.killed && backendProcess.exitCode === null);
+}
 
 function stopIncompatibleWindowsBackend() {
   if (!IS_WIN) return false;
@@ -910,7 +915,15 @@ function startBackend() {
   // Set TOOLCEO_MANUAL_BACKEND=1 to skip auto-spawn (e.g. you started uvicorn manually).
   if (process.env.TOOLCEO_MANUAL_BACKEND === '1') {
     console.log(`[backend] TOOLCEO_MANUAL_BACKEND=1 set — skipping auto-spawn, assuming backend on ${BACKEND_URL}`);
-    return;
+    return Promise.resolve(true);
+  }
+
+  if (_isBackendProcessAlive()) {
+    return Promise.resolve(true);
+  }
+
+  if (_backendStartPromise) {
+    return _backendStartPromise;
   }
 
   // ── Check if backend already running on port BACKEND_PORT ───────────────────
@@ -935,23 +948,34 @@ function startBackend() {
       });
     });
     req.on('error', () => resolve(false));
-    req.setTimeout(2000, () => { req.destroy(); resolve(false); });
+    req.setTimeout(500, () => { req.destroy(); resolve(false); });
   });
 
-  checkAlreadyRunning().then((alreadyUp) => {
-    if (alreadyUp) {
-      console.log(`[backend] Backend already running on port ${BACKEND_PORT} — skipping spawn.`);
-      return;
-    }
-    const replaced = stopIncompatibleWindowsBackend();
-    if (replaced) {
-      // Give Windows a moment to release the old listener before binding the
-      // same port with the current packaged backend.
-      setTimeout(_spawnBackend, 150);
-    } else {
+  _backendStartPromise = checkAlreadyRunning()
+    .then((alreadyUp) => {
+      if (alreadyUp) {
+        console.log(`[backend] Backend already running on port ${BACKEND_PORT} — skipping spawn.`);
+        return true;
+      }
+      const replaced = stopIncompatibleWindowsBackend();
+      if (replaced) {
+        // Give Windows a moment to release the old listener before binding the
+        // same port with the current packaged backend.
+        return new Promise((resolve) => {
+          setTimeout(() => {
+            _spawnBackend();
+            resolve(true);
+          }, 150);
+        });
+      }
       _spawnBackend();
-    }
-  });
+      return true;
+    })
+    .finally(() => {
+      _backendStartPromise = null;
+    });
+
+  return _backendStartPromise;
 }
 
 function _spawnBackend() {
@@ -1043,12 +1067,15 @@ function _spawnBackend() {
     });
   }
 
-  backendProcess.on('error', (err) => {
+  const spawned = backendProcess;
+  spawned.on('error', (err) => {
     console.error('[backend] Backend failed to start:', err.message);
+    if (backendProcess === spawned) backendProcess = null;
   });
 
-  backendProcess.on('exit', (code) => {
+  spawned.on('exit', (code) => {
     console.log('[backend] Backend exited with code:', code);
+    if (backendProcess === spawned) backendProcess = null;
   });
 }
 
@@ -3465,7 +3492,7 @@ app.whenReady().then(async () => {
 
   ipcMain.handle('quick-launch:open-tool', (_event, { toolId, filePath } = {}) => {
     if (!toolId) return { ok: false };
-    if (!backendProcess || backendProcess.killed) {
+    if (!_isBackendProcessAlive()) {
       startBackend();
     }
     if (!mainWindow || mainWindow.isDestroyed()) {
@@ -3492,10 +3519,8 @@ app.whenReady().then(async () => {
     return { ok: true };
   });
 
-  ipcMain.handle('quick-launch:ensure-backend', () => {
-    if (!backendProcess || backendProcess.killed) {
-      startBackend();
-    }
+  ipcMain.handle('quick-launch:ensure-backend', async () => {
+    await startBackend();
     return { ok: true };
   });
 
