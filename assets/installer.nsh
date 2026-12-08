@@ -6,11 +6,11 @@
   # smoothly once from left to right (0% -> 100%) without Nsis7z resetting it,
   # and streams each extracted filename above the progress bar like Inno Setup.
   !ifndef APP_BUILD_DIR
-    !if /FileExists "${PROJECT_DIR}\dist\featurephone-v${VERSION}\win-unpacked\*"
-      !define APP_BUILD_DIR "${PROJECT_DIR}\dist\featurephone-v${VERSION}\win-unpacked"
+    !if /FileExists "${PROJECT_DIR}\dist\${VERSION}\win-unpacked\*"
+      !define APP_BUILD_DIR "${PROJECT_DIR}\dist\${VERSION}\win-unpacked"
     !else
-      !if /FileExists "${PROJECT_DIR}\dist\${VERSION}\win-unpacked\*"
-        !define APP_BUILD_DIR "${PROJECT_DIR}\dist\${VERSION}\win-unpacked"
+      !if /FileExists "${PROJECT_DIR}\dist\featurephone-v${VERSION}\win-unpacked\*"
+        !define APP_BUILD_DIR "${PROJECT_DIR}\dist\featurephone-v${VERSION}\win-unpacked"
       !else
         !define APP_BUILD_DIR "${PROJECT_DIR}\dist\win-unpacked"
       !endif
@@ -32,7 +32,14 @@
   !macro customWelcomePage
     !define MUI_WELCOMEPAGE_TITLE "Welcome to the ToolCEO Setup Wizard"
     !define MUI_WELCOMEPAGE_TEXT "This will install ToolCEO on your computer.$\r$\n$\r$\nToolCEO is an all-in-one offline toolkit for private local file conversion and document utilities.$\r$\n$\r$\nClick Next to continue, or Cancel to exit Setup."
+    !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipWelcomeIfInner
     !insertmacro MUI_PAGE_WELCOME
+
+    Function SkipWelcomeIfInner
+      ${If} ${UAC_IsInnerInstance}
+        Abort
+      ${EndIf}
+    FunctionEnd
   !macroend
 
   !macro customPageAfterChangeDir
@@ -198,6 +205,12 @@ Function ReadyPageCreate
   StrCpy $TaskDesktopShortcut "1"
   StrCpy $TaskQuickLaunch "1"
   StrCpy $TaskFirewallRule "1"
+!macroend
+
+# Skip the "Choose Installation Options" page and force per-machine (All Users)
+# while keeping RequestExecutionLevel user so the installer opens instantly on click.
+!macro customInstallMode
+  StrCpy $isForceMachineInstall "1"
 !macroend
 
 !macro customCheckAppRunning

@@ -16,62 +16,6 @@ const buildInfoFrontendPath = path.join(rootDir, 'frontend', 'build-info.json');
 
 console.log('[prebuild] Preparing clean build environment...');
 
-// Rebuild the frozen backend if missing, explicitly requested, or if backend sources are newer than the executable
-const backendExePath = path.join(rootDir, 'engines', 'python', 'main_backend.exe');
-
-function shouldRebuildBackend() {
-  if (!fs.existsSync(backendExePath)) return true;
-  if (process.env.REBUILD_BACKEND === '1') return true;
-
-  try {
-    const exeMtime = fs.statSync(backendExePath).mtimeMs;
-    const sourcesToCheck = [
-      path.join(rootDir, 'backend', 'main.py'),
-      path.join(rootDir, 'backend', 'main_backend.py'),
-      path.join(rootDir, 'backend', 'main_backend.spec'),
-      path.join(rootDir, 'backend', 'routers'),
-      path.join(rootDir, 'backend', 'tools'),
-      path.join(rootDir, 'frontend', 'mobile'),
-    ];
-
-    function isAnyNewer(p) {
-      if (!fs.existsSync(p)) return false;
-      const s = fs.statSync(p);
-      if (s.mtimeMs > exeMtime) return true;
-      if (s.isDirectory()) {
-        const files = fs.readdirSync(p);
-        for (const file of files) {
-          if (isAnyNewer(path.join(p, file))) return true;
-        }
-      }
-      return false;
-    }
-
-    return sourcesToCheck.some(isAnyNewer);
-  } catch (_) {
-    return false;
-  }
-}
-
-if (shouldRebuildBackend()) {
-  try {
-    console.log('[prebuild] Backend sources changed or executable missing — compiling fresh backend binary...');
-    const backendBuildScript = path.join(rootDir, 'scripts', 'build_backend.js');
-    const result = spawnSync(process.execPath, [backendBuildScript], {
-      cwd: rootDir,
-      stdio: 'inherit',
-      shell: false,
-    });
-
-    if (result.status !== 0) {
-      process.exit(result.status || 1);
-    }
-  } catch (err) {
-    console.error('[prebuild] Error rebuilding Python backend:', err.message);
-    process.exit(1);
-  }
-}
-
 // 0. Regenerate all application icons, multi-res ICOs, and Microsoft Store / MSIX tile assets.
 try {
   const iconScript = path.join(rootDir, 'scripts', 'generate_app_icons.js');
@@ -229,40 +173,27 @@ try {
   console.error('[prebuild] ⚠ Error cleaning modules:', modErr.message);
 }
 
-// 5. Ensure main_backend.exe exists and is up-to-date with backend/ sources
+// 5. Verify main_backend.exe exists without rebuilding it during `npm run build`
+// (Use `npm run build:backend` or set REBUILD_BACKEND=1 to rebuild the Python backend.)
 try {
   const onedirExe = path.join(rootDir, 'engines', 'python', 'main_backend', 'main_backend.exe');
   const onefileExe = path.join(rootDir, 'engines', 'python', 'main_backend.exe');
   const activeExe = fs.existsSync(onedirExe) ? onedirExe : (fs.existsSync(onefileExe) ? onefileExe : null);
 
-  let backendStale = !activeExe || process.env.REBUILD_BACKEND === '1';
-  if (!backendStale && activeExe) {
-    const exeMtime = fs.statSync(activeExe).mtimeMs;
-    const backendRoot = path.join(rootDir, 'backend');
-    const skipDirs = new Set(['venv', 'build', '__pycache__', '.pytest_cache']);
-    const checkDir = (dir) => {
-      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-        if (entry.isDirectory()) {
-          if (!skipDirs.has(entry.name) && checkDir(path.join(dir, entry.name))) return true;
-        } else if (entry.name.endsWith('.py')) {
-          if (fs.statSync(path.join(dir, entry.name)).mtimeMs > exeMtime) return true;
-        }
-      }
-      return false;
-    };
-    backendStale = checkDir(backendRoot);
-  }
-
-  if (backendStale) {
-    console.log('[prebuild] Building main_backend (--onedir)...');
+  if (process.env.REBUILD_BACKEND === '1') {
+    console.log('[prebuild] REBUILD_BACKEND=1 set; building main_backend (--onedir)...');
     const buildBackendScript = path.join(rootDir, 'scripts', 'build_backend.js');
     const bRes = spawnSync(process.execPath, [buildBackendScript], { stdio: 'inherit' });
     if (bRes.status !== 0) {
       console.error('[prebuild] ⚠ Error building main_backend.exe');
     }
+  } else if (activeExe) {
+    console.log(`[prebuild] ✓ Using existing backend binary (skipping rebuild): ${path.relative(rootDir, activeExe)}`);
+  } else {
+    console.warn('[prebuild] ⚠ main_backend.exe not found. Run "npm run build:backend" if you need to build it.');
   }
 } catch (bErr) {
-  console.warn('[prebuild] ⚠ Could not build backend:', bErr.message);
+  console.warn('[prebuild] ⚠ Could not check backend binary:', bErr.message);
 }
 
 // 6. Ensure standalone micro-extractor (bin/7z.exe, bin/7z.dll) is present
