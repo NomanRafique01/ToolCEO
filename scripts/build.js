@@ -38,6 +38,30 @@ if (!outputOverride) {
   console.log(`[build] Writing artifacts to ${buildOutput}`);
 }
 
+// Ensure NSIS streams extracted filenames above the progress bar and runs
+// customCheckAppRunning even when elevated via UAC_RunElevated (perMachine: false).
+const installSectionPath = path.join(
+  rootDir,
+  'node_modules',
+  'app-builder-lib',
+  'templates',
+  'nsis',
+  'installSection.nsh'
+);
+if (fs.existsSync(installSectionPath)) {
+  let tpl = fs.readFileSync(installSectionPath, 'utf8');
+  const updated = tpl
+    .replace('SetDetailsPrint none', 'SetDetailsPrint textonly')
+    .replace(
+      /!else\r?\n\s*\$\{ifNot\}\s+\$\{UAC_IsInnerInstance\}\r?\n\s*!insertmacro CHECK_APP_RUNNING\r?\n\s*\$\{endif\}\r?\n!endif/,
+      '!else\n  !insertmacro CHECK_APP_RUNNING\n!endif'
+    );
+  if (updated !== tpl) {
+    fs.writeFileSync(installSectionPath, updated, 'utf8');
+    console.log('[build] Enabled NSIS status text streaming & elevated app check in installSection.nsh');
+  }
+}
+
 const electronBuilderCli = path.join(
   rootDir,
   'node_modules',
