@@ -6,7 +6,15 @@
   # smoothly once from left to right (0% -> 100%) without Nsis7z resetting it,
   # and streams each extracted filename above the progress bar like Inno Setup.
   !ifndef APP_BUILD_DIR
-    !define APP_BUILD_DIR "${PROJECT_DIR}\dist\win-unpacked"
+    !if /FileExists "${PROJECT_DIR}\dist\featurephone-v${VERSION}\win-unpacked\*"
+      !define APP_BUILD_DIR "${PROJECT_DIR}\dist\featurephone-v${VERSION}\win-unpacked"
+    !else
+      !if /FileExists "${PROJECT_DIR}\dist\${VERSION}\win-unpacked\*"
+        !define APP_BUILD_DIR "${PROJECT_DIR}\dist\${VERSION}\win-unpacked"
+      !else
+        !define APP_BUILD_DIR "${PROJECT_DIR}\dist\win-unpacked"
+      !endif
+    !endif
   !endif
 
   Var TaskStartMenuShortcut
@@ -156,12 +164,23 @@ Function ReadyPageCreate
 !endif
 
 !macro customHeader
+  CRCCheck off
+  ManifestDPIAware true
+  ManifestSupportedOS all
   BrandingText "ToolCEO Desktop Toolkit"
   ShowInstDetails nevershow
   ShowUninstDetails nevershow
 
   !define MUI_ABORTWARNING
   !define MUI_UNABORTWARNING
+  !ifndef MUI_WELCOMEFINISHPAGE_BITMAP_STRETCH
+    !define MUI_WELCOMEFINISHPAGE_BITMAP_STRETCH AspectFitHeight
+  !endif
+  !ifndef MUI_HEADERIMAGE_BITMAP_STRETCH
+    !define MUI_HEADERIMAGE_BITMAP_STRETCH AspectFitHeight
+  !endif
+  !define MUI_WELCOMEPAGE_TITLE_3LINES
+  !define MUI_FINISHPAGE_TITLE_3LINES
   !define MUI_FINISHPAGE_TITLE "Completing the ToolCEO Setup Wizard"
   !define MUI_FINISHPAGE_TEXT "Setup has finished installing ToolCEO on your computer. The application may be launched by selecting the installed shortcuts.$\r$\n$\r$\nClick Finish to exit Setup."
   !define MUI_UNWELCOMEPAGE_TITLE "Uninstall ToolCEO"
@@ -179,11 +198,6 @@ Function ReadyPageCreate
   StrCpy $TaskDesktopShortcut "1"
   StrCpy $TaskQuickLaunch "1"
   StrCpy $TaskFirewallRule "1"
-
-  # Terminate any running background backend or app instances before setup starts.
-  # This prevents locked files (.exe/.dll) from triggering retry loops during installation.
-  nsExec::Exec 'taskkill /F /IM "main_backend.exe" /T'
-  nsExec::Exec 'taskkill /F /IM "ToolCEO.exe" /T'
 !macroend
 
 !macro customCheckAppRunning
