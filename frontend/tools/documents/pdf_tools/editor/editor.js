@@ -15,6 +15,7 @@ import {
   showError,
 } from '../../../shared/progress.js';
 import { ensurePdfJs, loadPdfDocument, getOfflinePdfInfo } from '../../../shared/pdfRenderer.js';
+import { showConfirmModal } from '../../../shared/confirmModal.js';
 import {
   Canvas as FabricCanvas,
   Circle,
@@ -949,8 +950,16 @@ function _wirePageEditor(viewer) {
     floatDeleteBtn.addEventListener('click', () => _deleteSelectedObject(viewer));
   }
 
-  viewer.querySelector('#ed-clear').addEventListener('click', () => {
-    if (!state.page || !confirm('Clear all edits on this page?')) return;
+  viewer.querySelector('#ed-clear').addEventListener('click', async () => {
+    if (!state.page) return;
+    const ok = await showConfirmModal({
+      title: 'Clear Page Edits',
+      message: 'Clear all edits on this page?',
+      detail: 'All annotations, text, and drawings added to this page will be removed.',
+      confirmLabel: 'Clear Page',
+      accentColor: EDITOR_COLOR,
+    });
+    if (!ok) return;
     _clearFabricObjects();
     _saveCurrentPageEdit(viewer);
   });

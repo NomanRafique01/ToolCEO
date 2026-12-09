@@ -19,7 +19,7 @@ import { initSearchEngine }         from './searchEngine.js';
 import { handleSliceCutterFilePicked } from '../tools/custom/slice_cutter/slice_cutter.js';
 
 document.addEventListener('DOMContentLoaded', () => {
-  const { activateNav, navigateToTool } = initNavigation();
+  const { activateNav, navigateToTool, navigateToModule } = initNavigation();
   // Pre-warm the offline Fuse.js search index immediately so it is ready
   // before the user types anything. This is fast (<5 ms) and non-blocking.
   try { initSearchEngine(); } catch (_) {}
@@ -36,6 +36,11 @@ document.addEventListener('DOMContentLoaded', () => {
   // Register Electron IPC listener for .tceo double-click / CLI open events.
   // navContext is passed so the handler can drive the sidebar navigation.
   initVaultFileHandler({ activateNav });
+
+  window.toolceo?.onQuickLaunchOpenModule?.(({ moduleId, toolLabel }) => {
+    if (!moduleId) return;
+    navigateToModule(moduleId, toolLabel || '');
+  });
 
   window.toolceo?.onQuickLaunchOpenTool?.(async ({ toolId, filePath }) => {
     if (!toolId) return;

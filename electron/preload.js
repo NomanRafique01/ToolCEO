@@ -83,6 +83,12 @@ contextBridge.exposeInMainWorld('toolceo', {
   closeQuickLaunch: () =>
     ipcRenderer.invoke('quick-launch:close'),
 
+  onQuickLaunchSmoothClose: (callback) => {
+    const handler = () => callback();
+    ipcRenderer.on('quick-launch:smooth-close', handler);
+    return () => ipcRenderer.removeListener('quick-launch:smooth-close', handler);
+  },
+
   ensureQuickLaunchBackend: () =>
     ipcRenderer.invoke('quick-launch:ensure-backend'),
 
@@ -111,6 +117,15 @@ contextBridge.exposeInMainWorld('toolceo', {
     const handler = (_event, payload) => callback(payload);
     ipcRenderer.on('quick-launch:open-tool', handler);
     return () => ipcRenderer.removeListener('quick-launch:open-tool', handler);
+  },
+
+  openModuleInMain: (payload) =>
+    ipcRenderer.invoke('quick-launch:open-module', payload),
+
+  onQuickLaunchOpenModule: (callback) => {
+    const handler = (_event, payload) => callback(payload);
+    ipcRenderer.on('quick-launch:open-module', handler);
+    return () => ipcRenderer.removeListener('quick-launch:open-module', handler);
   },
 
   // ── Exit confirmation (close while work is in progress) ─────────────────────
@@ -155,6 +170,8 @@ contextBridge.exposeInMainWorld('toolceo', {
 
 // ─── Module management API ────────────────────────────────────────────────────
 contextBridge.exposeInMainWorld('electronAPI', {
+  appVersion: process.env.npm_package_version || require('../package.json').version,
+
   // Status read/write
   readModulesJson:  ()                    => ipcRenderer.invoke('read-modules-json'),
   writeModulesJson: (moduleId, status)    => ipcRenderer.invoke('write-modules-json', moduleId, status),
@@ -251,3 +268,10 @@ contextBridge.exposeInMainWorld('toolceoConfig', {
   backendPort: 8765,
   backendUrl: 'http://127.0.0.1:8765',
 });
+
+// Double-clicking anywhere in the main app window smoothly closes Quick Launch if open.
+if (typeof window !== 'undefined' && !window.location.pathname.endsWith('quick-launch.html')) {
+  window.addEventListener('dblclick', () => {
+    ipcRenderer.invoke('quick-launch:close-if-open');
+  });
+}

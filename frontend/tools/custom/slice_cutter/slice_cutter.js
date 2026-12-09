@@ -28,6 +28,7 @@ import { clearToolFileState }           from '../../../scripts/fileState.js';
 import { pushNotification }             from '../../../scripts/notificationStore.js';
 import { restoreCustomToolsCard }       from '../../../scripts/customTools.js';
 import { resetZoneContent, showProgress, showDownloadBlobCard } from '../../shared/progress.js';
+import { showConfirmModal }           from '../../shared/confirmModal.js';
 
 const _backend    = () => window.TOOLCEO_BACKEND_URL || 'http://127.0.0.1:8765';
 const SLICE_COLOR = '#C49A6C';
@@ -80,7 +81,7 @@ let _resizeObs   = null;
 // Public API
 // ─────────────────────────────────────────────────────────────────────────────
 
-export function handleSliceCutterFilePicked(file) {
+export async function handleSliceCutterFilePicked(file) {
   if (_busy) return;
 
   if (!_acceptedFile(file)) {
@@ -93,9 +94,14 @@ export function handleSliceCutterFilePicked(file) {
   }
 
   if (_sessionId && _assets.length) {
-    if (!window.confirm('Replace the current image and clear all extracted assets?')) {
-      return;
-    }
+    const ok = await showConfirmModal({
+      title: 'Replace Image',
+      message: 'Replace the current image and clear all extracted assets?',
+      detail: 'Loading a new image will discard your unsaved cuts from this session.',
+      confirmLabel: 'Replace',
+      accentColor: SLICE_COLOR,
+    });
+    if (!ok) return;
   }
 
   _injectDropZonePreview(file);
@@ -586,7 +592,10 @@ function _applyZoom() {
   if (_img) {
     _img.style.imageRendering = _zoom > 1.5 ? 'pixelated' : '';
   }
-  if (_zoomLabel) _zoomLabel.textContent = `${Math.round(_zoom * 100)}%`;
+  if (_zoomLabel) {
+    const displayPct = Math.max(0, Math.round(((_zoom / (_minZoom || 1)) - 1) * 100));
+    _zoomLabel.textContent = `${displayPct}%`;
+  }
   if (_zoomOutBtn) _zoomOutBtn.disabled = _zoom <= _minZoom + 0.001;
   if (_zoomInBtn)  _zoomInBtn.disabled  = _zoom >= 7.99;
 }
@@ -709,11 +718,6 @@ function _onPointerUp(e) {
 
     const srcPts = _drawPointsToSource(pts, r);
     if (!_isValidClosedDraw(srcPts)) {
-      pushNotification({
-        type: 'warning',
-        message: 'Draw a closed boundary around an asset to cut',
-        detail: 'Single lines are ignored.',
-      });
       return;
     }
     _extract({ mode: 'draw-cut', points: srcPts });
@@ -723,11 +727,6 @@ function _onPointerUp(e) {
   const srcRect = _selectionToSource(_startClient.x, _startClient.y, e.clientX, e.clientY, r);
   _hideSelection();
   if (srcRect.width < MIN_CROP_PX || srcRect.height < MIN_CROP_PX) {
-    pushNotification({
-      type: 'warning',
-      message: 'Selection is too small',
-      detail: 'Drag a larger rectangle.',
-    });
     return;
   }
   _extract({ mode: 'rectangular-crop', ...srcRect });
@@ -739,7 +738,6 @@ function _onPointerCancel() {
   _drawPoints = [];
   _hideSelection();
   _hideLasso();
-  pushNotification({ type: 'info', message: 'Selection cancelled.' });
 }
 
 function _smoothSvgPath(pts, close = false) {
@@ -858,12 +856,6 @@ async function _extract(payload) {
       body: JSON.stringify({ sessionId: _sessionId, ...payload }),
     });
     if (!res.ok) {
-      const data = await res.json().catch(() => ({}));
-      pushNotification({
-        type: 'error',
-        message: 'Extraction failed',
-        detail: (data.detail && data.detail.error) || `Error ${res.status}`,
-      });
       return;
     }
     const blob = await res.blob();
@@ -878,20 +870,8 @@ async function _extract(payload) {
       url: URL.createObjectURL(blob),
     };
     _assets = _withFilenames([..._assets, asset]);
-    const added = _assets.find((a) => a.id === asset.id) || asset;
-    pushNotification({
-      type: 'success',
-      message: `Added ${added.filename}`,
-      detail: `${added.width}×${added.height} px`,
-      autoDismiss: true,
-    });
     _renderAssets(true);
-  } catch (err) {
-    pushNotification({
-      type: 'error',
-      message: 'Extraction failed',
-      detail: err.message || 'Could not extract asset.',
-    });
+  } catch (_) {
   } finally {
     _setBusy(false);
   }
@@ -918,7 +898,6 @@ function _renderAssets(scrollToLatest = false) {
 
   _assetList.innerHTML = '';
   _assets.forEach((asset) => {
-    const methodLabel = asset.method === 'draw-cut' ? 'Free' : 'Rect';
     const li = document.createElement('li');
     li.className = 'sc-asset-item';
     li.innerHTML = `
@@ -930,7 +909,6 @@ function _renderAssets(scrollToLatest = false) {
           <span class="sc-asset-name">${_esc(asset.filename)}</span>
           <span class="sc-asset-meta">
             <span class="sc-asset-dims">${asset.width}×${asset.height}</span>
-            <span class="sc-asset-badge">${methodLabel}</span>
           </span>
         </span>
       </button>
@@ -1034,7 +1012,16 @@ async function _downloadZip() {
 
 async function _clearSession() {
   if (_busy) return;
-  if (_assets.length && !window.confirm('Clear the current image and all extracted assets?')) return;
+  if (_assets.length) {
+    const ok = await showConfirmModal({
+      title: 'Clear Workspace',
+      message: 'Clear the current image and all extracted assets?',
+      detail: 'All unsaved cuts in this session will be permanently removed.',
+      confirmLabel: 'Clear All',
+      accentColor: SLICE_COLOR,
+    });
+    if (!ok) return;
+  }
   const prev = _sessionId;
   _sessionId = null;
   _clearAssetUrls();
@@ -1089,7 +1076,6 @@ function _onKeyDown(e) {
       _drawPoints = [];
       _hideSelection();
       _hideLasso();
-      pushNotification({ type: 'info', message: 'Selection cancelled.' });
     }
     return;
   }

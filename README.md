@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/icon-readme.png" width="190" height="190" alt="ToolCEO logo"/>
+  <img src="assets/icon-readme.png?v=2" width="190" height="190" alt="ToolCEO logo"/>
 </p>
 
 <h1 align="center">

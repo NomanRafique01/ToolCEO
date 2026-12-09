@@ -263,10 +263,15 @@
       </div>
     </div>
 
-    <div class="version">v3.0.0</div>
+    <div class="version" id="splash-version">v3.0.1</div>
   </div>
 
   <script>
+    // ── Reflect the packaged app version ──
+    if (window.electronAPI && window.electronAPI.appVersion) {
+      document.getElementById('splash-version').textContent = `v${window.electronAPI.appVersion}`;
+    }
+
     // ── Cycling status messages ──
     const messages = ['msg0', 'msg1', 'msg2', 'msg3'];
     let current = 0;
