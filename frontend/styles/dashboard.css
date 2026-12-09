@@ -1424,11 +1424,24 @@
   display: block;
 }
 
-/* Scale the 90×116 sidebar doc thumb down to fit the 32×40 slot.
+/* Scale the 90×116 doc thumb down to fit the 32×40 slot.
    viewBox present → overriding width/height scales it correctly. */
-.file-type-icon--doc .sidebar-doc-thumb-svg {
+.file-type-icon--doc .sidebar-doc-thumb-svg,
+.file-type-icon--doc .win-doc-thumb-icon {
   width: 32px !important;
   height: 40px !important;
+  display: block;
+  flex: 0 0 auto;
+}
+
+.file-type-icon--doc.file-type-icon--img {
+  height: 32px !important;
+  background: #1e293b;
+}
+
+.file-type-icon--doc .win-img-placeholder {
+  width: 32px !important;
+  height: 32px !important;
   display: block;
   flex: 0 0 auto;
 }
