@@ -411,7 +411,7 @@ export function initNavigation() {
     }
   });
 
-  return { activateNav, navigateToTool };
+  return { activateNav, navigateToTool, navigateToModule };
 }
 
 // Called after restoring the original grid so tool-card clicks keep working
