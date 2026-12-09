@@ -199,40 +199,27 @@ try {
   console.error('[prebuild] ⚠ Error cleaning modules:', modErr.message);
 }
 
-// 5. Ensure main_backend.exe exists and is up-to-date with backend/ sources
+// 5. Verify main_backend.exe exists without rebuilding it during `npm run build`
+// (Use `npm run build:backend` or set REBUILD_BACKEND=1 to rebuild the Python backend.)
 try {
   const onedirExe = path.join(rootDir, 'engines', 'python', 'main_backend', 'main_backend.exe');
   const onefileExe = path.join(rootDir, 'engines', 'python', 'main_backend.exe');
   const activeExe = fs.existsSync(onedirExe) ? onedirExe : (fs.existsSync(onefileExe) ? onefileExe : null);
 
-  let backendStale = !activeExe || process.env.REBUILD_BACKEND === '1';
-  if (!backendStale && activeExe) {
-    const exeMtime = fs.statSync(activeExe).mtimeMs;
-    const backendRoot = path.join(rootDir, 'backend');
-    const skipDirs = new Set(['venv', 'build', '__pycache__', '.pytest_cache']);
-    const checkDir = (dir) => {
-      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-        if (entry.isDirectory()) {
-          if (!skipDirs.has(entry.name) && checkDir(path.join(dir, entry.name))) return true;
-        } else if (entry.name.endsWith('.py')) {
-          if (fs.statSync(path.join(dir, entry.name)).mtimeMs > exeMtime) return true;
-        }
-      }
-      return false;
-    };
-    backendStale = checkDir(backendRoot);
-  }
-
-  if (backendStale) {
-    console.log('[prebuild] Building main_backend (--onedir)...');
+  if (process.env.REBUILD_BACKEND === '1') {
+    console.log('[prebuild] REBUILD_BACKEND=1 set; building main_backend (--onedir)...');
     const buildBackendScript = path.join(rootDir, 'scripts', 'build_backend.js');
     const bRes = spawnSync(process.execPath, [buildBackendScript], { stdio: 'inherit' });
     if (bRes.status !== 0) {
       console.error('[prebuild] ⚠ Error building main_backend.exe');
     }
+  } else if (activeExe) {
+    console.log(`[prebuild] ✓ Using existing backend binary (skipping rebuild): ${path.relative(rootDir, activeExe)}`);
+  } else {
+    console.warn('[prebuild] ⚠ main_backend.exe not found. Run "npm run build:backend" if you need to build it.');
   }
 } catch (bErr) {
-  console.warn('[prebuild] ⚠ Could not build backend:', bErr.message);
+  console.warn('[prebuild] ⚠ Could not check backend binary:', bErr.message);
 }
 
 // 6. Ensure standalone micro-extractor (bin/7z.exe, bin/7z.dll) is present
