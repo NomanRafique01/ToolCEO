@@ -26,72 +26,7 @@ const AdmZip    = require('adm-zip');
 const historyDb = require('./database');
 const { spawn, execFile, execFileSync } = require('child_process');
 
-// ─── SQUIRREL WINDOWS INSTALL/UPDATE EVENTS ────────────────────────────────────
-// MUST be the very first thing after imports.
-// electron-builder NSIS fires these events on install / update / uninstall so that
-// the app can create/remove its own Start Menu + Desktop shortcuts.
-// Without this handler the shortcuts are never written and Windows shows nothing.
-if (process.platform === 'win32') {
-  const squirrelCmd = process.argv[1];
-  if (squirrelCmd === '--squirrel-install' || squirrelCmd === '--squirrel-updated') {
-    // Use electron's built-in helper to create shortcuts.
-    try {
-      const { updateElectronApp } = require('update-electron-app'); // optional, may not exist
-    } catch (_) {}
-    // Minimal shell-shortcut creation via native electron API
-    app.setAppUserModelId('com.nythris.toolceo');
-    const target  = process.execPath;
-    const appName = 'ToolCEO';
-    const iconPath = path.join(path.dirname(target), 'resources', 'assets', 'icon.ico');
-    // Create Start Menu shortcut
-    const startMenuDir = path.join(
-      process.env.APPDATA || '',
-      'Microsoft', 'Windows', 'Start Menu', 'Programs'
-    );
-    const desktopDir = path.join(os.homedir(), 'Desktop');
-    [startMenuDir, desktopDir].forEach(dir => {
-      try {
-        const lnk = path.join(dir, `${appName}.lnk`);
-        // Use WSH to create shortcut (no extra deps needed)
-        const vbs = [
-          `Set oShell = WScript.CreateObject("WScript.Shell")`,
-          `Set oShortcut = oShell.CreateShortcut("${lnk.replace(/\\/g, '\\\\')}")`,
-          `oShortcut.TargetPath = "${target.replace(/\\/g, '\\\\')}"`,
-          `oShortcut.WorkingDirectory = "${path.dirname(target).replace(/\\/g, '\\\\')}"`,
-          `oShortcut.Description = "ToolCEO – All-in-one offline file toolkit"`,
-          fs.existsSync(iconPath)
-            ? `oShortcut.IconLocation = "${iconPath.replace(/\\/g, '\\\\')}, 0"`
-            : '',
-          `oShortcut.Save`,
-        ].join('\r\n');
-        const vbsPath = path.join(os.tmpdir(), `toolceo_shortcut_${Date.now()}.vbs`);
-        fs.writeFileSync(vbsPath, vbs);
-        execFileSync('cscript', ['//Nologo', vbsPath], { stdio: 'ignore', windowsHide: true });
-        try { fs.unlinkSync(vbsPath); } catch (_) {}
-      } catch (_) {}
-    });
-    app.quit();
-    process.exit(0);
-  }
-  if (squirrelCmd === '--squirrel-uninstall') {
-    // Remove shortcuts on uninstall
-    const appName = 'ToolCEO';
-    const startMenuDir = path.join(
-      process.env.APPDATA || '',
-      'Microsoft', 'Windows', 'Start Menu', 'Programs'
-    );
-    const desktopDir = path.join(os.homedir(), 'Desktop');
-    [startMenuDir, desktopDir].forEach(dir => {
-      try { fs.unlinkSync(path.join(dir, `${appName}.lnk`)); } catch (_) {}
-    });
-    app.quit();
-    process.exit(0);
-  }
-  if (squirrelCmd === '--squirrel-obsolete') {
-    app.quit();
-    process.exit(0);
-  }
-}
+const APP_USER_MODEL_ID = 'com.nythris.toolceo';
 
 // ─── CONSTANTS ─────────────────────────────────────────────────────────────────
 
@@ -149,7 +84,7 @@ let _exitConfirmed = false;
 // ─── WINDOWS APP USER MODEL ID ───────────────────────────────────────────────
 if (IS_WIN) {
   try {
-    app.setAppUserModelId('com.nythris.toolceo');
+    app.setAppUserModelId(APP_USER_MODEL_ID);
   } catch (_) {}
 }
 
@@ -217,15 +152,7 @@ function queueQuickConvertFiles(paths) {
     const batch = _quickConvertBatch.slice();
     _quickConvertBatch = [];
     if (!batch.length) return;
-    if (quickLaunchWindow && !quickLaunchWindow.isDestroyed()) {
-      const merged = [..._activeQuickLaunchFiles];
-      for (const p of batch) {
-        if (!merged.includes(p)) merged.push(p);
-      }
-      openQuickLaunchWindow(merged);
-    } else {
-      openQuickLaunchWindow(batch);
-    }
+    openQuickLaunchWindow(batch);
   }, 450);
 }
 
@@ -464,10 +391,11 @@ function resolveShortcutIconPath() {
 function syncWindowsStartMenuShortcut() {
   if (!IS_WIN || !app.isPackaged) return;
   try {
+    const appName = app.getName() || path.basename(process.execPath, '.exe');
     const preferredIcon = resolveShortcutIconPath();
     const programsDir = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs');
-    const installerLnk = path.join(programsDir, 'ToolCEO', 'ToolCEO.lnk');
-    const rootLnk = path.join(programsDir, 'ToolCEO.lnk');
+    const installerLnk = path.join(programsDir, appName, `${appName}.lnk`);
+    const rootLnk = path.join(programsDir, `${appName}.lnk`);
 
     // Remove stale Electron.lnk that Windows auto-creates when running dev electron.exe
     const staleElectronLnk = path.join(programsDir, 'Electron.lnk');
@@ -489,7 +417,7 @@ function syncWindowsStartMenuShortcut() {
       const hasValidIcon = existingIcon && fs.existsSync(existingIcon) && norm(existingIcon) === norm(preferredIcon);
       if (
         norm(existing.target) === norm(process.execPath) &&
-        existing.appUserModelId === 'com.nythris.toolceo' &&
+        existing.appUserModelId === APP_USER_MODEL_ID &&
         hasValidIcon
       ) {
         needsUpdate = false;
@@ -501,8 +429,8 @@ function syncWindowsStartMenuShortcut() {
     shell.writeShortcutLink(targetLnk, 'replace', {
       target: process.execPath,
       args: '',
-      appUserModelId: 'com.nythris.toolceo',
-      description: 'ToolCEO - All-in-one offline file toolkit',
+      appUserModelId: APP_USER_MODEL_ID,
+      description: `${appName} - All-in-one offline file toolkit`,
       icon: preferredIcon,
       iconIndex: 0,
       workingDirectory: path.dirname(process.execPath),
@@ -1396,7 +1324,35 @@ ipcMain.handle('exit-confirm:decision', (_event, decision) => {
   return { ok: true };
 });
 
+function smoothCloseQuickLaunchWindow(targetWin = quickLaunchWindow) {
+  if (!targetWin || targetWin.isDestroyed()) return;
+  if (targetWin === quickLaunchWindow) {
+    quickLaunchWindow = null;
+    _activeQuickLaunchFiles = [];
+  }
+  try {
+    if (!targetWin.webContents.isLoading()) {
+      targetWin.webContents.send('quick-launch:smooth-close');
+    } else {
+      targetWin.close();
+      return;
+    }
+  } catch (_) {
+    try { targetWin.close(); } catch (__) {}
+    return;
+  }
+  setTimeout(() => {
+    if (targetWin && !targetWin.isDestroyed()) {
+      try { targetWin.close(); } catch (_) {}
+    }
+  }, 260);
+}
+
 function openQuickLaunchWindow(fileInput = null) {
+  if (quickLaunchWindow && !quickLaunchWindow.isDestroyed()) {
+    smoothCloseQuickLaunchWindow(quickLaunchWindow);
+  }
+
   let rawFiles = fileInput;
   let forcedMode = null;
   if (fileInput && typeof fileInput === 'object' && !Array.isArray(fileInput)) {
@@ -1408,28 +1364,6 @@ function openQuickLaunchWindow(fileInput = null) {
     : (rawFiles ? [rawFiles] : []);
   _activeQuickLaunchFiles = filePaths;
   const primaryFile = filePaths[0] || null;
-
-  if (quickLaunchWindow && !quickLaunchWindow.isDestroyed()) {
-    const sendInit = () => {
-      if (quickLaunchWindow && !quickLaunchWindow.isDestroyed()) {
-        quickLaunchWindow.webContents.send('quick-launch:init', {
-          filePath: _activeQuickLaunchFiles[0] || null,
-          filePaths: _activeQuickLaunchFiles,
-          mode: forcedMode,
-          port: BACKEND_PORT,
-        });
-      }
-    };
-    if (quickLaunchWindow.webContents.isLoading()) {
-      quickLaunchWindow.webContents.once('did-finish-load', sendInit);
-    } else {
-      sendInit();
-    }
-    if (quickLaunchWindow.isMinimized()) quickLaunchWindow.restore();
-    quickLaunchWindow.show();
-    quickLaunchWindow.focus();
-    return;
-  }
 
   const winWidth = 276;
   const winHeight = 276;
@@ -1477,16 +1411,19 @@ function openQuickLaunchWindow(fileInput = null) {
     { query }
   );
 
-  quickLaunchWindow.once('ready-to-show', () => {
-    if (quickLaunchWindow && !quickLaunchWindow.isDestroyed()) {
-      quickLaunchWindow.show();
-      quickLaunchWindow.focus();
+  const createdWin = quickLaunchWindow;
+  createdWin.once('ready-to-show', () => {
+    if (!createdWin.isDestroyed()) {
+      createdWin.show();
+      createdWin.focus();
     }
   });
 
-  quickLaunchWindow.on('closed', () => {
-    quickLaunchWindow = null;
-    _activeQuickLaunchFiles = [];
+  createdWin.on('closed', () => {
+    if (quickLaunchWindow === createdWin) {
+      quickLaunchWindow = null;
+      _activeQuickLaunchFiles = [];
+    }
   });
 }
 
@@ -1530,15 +1467,21 @@ function _getModulesJsonPath() {
   if (fs.existsSync(userJson)) {
     return userJson;
   }
-  const seedJson = app.isPackaged
-    ? path.join(process.resourcesPath, '..', 'modules.json')
-    : path.join(__dirname, '..', 'modules.json');
+  const seedCandidates = app.isPackaged
+    ? [
+        path.join(process.resourcesPath, '..', 'modules.json'),
+        path.join(process.resourcesPath, 'modules.json'),
+      ]
+    : [path.join(__dirname, '..', 'modules.json')];
 
-  if (fs.existsSync(seedJson)) {
-    try {
-      fs.copyFileSync(seedJson, userJson);
-      return userJson;
-    } catch (_) {}
+  for (const seedJson of seedCandidates) {
+    if (fs.existsSync(seedJson)) {
+      try {
+        fs.mkdirSync(path.dirname(userJson), { recursive: true });
+        fs.copyFileSync(seedJson, userJson);
+        return userJson;
+      } catch (_) {}
+    }
   }
   return userJson;
 }
@@ -1933,23 +1876,25 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
   const hasTar = IS_WIN ? fs.existsSync(tarExe) : true;
 
   const sevenZipCandidates = [
-    // 1. Dedicated bundled standalone bin/ in dev and production
-    path.join(__dirname, '..', 'bin', IS_WIN ? '7z.exe' : '7z'),
-    path.join(__dirname, '..', '..', 'bin', IS_WIN ? '7z.exe' : '7z'),
+    // 1. Packaged extraResources bin/ (outside app.asar so spawn() can execute it)
     app.isPackaged ? path.join(process.resourcesPath, 'bin', IS_WIN ? '7z.exe' : '7z') : null,
     app.isPackaged ? path.join(process.resourcesPath, '..', 'bin', IS_WIN ? '7z.exe' : '7z') : null,
+    app.isPackaged ? path.join(process.resourcesPath, 'engines', '7zip', IS_WIN ? '7z.exe' : '7z') : null,
     // 2. Engines directory candidates (if media module or dev engines installed)
     path.join(enginesDir, '7zip', IS_WIN ? '7z.exe' : '7z'),
     path.join(enginesDir, 'media', '7zip', IS_WIN ? '7z.exe' : '7z'),
-    app.isPackaged ? path.join(process.resourcesPath, 'engines', '7zip', IS_WIN ? '7z.exe' : '7z') : null,
-    path.join(__dirname, '..', 'engines', '7zip', IS_WIN ? '7z.exe' : '7z'),
-    path.join(__dirname, '..', 'engines', 'media', '7zip', IS_WIN ? '7z.exe' : '7z'),
-    // 3. Dev node_modules vendor fallback
-    path.join(__dirname, '..', 'node_modules', 'electron-winstaller', 'vendor', IS_WIN ? '7z.exe' : '7z'),
+    // 3. Dedicated bundled standalone bin/ in dev (skip app.asar in packaged builds)
+    !app.isPackaged ? path.join(__dirname, '..', 'bin', IS_WIN ? '7z.exe' : '7z') : null,
+    !app.isPackaged ? path.join(__dirname, '..', '..', 'bin', IS_WIN ? '7z.exe' : '7z') : null,
+    !app.isPackaged ? path.join(__dirname, '..', 'engines', '7zip', IS_WIN ? '7z.exe' : '7z') : null,
+    !app.isPackaged ? path.join(__dirname, '..', 'engines', 'media', '7zip', IS_WIN ? '7z.exe' : '7z') : null,
+    // 4. Dev node_modules vendor fallback
+    !app.isPackaged ? path.join(__dirname, '..', 'node_modules', 'electron-winstaller', 'vendor', IS_WIN ? '7z.exe' : '7z') : null,
   ].filter(Boolean);
 
   let found7z = null;
   for (const c of sevenZipCandidates) {
+    if (c.includes('app.asar') && !c.includes('app.asar.unpacked')) continue;
     if (fs.existsSync(c)) { found7z = c; break; }
   }
 
@@ -2440,6 +2385,68 @@ function _httpsGetFollow(url, headers, redirectsLeft = 5) {
   });
 }
 
+/** Verify actual internet/server reachability using a lightweight HEAD request. */
+function _checkInternetConnection(targetUrl, timeoutMs = 4000) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const finish = (ok) => {
+      if (!settled) {
+        settled = true;
+        resolve(ok);
+      }
+    };
+    try {
+      const req = https.request(
+        targetUrl,
+        { method: 'HEAD', headers: { 'User-Agent': 'ToolCEO/1.0' }, timeout: timeoutMs },
+        (res) => {
+          res.resume();
+          finish(true);
+        }
+      );
+      req.on('timeout', () => {
+        try { req.destroy(); } catch (_) {}
+        finish(false);
+      });
+      req.on('error', () => finish(false));
+      req.end();
+    } catch (_) {
+      finish(false);
+    }
+  });
+}
+
+/** Poll for real internet restoration while a download is paused. */
+function _startReconnectMonitor(moduleId, downloadUrl) {
+  if (!_activeDownload) return;
+  if (_activeDownload.reconnectTimer) {
+    clearInterval(_activeDownload.reconnectTimer);
+    _activeDownload.reconnectTimer = null;
+  }
+  let checking = false;
+  _activeDownload.reconnectTimer = setInterval(async () => {
+    if (!_activeDownload || !_activeDownload.paused || _activeDownload.cancelled) {
+      if (_activeDownload && _activeDownload.reconnectTimer) {
+        clearInterval(_activeDownload.reconnectTimer);
+        _activeDownload.reconnectTimer = null;
+      }
+      return;
+    }
+    if (checking || !net.isOnline()) return;
+    checking = true;
+    const online = await _checkInternetConnection(downloadUrl);
+    checking = false;
+    if (!online || !_activeDownload || !_activeDownload.paused || _activeDownload.cancelled) return;
+    if (_activeDownload.reconnectTimer) {
+      clearInterval(_activeDownload.reconnectTimer);
+      _activeDownload.reconnectTimer = null;
+    }
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('module-download-error', { moduleId, reason: 'connection-restored' });
+    }
+  }, 5000);
+}
+
 // ─── APP READY ────────────────────────────────────────────────────────────────
 
 app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
@@ -2447,7 +2454,7 @@ app.commandLine.appendSwitch('disable-http-cache');
 
 app.whenReady().then(async () => {
   if (IS_WIN) {
-    app.setAppUserModelId('com.nythris.toolceo');
+    app.setAppUserModelId(APP_USER_MODEL_ID);
     syncWindowsStartMenuShortcut();
   }
   // ── Pre-warm qrcode module so first 'generate-qr-code' IPC call ───────────
@@ -2948,8 +2955,8 @@ app.whenReady().then(async () => {
       return { ok: false, reason: 'busy', activeModuleId: _activeInstall.moduleId };
     }
 
-    if (!net.isOnline()) {
-      _notify('No internet connection', 'Please check your network and try again.');
+    if (!net.isOnline() || !(await _checkInternetConnection(downloadUrl))) {
+      _notify('You are currently offline', 'No internet connection.');
       return { ok: false, reason: 'offline' };
     }
 
@@ -2989,6 +2996,10 @@ app.whenReady().then(async () => {
 
     try {
       const { res, req } = await _httpsGetFollow(downloadUrl, { 'User-Agent': 'ToolCEO/1.0' });
+      if (res.statusCode >= 400) {
+        res.resume();
+        throw new Error(`HTTP ${res.statusCode}`);
+      }
       _activeDownload.req = req;
       _activeDownload.total = parseInt(res.headers['content-length'] || '0', 10);
 
@@ -3077,20 +3088,7 @@ app.whenReady().then(async () => {
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send('module-download-error', { moduleId, reason: 'connection-lost', received: _activeDownload.received });
         }
-        if (_activeDownload.reconnectTimer) clearInterval(_activeDownload.reconnectTimer);
-        _activeDownload.reconnectTimer = setInterval(() => {
-          if (!_activeDownload || !_activeDownload.paused) {
-            clearInterval(_activeDownload && _activeDownload.reconnectTimer);
-            return;
-          }
-          if (net.isOnline()) {
-            clearInterval(_activeDownload.reconnectTimer);
-            _activeDownload.reconnectTimer = null;
-            if (mainWindow && !mainWindow.isDestroyed()) {
-              mainWindow.webContents.send('module-download-error', { moduleId, reason: 'connection-restored' });
-            }
-          }
-        }, 5000);
+        _startReconnectMonitor(moduleId, downloadUrl);
         return { ok: false, reason: 'connection-lost', paused: true, activeModuleId: moduleId, received: _activeDownload.received };
       }
       return { ok: false, reason: 'network-error', error: err.message };
@@ -3149,14 +3147,13 @@ app.whenReady().then(async () => {
     if (!net.isOnline()) return { ok: false, reason: 'offline' };
 
     const { moduleId, downloadUrl, tempPath, finalPath, pausedAt } = _activeDownload;
+    if (_activeDownload.reconnectTimer) {
+      clearInterval(_activeDownload.reconnectTimer);
+      _activeDownload.reconnectTimer = null;
+    }
     _activeDownload.paused = false;
     _activeDownload.received = pausedAt;
     _activeDownload.speedSamples = [];
-
-    _notify('Connection restored', 'Resuming download…');
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('module-download-error', { moduleId, reason: 'resuming' });
-    }
 
     let _lastProgressSend = 0;
     const sendProgress = (payload) => {
@@ -3175,6 +3172,14 @@ app.whenReady().then(async () => {
         'Range': `bytes=${pausedAt}-`,
       };
       const { res, req } = await _httpsGetFollow(downloadUrl, resumeHeaders);
+      if (res.statusCode >= 400) {
+        res.resume();
+        throw new Error(`HTTP ${res.statusCode}`);
+      }
+      _notify('Connection restored', 'Resuming download…');
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.send('module-download-error', { moduleId, reason: 'resuming' });
+      }
       _activeDownload.req = req;
       if (res.statusCode === 200) {
         _activeDownload.received = 0;
@@ -3261,20 +3266,7 @@ app.whenReady().then(async () => {
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send('module-download-error', { moduleId, reason: 'connection-lost', received: _activeDownload.received });
         }
-        if (_activeDownload.reconnectTimer) clearInterval(_activeDownload.reconnectTimer);
-        _activeDownload.reconnectTimer = setInterval(() => {
-          if (!_activeDownload || !_activeDownload.paused) {
-            clearInterval(_activeDownload && _activeDownload.reconnectTimer);
-            return;
-          }
-          if (net.isOnline()) {
-            clearInterval(_activeDownload.reconnectTimer);
-            _activeDownload.reconnectTimer = null;
-            if (mainWindow && !mainWindow.isDestroyed()) {
-              mainWindow.webContents.send('module-download-error', { moduleId, reason: 'connection-restored' });
-            }
-          }
-        }, 5000);
+        _startReconnectMonitor(moduleId, downloadUrl);
       }
       return { ok: false, reason: 'connection-lost', paused: true };
     }
@@ -3483,9 +3475,18 @@ app.whenReady().then(async () => {
     return { ok: true };
   });
 
-  ipcMain.handle('quick-launch:close', () => {
+  ipcMain.handle('quick-launch:close', (event) => {
+    const senderWin = BrowserWindow.fromWebContents(event.sender);
+    const target = (senderWin && !senderWin.isDestroyed()) ? senderWin : quickLaunchWindow;
+    if (target && !target.isDestroyed()) {
+      target.close();
+    }
+    return { ok: true };
+  });
+
+  ipcMain.handle('quick-launch:close-if-open', () => {
     if (quickLaunchWindow && !quickLaunchWindow.isDestroyed()) {
-      quickLaunchWindow.close();
+      smoothCloseQuickLaunchWindow(quickLaunchWindow);
     }
     return { ok: true };
   });
@@ -3515,6 +3516,40 @@ app.whenReady().then(async () => {
     }
     if (quickLaunchWindow && !quickLaunchWindow.isDestroyed()) {
       quickLaunchWindow.close();
+    }
+    return { ok: true };
+  });
+
+  ipcMain.handle('quick-launch:open-module', (event, { moduleId, toolLabel } = {}) => {
+    if (!moduleId) return { ok: false };
+    if (!backendProcess || backendProcess.killed) {
+      startBackend();
+    }
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      createWindow();
+    }
+    const deliver = () => {
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        if (mainWindow.isMinimized()) mainWindow.restore();
+        mainWindow.show();
+        mainWindow.focus();
+        mainWindow.webContents.send('quick-launch:open-module', {
+          moduleId,
+          toolLabel: toolLabel || null,
+        });
+      }
+    };
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.webContents.isLoading()) {
+        mainWindow.webContents.once('did-finish-load', () => setTimeout(deliver, 250));
+      } else {
+        deliver();
+      }
+    }
+    const senderWin = BrowserWindow.fromWebContents(event.sender);
+    const target = (senderWin && !senderWin.isDestroyed()) ? senderWin : quickLaunchWindow;
+    if (target && !target.isDestroyed()) {
+      smoothCloseQuickLaunchWindow(target);
     }
     return { ok: true };
   });
@@ -3565,6 +3600,19 @@ app.whenReady().then(async () => {
     }
   });
 
+  const QUICK_LAUNCH_CATEGORY_MAP = {
+    pdf: 'document', docx: 'document', doc: 'document', pptx: 'document', ppt: 'document',
+    xlsx: 'document', xls: 'document', odt: 'document', odp: 'document', ods: 'document',
+    txt: 'document', rtf: 'document', html: 'document', htm: 'document', md: 'document',
+    jpg: 'image', jpeg: 'image', png: 'image', webp: 'image', svg: 'image', bmp: 'image',
+    tiff: 'image', tif: 'image', heic: 'image', heif: 'image', gif: 'image', ico: 'image', avif: 'image',
+    mp3: 'audio', wav: 'audio', flac: 'audio', aac: 'audio', ogg: 'audio', wma: 'audio', m4a: 'audio', opus: 'audio',
+    mp4: 'video', webm: 'video', avi: 'video', mkv: 'video', mov: 'video', flv: 'video', wmv: 'video',
+    epub: 'ebook', mobi: 'ebook', azw3: 'ebook', fb2: 'ebook',
+    zip: 'archive', rar: 'archive', '7z': 'archive', tar: 'archive', gz: 'archive',
+    csv: 'data', json: 'data', xml: 'data', yaml: 'data', yml: 'data', sql: 'data',
+  };
+
   ipcMain.handle('quick-launch:save-output', (_event, { inputFilePath, outputFilename, base64Data }) => {
     try {
       if (!inputFilePath || !outputFilename || !base64Data) {
@@ -3581,6 +3629,36 @@ app.whenReady().then(async () => {
       }
       const buf = Buffer.from(base64Data, 'base64');
       fs.writeFileSync(destPath, buf);
+
+      try {
+        const origName = path.basename(inputFilePath);
+        const inExt = path.extname(origName).replace('.', '').toLowerCase();
+        const actualName = path.basename(destPath);
+        const actualExt = path.extname(actualName).replace('.', '').toLowerCase();
+        const category = QUICK_LAUNCH_CATEGORY_MAP[inExt] || QUICK_LAUNCH_CATEGORY_MAP[actualExt] || 'document';
+        const recordPayload = {
+          original_filename: origName,
+          input_format: inExt || actualExt,
+          output_filename: actualName,
+          output_format: actualExt,
+          output_path: destPath,
+          file_size_bytes: buf.length,
+          category,
+          status: 'success',
+          error_message: null,
+        };
+        const record = historyDb.addConversion(recordPayload);
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('conversion-recorded', {
+            ...recordPayload,
+            id: record.id,
+            converted_at: new Date().toISOString(),
+          });
+        }
+      } catch (dbErr) {
+        console.warn('[quick-launch] Failed to record conversion in history:', dbErr.message);
+      }
+
       return { ok: true, savedPath: destPath };
     } catch (err) {
       return { ok: false, error: err.message };
