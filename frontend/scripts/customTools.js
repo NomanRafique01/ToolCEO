@@ -25,10 +25,10 @@ export const SLICE_CUTTER_TOOL = {
   mainText: 'Drop an image to start slicing',
   subText:  'or click to browse',
   tag:      'Custom',
-  icon: `<svg width="26" height="26" viewBox="0 0 22 22" fill="none">
-    <line x1="4" y1="4" x2="18" y2="18" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-    <path d="M4 4 L7 10 L4 16" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-    <line x1="8" y1="11" x2="18" y2="11" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="2 2"/>
+  icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+    <rect x="2" y="2" width="12" height="12" rx="1.4" stroke="currentColor" stroke-width="1.3"/>
+    <line x1="6.5" y1="2" x2="6.5" y2="14" stroke="currentColor" stroke-width="1.1" stroke-dasharray="2 1.5"/>
+    <line x1="2" y1="8" x2="14" y2="8" stroke="currentColor" stroke-width="1.1" stroke-dasharray="2 1.5"/>
   </svg>`,
   desc:     'Precision slice & cut utility',
   ext:      null,
@@ -79,10 +79,10 @@ export function renderCustomTools(container, activateNav) {
            aria-label="Slice Cutter — Precision slice &amp; cut utility">
         <div class="fmt-card-top">
           <div class="fmt-icon-box">
-            <svg width="22" height="22" viewBox="0 0 22 22" fill="none">
-              <line x1="4" y1="4" x2="18" y2="18" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
-              <path d="M4 4 L7 10 L4 16" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-              <line x1="8" y1="11" x2="18" y2="11" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-dasharray="2 2"/>
+            <svg width="22" height="22" viewBox="0 0 16 16" fill="none">
+              <rect x="2" y="2" width="12" height="12" rx="1.4" stroke="currentColor" stroke-width="1.3"/>
+              <line x1="6.5" y1="2" x2="6.5" y2="14" stroke="currentColor" stroke-width="1.1" stroke-dasharray="2 1.5"/>
+              <line x1="2" y1="8" x2="14" y2="8" stroke="currentColor" stroke-width="1.1" stroke-dasharray="2 1.5"/>
             </svg>
           </div>
           <span class="fmt-arrow">›</span>

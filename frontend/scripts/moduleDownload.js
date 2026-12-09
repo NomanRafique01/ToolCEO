@@ -105,7 +105,8 @@ export function syncActiveDownload(activeDl) {
   }
 
   if (_paused) {
-    _showStatusMsg('Connection lost — download paused. Waiting for connection…', false);
+    _hideStatusMsg();
+    pushNotification({ type: 'warning', message: 'Connection lost — download paused. Waiting for connection…' });
     _showResumeButton();
   }
 }
@@ -120,6 +121,14 @@ export function startModuleDownload(mod) {
     return;
   }
   if (!window.electronAPI || !window.electronAPI.startModuleDownload) return;
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    pushNotification({
+      type: 'error',
+      message: 'You are currently offline. No internet connection.',
+    });
+    return;
+  }
 
   _cancelRequested = false;
   _active = true;
@@ -139,7 +148,7 @@ export function startModuleDownload(mod) {
         if (result && result.reason === 'offline') {
           pushNotification({
             type: 'error',
-            message: 'No internet connection. Please check your network and try again.',
+            message: 'You are currently offline. No internet connection.',
           });
           _hidePanel();
           _active = false;
@@ -151,7 +160,8 @@ export function startModuleDownload(mod) {
           pushNotification({ type: 'warning', message: 'Another operation is already in progress.' });
         } else if (result && (result.reason === 'connection-lost' || result.paused)) {
           _paused = true;
-          _showStatusMsg('Connection lost — download paused. Waiting for connection…', false);
+          _hideStatusMsg();
+          pushNotification({ type: 'warning', message: 'Connection lost — download paused. Waiting for connection…' });
           _showResumeButton();
         } else if (result && result.reason !== 'cancelled') {
           pushNotification({
@@ -193,6 +203,14 @@ export function startModuleInstall(mod) {
     return;
   }
   if (!window.electronAPI || !window.electronAPI.startModuleInstall) return;
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    pushNotification({
+      type: 'error',
+      message: 'You are currently offline. No internet connection.',
+    });
+    return;
+  }
 
   _cancelRequested = false;
   _active = true;
@@ -580,18 +598,20 @@ export function initModuleDownloadPanel() {
 
     if (reason === 'connection-lost') {
       _paused = true;
-      _showStatusMsg('Connection lost — download paused. Waiting for connection…', false);
+      _hideStatusMsg();
+      pushNotification({ type: 'warning', message: 'Connection lost — download paused. Waiting for connection…' });
       _showResumeButton();
       const panel = document.getElementById('mod-dl-panel');
       if (panel) panel.classList.add('mod-dl-panel--visible');
-    } else if (reason === 'connection-restored' || reason === 'resuming') {
+    } else if (reason === 'connection-restored') {
+      if (window.electronAPI.resumeModuleDownload) {
+        window.electronAPI.resumeModuleDownload();
+      }
+    } else if (reason === 'resuming') {
       _paused = false;
       _hideStatusMsg();
       _showCancelOnly();
       pushNotification({ type: 'info', message: 'Connection restored. Resuming download…', autoDismiss: true });
-      if (reason === 'connection-restored' && window.electronAPI.resumeModuleDownload) {
-        window.electronAPI.resumeModuleDownload();
-      }
     } else if (reason === 'offline') {
       pushNotification({ type: 'error', message: 'No internet connection. Please check your network.' });
       _hidePanel();
@@ -634,10 +654,6 @@ export function initModuleDownloadPanel() {
   // Online / offline
   window.addEventListener('online', () => {
     if (_active && _paused && _currentPhase === 'downloading') {
-      _paused = false;
-      _hideStatusMsg();
-      _showCancelOnly();
-      pushNotification({ type: 'info', message: 'Connection restored. Resuming download…', autoDismiss: true });
       if (window.electronAPI && window.electronAPI.resumeModuleDownload) {
         window.electronAPI.resumeModuleDownload();
       }
@@ -647,7 +663,8 @@ export function initModuleDownloadPanel() {
   window.addEventListener('offline', () => {
     if (_active && !_paused && _currentPhase === 'downloading') {
       _paused = true;
-      _showStatusMsg('Connection lost — download paused. Waiting for connection…', false);
+      _hideStatusMsg();
+      pushNotification({ type: 'warning', message: 'Connection lost — download paused. Waiting for connection…' });
       _showResumeButton();
     }
   });
@@ -861,11 +878,12 @@ function _showResumeButton() {
 
   actions.querySelector('#mod-dl-resume-btn').addEventListener('click', () => {
     if (window.electronAPI && window.electronAPI.resumeModuleDownload) {
-      window.electronAPI.resumeModuleDownload();
+      Promise.resolve(window.electronAPI.resumeModuleDownload()).then((res) => {
+        if (res && !res.ok && res.reason === 'offline') {
+          pushNotification({ type: 'warning', message: 'Connection lost — download paused. Waiting for connection…' });
+        }
+      });
     }
-    _paused = false;
-    _hideStatusMsg();
-    _showCancelOnly();
   });
 }
 

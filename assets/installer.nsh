@@ -6,7 +6,11 @@
   # smoothly once from left to right (0% -> 100%) without Nsis7z resetting it,
   # and streams each extracted filename above the progress bar like Inno Setup.
   !ifndef APP_BUILD_DIR
-    !define APP_BUILD_DIR "${PROJECT_DIR}\dist\win-unpacked"
+    !if /FileExists "${PROJECT_DIR}\dist\${VERSION}\win-unpacked\*"
+      !define APP_BUILD_DIR "${PROJECT_DIR}\dist\${VERSION}\win-unpacked"
+    !else
+      !define APP_BUILD_DIR "${PROJECT_DIR}\dist\win-unpacked"
+    !endif
   !endif
 
   Var TaskStartMenuShortcut
@@ -24,7 +28,14 @@
   !macro customWelcomePage
     !define MUI_WELCOMEPAGE_TITLE "Welcome to the ToolCEO Setup Wizard"
     !define MUI_WELCOMEPAGE_TEXT "This will install ToolCEO on your computer.$\r$\n$\r$\nToolCEO is an all-in-one offline toolkit for private local file conversion and document utilities.$\r$\n$\r$\nClick Next to continue, or Cancel to exit Setup."
+    !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipWelcomeIfInner
     !insertmacro MUI_PAGE_WELCOME
+
+    Function SkipWelcomeIfInner
+      ${If} ${UAC_IsInnerInstance}
+        Abort
+      ${EndIf}
+    FunctionEnd
   !macroend
 
   !macro customPageAfterChangeDir
@@ -156,12 +167,23 @@ Function ReadyPageCreate
 !endif
 
 !macro customHeader
+  CRCCheck off
+  ManifestDPIAware true
+  ManifestSupportedOS all
   BrandingText "ToolCEO Desktop Toolkit"
   ShowInstDetails nevershow
   ShowUninstDetails nevershow
 
   !define MUI_ABORTWARNING
   !define MUI_UNABORTWARNING
+  !ifndef MUI_WELCOMEFINISHPAGE_BITMAP_STRETCH
+    !define MUI_WELCOMEFINISHPAGE_BITMAP_STRETCH AspectFitHeight
+  !endif
+  !ifndef MUI_HEADERIMAGE_BITMAP_STRETCH
+    !define MUI_HEADERIMAGE_BITMAP_STRETCH AspectFitHeight
+  !endif
+  !define MUI_WELCOMEPAGE_TITLE_3LINES
+  !define MUI_FINISHPAGE_TITLE_3LINES
   !define MUI_FINISHPAGE_TITLE "Completing the ToolCEO Setup Wizard"
   !define MUI_FINISHPAGE_TEXT "Setup has finished installing ToolCEO on your computer. The application may be launched by selecting the installed shortcuts.$\r$\n$\r$\nClick Finish to exit Setup."
   !define MUI_UNWELCOMEPAGE_TITLE "Uninstall ToolCEO"
@@ -179,11 +201,6 @@ Function ReadyPageCreate
   StrCpy $TaskDesktopShortcut "1"
   StrCpy $TaskQuickLaunch "1"
   StrCpy $TaskFirewallRule "1"
-
-  # Terminate any running background backend or app instances before setup starts.
-  # This prevents locked files (.exe/.dll) from triggering retry loops during installation.
-  nsExec::Exec 'taskkill /F /IM "main_backend.exe" /T'
-  nsExec::Exec 'taskkill /F /IM "ToolCEO.exe" /T'
 !macroend
 
 !macro customCheckAppRunning
@@ -197,6 +214,38 @@ Function ReadyPageCreate
   DetailPrint "Preparing to install ToolCEO..."
 !macroend
 
+!macro _PurgeAppShortcuts
+  SetShellVarContext all
+  WinShell::UninstShortcut "$SMPROGRAMS\${SHORTCUT_NAME}.lnk"
+  WinShell::UninstShortcut "$SMPROGRAMS\${SHORTCUT_NAME}\${SHORTCUT_NAME}.lnk"
+  WinShell::UninstShortcut "$DESKTOP\${SHORTCUT_NAME}.lnk"
+  Delete "$SMPROGRAMS\${SHORTCUT_NAME}.lnk"
+  RMDir /r "$SMPROGRAMS\${SHORTCUT_NAME}"
+  Delete "$DESKTOP\${SHORTCUT_NAME}.lnk"
+  Delete "$STARTMENU\${SHORTCUT_NAME}.lnk"
+  SetShellVarContext current
+  WinShell::UninstShortcut "$SMPROGRAMS\${SHORTCUT_NAME}.lnk"
+  WinShell::UninstShortcut "$SMPROGRAMS\${SHORTCUT_NAME}\${SHORTCUT_NAME}.lnk"
+  WinShell::UninstShortcut "$DESKTOP\${SHORTCUT_NAME}.lnk"
+  WinShell::UninstShortcut "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\${SHORTCUT_NAME}.lnk"
+  WinShell::UninstShortcut "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\StartMenu\${SHORTCUT_NAME}.lnk"
+  Delete "$SMPROGRAMS\${SHORTCUT_NAME}.lnk"
+  RMDir /r "$SMPROGRAMS\${SHORTCUT_NAME}"
+  Delete "$DESKTOP\${SHORTCUT_NAME}.lnk"
+  Delete "$STARTMENU\${SHORTCUT_NAME}.lnk"
+  Delete "$QUICKLAUNCH\${SHORTCUT_NAME}.lnk"
+  Delete "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\${SHORTCUT_NAME}.lnk"
+  Delete "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\StartMenu\${SHORTCUT_NAME}.lnk"
+  System::Call 'shell32.dll::SHChangeNotify(i 0x00001000, i 0x0005, w "$SMPROGRAMS", p 0)'
+  System::Call 'shell32.dll::SHChangeNotify(i 0x00001000, i 0x0005, w "$DESKTOP", p 0)'
+!macroend
+
+!macro _RefreshShellIconCache
+  nsExec::Exec 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "Get-ChildItem \"$$env:LOCALAPPDATA\Packages\Microsoft.Windows.Search_*\LocalState\AppIconCache\",\"$$env:LOCALAPPDATA\Packages\Microsoft.Windows.Cortana_*\LocalState\AppIconCache\" -Recurse -ErrorAction SilentlyContinue | Where-Object { -not $$_.PSIsContainer -and ($$_.Name -like \"*toolceo*\" -or $$_.Name -like \"*nythris*\") } | Remove-Item -Force -ErrorAction SilentlyContinue"'
+  System::Call 'shell32.dll::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+  nsExec::Exec 'ie4uinit.exe -show'
+!macroend
+
 !macro customInstall
   SetDetailsView hide
   SetDetailsPrint textonly
@@ -208,55 +257,45 @@ Function ReadyPageCreate
     nsExec::Exec 'netsh advfirewall firewall add rule name="ToolCEO Backend" dir=in action=allow program="$INSTDIR\resources\engines\python\main_backend.exe" enable=yes'
   ${EndIf}
 
-  # Purge any old/stale ToolCEO shortcuts from previous installs (both subfolder and root, current and all users)
-  SetShellVarContext all
-  WinShell::UninstShortcut "$SMPROGRAMS\ToolCEO.lnk"
-  WinShell::UninstShortcut "$SMPROGRAMS\ToolCEO\ToolCEO.lnk"
-  Delete "$SMPROGRAMS\ToolCEO.lnk"
-  RMDir /r "$SMPROGRAMS\ToolCEO"
-  Delete "$DESKTOP\ToolCEO.lnk"
-  SetShellVarContext current
-  WinShell::UninstShortcut "$SMPROGRAMS\ToolCEO.lnk"
-  WinShell::UninstShortcut "$SMPROGRAMS\ToolCEO\ToolCEO.lnk"
-  Delete "$SMPROGRAMS\ToolCEO.lnk"
-  RMDir /r "$SMPROGRAMS\ToolCEO"
-  Delete "$DESKTOP\ToolCEO.lnk"
-  Delete "$QUICKLAUNCH\ToolCEO.lnk"
-  Delete "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\ToolCEO.lnk"
+  # Purge any old/stale shortcuts and pins from previous installs (current and all users)
+  !insertmacro _PurgeAppShortcuts
 
-  # Use a versioned icon filename so Windows IconCache never serves an old cached icon
+  # Use a unique per-install icon filename so Windows IconCache never serves an old cached icon
   Delete "$INSTDIR\app_icon_*.ico"
+  System::Call 'kernel32::GetTickCount() i .r1'
   ${If} ${FileExists} "$INSTDIR\icon.ico"
-    CopyFiles /SILENT "$INSTDIR\icon.ico" "$INSTDIR\app_icon_${VERSION}.ico"
+    CopyFiles /SILENT "$INSTDIR\icon.ico" "$INSTDIR\app_icon_${VERSION}_$1.ico"
   ${EndIf}
-  StrCpy $0 "$INSTDIR\ToolCEO.exe"
-  ${If} ${FileExists} "$INSTDIR\app_icon_${VERSION}.ico"
-    StrCpy $0 "$INSTDIR\app_icon_${VERSION}.ico"
+  StrCpy $0 "$INSTDIR\${APP_FILENAME}.exe"
+  ${If} ${FileExists} "$INSTDIR\app_icon_${VERSION}_$1.ico"
+    StrCpy $0 "$INSTDIR\app_icon_${VERSION}_$1.ico"
   ${EndIf}
 
   # Create fresh Start Menu shortcut with matching AppUserModelId and uncached icon
   SetOutPath "$INSTDIR"
   ${If} $TaskStartMenuShortcut == "1"
-    CreateShortCut "$SMPROGRAMS\ToolCEO.lnk" "$INSTDIR\ToolCEO.exe" "" "$0" 0 SW_SHOWNORMAL "" "ToolCEO - All-in-one offline file toolkit"
+    CreateShortCut "$SMPROGRAMS\${SHORTCUT_NAME}.lnk" "$INSTDIR\${APP_FILENAME}.exe" "" "$0" 0 SW_SHOWNORMAL "" "${APP_DESCRIPTION}"
     ClearErrors
     !ifdef APP_ID
-      WinShell::SetLnkAUMI "$SMPROGRAMS\ToolCEO.lnk" "${APP_ID}"
+      WinShell::SetLnkAUMI "$SMPROGRAMS\${SHORTCUT_NAME}.lnk" "${APP_ID}"
     !else
-      WinShell::SetLnkAUMI "$SMPROGRAMS\ToolCEO.lnk" "com.nythris.toolceo"
+      WinShell::SetLnkAUMI "$SMPROGRAMS\${SHORTCUT_NAME}.lnk" "com.nythris.toolceo"
     !endif
-    System::Call 'shell32.dll::SHChangeNotify(i 0x00000002, i 0x0005, w "$SMPROGRAMS\ToolCEO.lnk", p 0)'
+    System::Call 'shell32.dll::SHChangeNotify(i 0x00000002, i 0x0005, w "$SMPROGRAMS\${SHORTCUT_NAME}.lnk", p 0)'
     System::Call 'shell32.dll::SHChangeNotify(i 0x00001000, i 0x0005, w "$SMPROGRAMS", p 0)'
   ${EndIf}
 
   # Respect the user's Desktop shortcut choice from the Additional Tasks page.
   ${If} $TaskDesktopShortcut == "1"
-    CreateShortCut "$DESKTOP\ToolCEO.lnk" "$INSTDIR\ToolCEO.exe" "" "$0" 0 SW_SHOWNORMAL "" "ToolCEO - All-in-one offline file toolkit"
+    CreateShortCut "$DESKTOP\${SHORTCUT_NAME}.lnk" "$INSTDIR\${APP_FILENAME}.exe" "" "$0" 0 SW_SHOWNORMAL "" "${APP_DESCRIPTION}"
     ClearErrors
     !ifdef APP_ID
-      WinShell::SetLnkAUMI "$DESKTOP\ToolCEO.lnk" "${APP_ID}"
+      WinShell::SetLnkAUMI "$DESKTOP\${SHORTCUT_NAME}.lnk" "${APP_ID}"
     !else
-      WinShell::SetLnkAUMI "$DESKTOP\ToolCEO.lnk" "com.nythris.toolceo"
+      WinShell::SetLnkAUMI "$DESKTOP\${SHORTCUT_NAME}.lnk" "com.nythris.toolceo"
     !endif
+    System::Call 'shell32.dll::SHChangeNotify(i 0x00000002, i 0x0005, w "$DESKTOP\${SHORTCUT_NAME}.lnk", p 0)'
+    System::Call 'shell32.dll::SHChangeNotify(i 0x00001000, i 0x0005, w "$DESKTOP", p 0)'
   ${EndIf}
 
   # Ensure Uninstall registry entry has InstallLocation and uncached DisplayIcon for Start Menu Uninstall
@@ -328,10 +367,8 @@ Function ReadyPageCreate
     WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.webp\shell\ToolCEOConvert\command" "" '"$INSTDIR\ToolCEO.exe" --quick-convert "%1"'
   ${EndIf}
 
-  # Refresh Windows Shell and Windows Search icon caches so old ToolCEO icons never linger
-  nsExec::Exec 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "Get-ChildItem \"$$env:LOCALAPPDATA\Packages\Microsoft.Windows.Search_*\LocalState\AppIconCache\",\"$$env:LOCALAPPDATA\Packages\Microsoft.Windows.Cortana_*\LocalState\AppIconCache\" -Recurse -ErrorAction SilentlyContinue | Where-Object { -not $$_.PSIsContainer -and ($$_.Name -like \"*toolceo*\" -or $$_.Name -like \"*nythris*\") } | Remove-Item -Force -ErrorAction SilentlyContinue"'
-  System::Call 'shell32.dll::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
-  nsExec::Exec 'ie4uinit.exe -show'
+  # Refresh Windows Shell and Windows Search icon caches so old icons never linger
+  !insertmacro _RefreshShellIconCache
 !macroend
 
 !macro customUnInit
@@ -340,31 +377,17 @@ Function ReadyPageCreate
 
   # Stop backend and app before uninstalling so files are cleanly removed
   nsExec::Exec 'taskkill /F /IM "main_backend.exe" /T'
-  nsExec::Exec 'taskkill /F /IM "ToolCEO.exe" /T'
+  nsExec::Exec 'taskkill /F /IM "${APP_FILENAME}.exe" /T'
 !macroend
 
 !macro customUnInstall
   SetDetailsPrint textonly
   SetDetailsView hide
-  DetailPrint "Removing ToolCEO..."
-  # Clean up shortcuts, firewall rule, PDF context menu, and icon cache on uninstall
-  SetShellVarContext all
-  WinShell::UninstShortcut "$SMPROGRAMS\ToolCEO.lnk"
-  WinShell::UninstShortcut "$SMPROGRAMS\ToolCEO\ToolCEO.lnk"
-  WinShell::UninstShortcut "$DESKTOP\ToolCEO.lnk"
-  Delete "$SMPROGRAMS\ToolCEO.lnk"
-  RMDir /r "$SMPROGRAMS\ToolCEO"
-  Delete "$DESKTOP\ToolCEO.lnk"
-  SetShellVarContext current
-  WinShell::UninstShortcut "$SMPROGRAMS\ToolCEO.lnk"
-  WinShell::UninstShortcut "$SMPROGRAMS\ToolCEO\ToolCEO.lnk"
-  WinShell::UninstShortcut "$DESKTOP\ToolCEO.lnk"
-  Delete "$SMPROGRAMS\ToolCEO.lnk"
-  RMDir /r "$SMPROGRAMS\ToolCEO"
-  Delete "$DESKTOP\ToolCEO.lnk"
-  Delete "$QUICKLAUNCH\ToolCEO.lnk"
-  Delete "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\ToolCEO.lnk"
+  DetailPrint "Removing ${SHORTCUT_NAME}..."
+  # Clean up shortcuts, pins, firewall rule, context menu, and icon cache on uninstall
+  !insertmacro _PurgeAppShortcuts
   Delete "$INSTDIR\app_icon_*.ico"
+  Delete "$INSTDIR\icon.ico"
   nsExec::Exec 'netsh advfirewall firewall delete rule name="ToolCEO Backend"'
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\ToolCEOConvert"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.ppt\shell\ToolCEOConvert"
@@ -376,6 +399,5 @@ Function ReadyPageCreate
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.jpeg\shell\ToolCEOConvert"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.svg\shell\ToolCEOConvert"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.webp\shell\ToolCEOConvert"
-  System::Call 'shell32.dll::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
-  nsExec::Exec 'ie4uinit.exe -show'
+  !insertmacro _RefreshShellIconCache
 !macroend
