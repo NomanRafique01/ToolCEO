@@ -526,7 +526,7 @@ export async function renderModules(container, activateNav) {
 
     pushNotification({
       type: 'warning',
-      message: `You tried to open ${toolLabel}. This tool requires the ${modName} to be installed.`,
+      message: `Please download ${modName} in order to use ${toolLabel}.`,
       detail: `Download and install the ${modName} below to access this and ${toolCount} other conversion tools.`,
       autoDismiss: true,
     });
