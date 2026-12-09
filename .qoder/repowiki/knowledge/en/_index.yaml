@@ -1,0 +1,25 @@
+# 知识卡导出索引文件
+schema_version: 1
+locale: en
+commit: 3d10a8463bd3bc7302fd1c57a2df5c47f1a9b3cc
+branch: featurephone/v3.0.0
+exported_at: "2026-11-22T23:33:10Z"
+modules:
+    root:
+        dir_name: ToolCEO Desktop App Shell & Build Config
+        title: ToolCEO Desktop App Shell & Build Config
+        scope:
+            - README.md
+            - AGENTS.md
+            - CLAUDE.md
+            - GEMINI.md
+            - .gitignore
+            - package.json
+            - package-lock.json
+            - build-info.json
+            - modules.json
+            - start.js
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []

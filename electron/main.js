@@ -64,6 +64,8 @@ let quickLaunchWindow = null;
 let notifyBannerWindow = null;
 let exitConfirmDesktopWindow = null;
 let backendProcess = null;
+let _allowWindowClose = false;
+let _closeHandshakePending = false;
 
 /** .tceo path queued before the window was ready (cold-start or second-instance). */
 let _pendingVaultFile = null;
@@ -394,6 +396,10 @@ function syncWindowsStartMenuShortcut() {
     const programsDir = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs');
     const installerLnk = path.join(programsDir, appName, `${appName}.lnk`);
     const rootLnk = path.join(programsDir, `${appName}.lnk`);
+
+    // Remove stale Electron.lnk that Windows auto-creates when running dev electron.exe
+    const staleElectronLnk = path.join(programsDir, 'Electron.lnk');
+    try { if (fs.existsSync(staleElectronLnk)) fs.unlinkSync(staleElectronLnk); } catch (_) {}
 
     // Only update an existing Start Menu shortcut; do not recreate one if the user opted out.
     if (!fs.existsSync(installerLnk) && !fs.existsSync(rootLnk)) return;
@@ -788,13 +794,64 @@ async function registerFileAssociation() {
 
 const BACKEND_PORT = process.env.TOOLCEO_PORT ? parseInt(process.env.TOOLCEO_PORT, 10) : 8765;
 const BACKEND_URL = `http://127.0.0.1:${BACKEND_PORT}`;
+let _backendStartPromise = null;
+
+function _isBackendProcessAlive() {
+  return Boolean(backendProcess && !backendProcess.killed && backendProcess.exitCode === null);
+}
+
+function stopIncompatibleWindowsBackend() {
+  if (!IS_WIN) return false;
+
+  try {
+    const netstat = execFileSync('netstat', ['-ano', '-p', 'tcp'], {
+      encoding: 'utf8',
+      windowsHide: true,
+    });
+    const listeningPids = new Set();
+
+    for (const line of netstat.split(/\r?\n/)) {
+      const match = line.trim().match(/^TCP\s+(\S+)\s+\S+\s+LISTENING\s+(\d+)$/i);
+      if (!match) continue;
+      const localAddress = match[1];
+      if (localAddress.endsWith(`:${BACKEND_PORT}`)) listeningPids.add(match[2]);
+    }
+
+    for (const pid of listeningPids) {
+      const task = execFileSync('tasklist', ['/fi', `PID eq ${pid}`, '/fo', 'csv', '/nh'], {
+        encoding: 'utf8',
+        windowsHide: true,
+      });
+      if (!/"main_backend\.exe"/i.test(task)) continue;
+
+      console.warn(`[backend] Replacing incompatible ToolCEO backend on port ${BACKEND_PORT} (pid ${pid}).`);
+      execFileSync('taskkill', ['/pid', pid, '/f', '/t'], {
+        stdio: 'ignore',
+        windowsHide: true,
+      });
+      return true;
+    }
+  } catch (err) {
+    console.warn('[backend] Could not inspect an incompatible backend:', err.message);
+  }
+
+  return false;
+}
 
 function startBackend() {
   // ── Manual backend override ───────────────────────────────────────────────
   // Set TOOLCEO_MANUAL_BACKEND=1 to skip auto-spawn (e.g. you started uvicorn manually).
   if (process.env.TOOLCEO_MANUAL_BACKEND === '1') {
     console.log(`[backend] TOOLCEO_MANUAL_BACKEND=1 set — skipping auto-spawn, assuming backend on ${BACKEND_URL}`);
-    return;
+    return Promise.resolve(true);
+  }
+
+  if (_isBackendProcessAlive()) {
+    return Promise.resolve(true);
+  }
+
+  if (_backendStartPromise) {
+    return _backendStartPromise;
   }
 
   // ── Check if backend already running on port BACKEND_PORT ───────────────────
@@ -812,23 +869,41 @@ function startBackend() {
       res.on('end', () => {
         try {
           const json = JSON.parse(body);
-          resolve(Boolean(json && json.status === 'ok'));
+          resolve(Boolean(json && json.status === 'ok' && json.mobile_transfer_api === true));
         } catch (_) {
           resolve(false);
         }
       });
     });
     req.on('error', () => resolve(false));
-    req.setTimeout(2000, () => { req.destroy(); resolve(false); });
+    req.setTimeout(500, () => { req.destroy(); resolve(false); });
   });
 
-  checkAlreadyRunning().then((alreadyUp) => {
-    if (alreadyUp) {
-      console.log(`[backend] Backend already running on port ${BACKEND_PORT} — skipping spawn.`);
-      return;
-    }
-    _spawnBackend();
-  });
+  _backendStartPromise = checkAlreadyRunning()
+    .then((alreadyUp) => {
+      if (alreadyUp) {
+        console.log(`[backend] Backend already running on port ${BACKEND_PORT} — skipping spawn.`);
+        return true;
+      }
+      const replaced = stopIncompatibleWindowsBackend();
+      if (replaced) {
+        // Give Windows a moment to release the old listener before binding the
+        // same port with the current packaged backend.
+        return new Promise((resolve) => {
+          setTimeout(() => {
+            _spawnBackend();
+            resolve(true);
+          }, 150);
+        });
+      }
+      _spawnBackend();
+      return true;
+    })
+    .finally(() => {
+      _backendStartPromise = null;
+    });
+
+  return _backendStartPromise;
 }
 
 function _spawnBackend() {
@@ -870,6 +945,7 @@ function _spawnBackend() {
             'dir=in',
             'action=allow',
             `program=${backendExePath}`,
+            'profile=any',
             'enable=yes'
           ], { windowsHide: true }, (err) => {
             if (!err) {
@@ -880,22 +956,24 @@ function _spawnBackend() {
       } catch (_) {}
     }
 
-    backendProcess = spawn(backendExePath, [], {
+    backendProcess = spawn(backendExePath, ['--port', String(BACKEND_PORT)], {
       detached: false,
       stdio: 'ignore',
       windowsHide: true,
       env,
     });
   } else {
-    // Development mode — prefer pythonw.exe (windowless) so child processes
-    // like pandoc.exe / soffice.exe can NEVER inherit a visible console.
-    const venvPythonW = path.join(__dirname, '..', 'backend', 'venv', 'Scripts', 'pythonw.exe');
+    // Development mode — use python.exe because Windows Firewall has an active
+    // 'Allow' rule for python.exe on Public networks (pythonw.exe has an explicit
+    // 'Block' rule in Windows Defender on Public Wi-Fi profiles).
+    // windowsHide: true guarantees no terminal window is ever visible.
     const venvPython  = path.join(__dirname, '..', 'backend', 'venv', 'Scripts', 'python.exe');
+    const venvPythonW = path.join(__dirname, '..', 'backend', 'venv', 'Scripts', 'pythonw.exe');
     let pythonCmd;
-    if (IS_WIN && fs.existsSync(venvPythonW)) {
-      pythonCmd = venvPythonW;
-    } else if (fs.existsSync(venvPython)) {
+    if (IS_WIN && fs.existsSync(venvPython)) {
       pythonCmd = venvPython;
+    } else if (fs.existsSync(venvPythonW)) {
+      pythonCmd = venvPythonW;
     } else {
       pythonCmd = IS_WIN ? 'python.exe' : 'python3';
     }
@@ -905,7 +983,7 @@ function _spawnBackend() {
     console.log('[backend] User engines dir:', userEnginesDir);
     backendProcess = spawn(
       pythonCmd,
-      ['-m', 'uvicorn', 'main:app', '--host', '127.0.0.1', '--port', String(BACKEND_PORT)],
+      ['-m', 'uvicorn', 'main:app', '--host', '0.0.0.0', '--port', String(BACKEND_PORT)],
       { cwd: backendDir, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env }
     );
 
@@ -917,12 +995,15 @@ function _spawnBackend() {
     });
   }
 
-  backendProcess.on('error', (err) => {
+  const spawned = backendProcess;
+  spawned.on('error', (err) => {
     console.error('[backend] Backend failed to start:', err.message);
+    if (backendProcess === spawned) backendProcess = null;
   });
 
-  backendProcess.on('exit', (code) => {
+  spawned.on('exit', (code) => {
     console.log('[backend] Backend exited with code:', code);
+    if (backendProcess === spawned) backendProcess = null;
   });
 }
 
@@ -967,10 +1048,23 @@ function computeInitialWindowBounds() {
   return { x, y, width, height, minWidth, minHeight };
 }
 
+function resolveAppIconPngPath() {
+  const candidates = [
+    path.join(__dirname, '..', 'assets', 'icon.png'),
+    path.join(app.getAppPath(), 'assets', 'icon.png'),
+    path.join(__dirname, '..', 'frontend', 'assets', 'icon.png'),
+  ];
+  for (const c of candidates) {
+    if (fs.existsSync(c)) return c;
+  }
+  return resolveAppIconPath();
+}
 function createWindow() {
   _exitConfirmed = false; // a fresh window starts unconfirmed
   const appIconPath = resolveAppIconPath();
-  const iconImage = nativeImage.createFromPath(appIconPath);
+  const appIconPngPath = resolveAppIconPngPath();
+  const pngImage = nativeImage.createFromPath(appIconPngPath);
+  const iconImage = !pngImage.isEmpty() ? pngImage : nativeImage.createFromPath(appIconPath);
   const bounds = computeInitialWindowBounds();
 
   mainWindow = new BrowserWindow({
@@ -980,7 +1074,7 @@ function createWindow() {
     height: bounds.height,
     minWidth: bounds.minWidth,
     minHeight: bounds.minHeight,
-    icon: appIconPath,
+    icon: !iconImage.isEmpty() ? iconImage : appIconPath,
     show: false,
     backgroundColor: '#0A1F1C',
     frame: false,
@@ -999,12 +1093,16 @@ function createWindow() {
     },
   });
 
-  if (fs.existsSync(appIconPath)) {
+  if (!iconImage.isEmpty()) {
+    try {
+      mainWindow.setIcon(iconImage);
+    } catch (_) {
+      if (fs.existsSync(appIconPath)) mainWindow.setIcon(appIconPath);
+    }
+  } else if (fs.existsSync(appIconPath)) {
     try {
       mainWindow.setIcon(appIconPath);
-    } catch (_) {
-      if (!iconImage.isEmpty()) mainWindow.setIcon(iconImage);
-    }
+    } catch (_) {}
   }
 
   if (IS_WIN) {
@@ -1046,20 +1144,44 @@ function createWindow() {
     }
   });
 
+  // A real close must confirm exit (if needed) and end any active phone transfer before Electron exits.
   mainWindow.on('close', (e) => {
-    // After an explicit confirm, or once the renderer is gone, let it close.
-    if (_exitConfirmed || !mainWindow || mainWindow.isDestroyed()) return;
+    if (_allowWindowClose || !mainWindow || mainWindow.isDestroyed()) return;
 
-    // Renderer not ready yet (still loading / crashed) — nothing to confirm.
+    // If renderer is still loading, allow immediate close.
     if (mainWindow.webContents.isLoading()) return;
 
-    // Route the close attempt to the renderer's exit-confirmation overlay
-    // (or top-of-screen desktop confirmation banner if minimized/hidden).
+    // If exit is not yet confirmed, route to the renderer's exit-confirmation overlay.
+    if (!_exitConfirmed) {
+      e.preventDefault();
+      try {
+        const minimized = mainWindow.isMinimized() || !mainWindow.isVisible();
+        mainWindow.webContents.send('exit-confirm:request', { minimized });
+      } catch (_) {}
+      return;
+    }
+
+    // Exit is confirmed — run phone-transfer session cleanup handshake before closing.
     e.preventDefault();
-    try {
-      const minimized = mainWindow.isMinimized() || !mainWindow.isVisible();
-      mainWindow.webContents.send('exit-confirm:request', { minimized });
-    } catch (_) {}
+    if (_closeHandshakePending) return;
+    _closeHandshakePending = true;
+
+    const finishClose = () => {
+      if (_allowWindowClose) return;
+      _allowWindowClose = true;
+      _closeHandshakePending = false;
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
+    };
+
+    ipcMain.once('app-close-session-complete', finishClose);
+    if (mainWindow.webContents && !mainWindow.webContents.isDestroyed()) {
+      mainWindow.webContents.send('app-closing');
+    }
+
+    setTimeout(() => {
+      ipcMain.removeListener('app-close-session-complete', finishClose);
+      finishClose();
+    }, 900);
   });
 
   const dismissDesktopOverlays = () => {
@@ -2335,6 +2457,10 @@ app.whenReady().then(async () => {
     app.setAppUserModelId(APP_USER_MODEL_ID);
     syncWindowsStartMenuShortcut();
   }
+  // ── Pre-warm qrcode module so first 'generate-qr-code' IPC call ───────────
+  // ── is instant (cold require does disk I/O + V8 compile on first open) ──────
+  try { require('qrcode'); } catch (_) {}
+
   // ── Initialize SQLite History Database ─────────────────────────────────────
   try {
     historyDb.initDatabase(app);
@@ -2695,6 +2821,66 @@ app.whenReady().then(async () => {
       }
 
       return { ok: false, error: 'No file or image found in clipboard' };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+
+  // ── IPC: Generate QR code data URL for mobile transfer ──────────────────────
+  ipcMain.handle('generate-qr-code', async (_event, text, options = {}) => {
+    try {
+      const QRCode = require('qrcode');
+      const dataUrl = await QRCode.toDataURL(text, {
+        width: options.width || 256,
+        margin: options.margin !== undefined ? options.margin : 2,
+        color: {
+          dark: options.dark || '#000000',
+          light: options.light || '#ffffff',
+        },
+      });
+      return { ok: true, dataUrl };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+
+  // ── IPC: Get local LAN IP address ───────────────────────────────────────────
+  ipcMain.handle('get-network-ip', () => {
+    try {
+      const interfaces = os.networkInterfaces();
+      const preferred = [];
+      const fallback = [];
+
+      for (const [name, addrs] of Object.entries(interfaces)) {
+        const isVirtual = /vethernet|virtualbox|vmware|hyper-v|wsl|docker|hamachi|tailscale|loopback/i.test(name);
+        for (const iface of addrs) {
+          if (iface.family === 'IPv4' && !iface.internal && !iface.address.startsWith('169.254.')) {
+            if (!isVirtual) {
+              preferred.push(iface.address);
+            } else {
+              fallback.push(iface.address);
+            }
+          }
+        }
+      }
+
+      if (preferred.length > 0) return preferred[0];
+      if (fallback.length > 0) return fallback[0];
+    } catch (_) {}
+    return '127.0.0.1';
+  });
+
+  // ── IPC: Request Windows Firewall access for mobile transfer ─────────────────
+  ipcMain.handle('request-firewall-access', async () => {
+    if (!IS_WIN) return { ok: true };
+    try {
+      const batPath = path.join(__dirname, '..', 'scripts', 'allow-firewall.bat');
+      if (fs.existsSync(batPath)) {
+        exec(`powershell -Command "Start-Process cmd -ArgumentList '/c \\"${batPath}\\"' -Verb RunAs"`);
+        return { ok: true };
+      }
+      exec(`powershell -Command "Start-Process netsh -ArgumentList 'advfirewall firewall add rule name=\\\"ToolCEO Mobile Transfer\\\" dir=in action=allow protocol=TCP localport=${BACKEND_PORT} profile=any' -Verb RunAs"`);
+      return { ok: true };
     } catch (err) {
       return { ok: false, error: err.message };
     }
@@ -3307,7 +3493,7 @@ app.whenReady().then(async () => {
 
   ipcMain.handle('quick-launch:open-tool', (_event, { toolId, filePath } = {}) => {
     if (!toolId) return { ok: false };
-    if (!backendProcess || backendProcess.killed) {
+    if (!_isBackendProcessAlive()) {
       startBackend();
     }
     if (!mainWindow || mainWindow.isDestroyed()) {
@@ -3368,10 +3554,8 @@ app.whenReady().then(async () => {
     return { ok: true };
   });
 
-  ipcMain.handle('quick-launch:ensure-backend', () => {
-    if (!backendProcess || backendProcess.killed) {
-      startBackend();
-    }
+  ipcMain.handle('quick-launch:ensure-backend', async () => {
+    await startBackend();
     return { ok: true };
   });
 
@@ -3416,6 +3600,19 @@ app.whenReady().then(async () => {
     }
   });
 
+  const QUICK_LAUNCH_CATEGORY_MAP = {
+    pdf: 'document', docx: 'document', doc: 'document', pptx: 'document', ppt: 'document',
+    xlsx: 'document', xls: 'document', odt: 'document', odp: 'document', ods: 'document',
+    txt: 'document', rtf: 'document', html: 'document', htm: 'document', md: 'document',
+    jpg: 'image', jpeg: 'image', png: 'image', webp: 'image', svg: 'image', bmp: 'image',
+    tiff: 'image', tif: 'image', heic: 'image', heif: 'image', gif: 'image', ico: 'image', avif: 'image',
+    mp3: 'audio', wav: 'audio', flac: 'audio', aac: 'audio', ogg: 'audio', wma: 'audio', m4a: 'audio', opus: 'audio',
+    mp4: 'video', webm: 'video', avi: 'video', mkv: 'video', mov: 'video', flv: 'video', wmv: 'video',
+    epub: 'ebook', mobi: 'ebook', azw3: 'ebook', fb2: 'ebook',
+    zip: 'archive', rar: 'archive', '7z': 'archive', tar: 'archive', gz: 'archive',
+    csv: 'data', json: 'data', xml: 'data', yaml: 'data', yml: 'data', sql: 'data',
+  };
+
   ipcMain.handle('quick-launch:save-output', (_event, { inputFilePath, outputFilename, base64Data }) => {
     try {
       if (!inputFilePath || !outputFilename || !base64Data) {
@@ -3432,6 +3629,36 @@ app.whenReady().then(async () => {
       }
       const buf = Buffer.from(base64Data, 'base64');
       fs.writeFileSync(destPath, buf);
+
+      try {
+        const origName = path.basename(inputFilePath);
+        const inExt = path.extname(origName).replace('.', '').toLowerCase();
+        const actualName = path.basename(destPath);
+        const actualExt = path.extname(actualName).replace('.', '').toLowerCase();
+        const category = QUICK_LAUNCH_CATEGORY_MAP[inExt] || QUICK_LAUNCH_CATEGORY_MAP[actualExt] || 'document';
+        const recordPayload = {
+          original_filename: origName,
+          input_format: inExt || actualExt,
+          output_filename: actualName,
+          output_format: actualExt,
+          output_path: destPath,
+          file_size_bytes: buf.length,
+          category,
+          status: 'success',
+          error_message: null,
+        };
+        const record = historyDb.addConversion(recordPayload);
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('conversion-recorded', {
+            ...recordPayload,
+            id: record.id,
+            converted_at: new Date().toISOString(),
+          });
+        }
+      } catch (dbErr) {
+        console.warn('[quick-launch] Failed to record conversion in history:', dbErr.message);
+      }
+
       return { ok: true, savedPath: destPath };
     } catch (err) {
       return { ok: false, error: err.message };

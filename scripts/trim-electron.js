@@ -5,6 +5,8 @@
  *  - Chromium locale .pak files other than en-US (app UI is English-only).
  *  - WebGPU-only runtime DLLs (dxcompiler, dxil, vk_swiftshader, vulkan-1),
  *    which are only loaded when WebGPU is used. The app does not use WebGPU.
+ *  - PyMuPDF C++ development headers/static libs (mupdf-devel).
+ *  - better-sqlite3 build-time C/C++ sources and non-target-arch prebuilds.
  */
 
 const fs = require('fs');

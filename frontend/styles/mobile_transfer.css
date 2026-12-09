@@ -1,0 +1,709 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   ToolCEO - In-Dropzone "Send from Phone" Styles
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── Dropzone Actions Container ── */
+.dz-actions-wrap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+  z-index: 2;
+}
+
+.dz-actions-wrap .dz-paste-btn,
+.dz-actions-wrap .dz-phone-btn {
+  margin-top: 0;
+}
+
+/* ── "From Phone" Button — Premium Refinement ── */
+.dz-phone-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.75);
+  border-radius: 8px;
+  padding: 7px 14px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: color var(--duration-fast, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+              border-color var(--duration-fast, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+              background var(--duration-fast, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+              box-shadow var(--duration-fast, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+              transform var(--duration-micro, 120ms) var(--ease-micro, cubic-bezier(0, 0, 0.2, 1));
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  z-index: 2;
+}
+
+.dz-phone-btn:hover {
+  background: rgba(255, 255, 255, 0.10);
+  border-color: var(--border-hover);
+  color: var(--text-primary, #EDECE8);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+
+.dz-phone-btn:active {
+  transform: translateY(0) scale(0.98);
+}
+
+.dz-phone-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ── Tool-Active State — buttons follow the selected tool colour ── */
+.drop-zone--tool-active .dz-paste-btn,
+.drop-zone--tool-active .dz-phone-btn {
+  background: color-mix(in srgb, var(--dz-color, #00E5C0) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--dz-color, #00E5C0) 34%, transparent);
+  color: var(--dz-color, #00E5C0);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--dz-color, #00E5C0) 14%, transparent);
+}
+
+.drop-zone--tool-active .dz-paste-btn:hover,
+.drop-zone--tool-active .dz-phone-btn:hover {
+  background: color-mix(in srgb, var(--dz-color, #00E5C0) 20%, transparent);
+  border-color: color-mix(in srgb, var(--dz-color, #00E5C0) 52%, transparent);
+  color: var(--dz-color, #00E5C0);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--dz-color, #00E5C0) 22%, transparent);
+}
+
+/* Hide action buttons when files or processing are active in ALL tools */
+.dz-state-processing .dz-actions-wrap,
+.dz-state-processing .dz-phone-btn,
+.dz-state-processing .dz-paste-btn,
+.dz-state-scanning .dz-actions-wrap,
+.dz-state-scanning .dz-phone-btn,
+.dz-state-scanning .dz-paste-btn,
+.dz-state-done .dz-actions-wrap,
+.dz-state-done .dz-phone-btn,
+.dz-state-done .dz-paste-btn,
+.dz-state-error .dz-actions-wrap,
+.dz-state-error .dz-phone-btn,
+.dz-state-error .dz-paste-btn,
+.drop-zone.dz-has-thumb .dz-actions-wrap,
+.drop-zone.dz-has-thumb .dz-phone-btn,
+.drop-zone.dz-has-compress-thumb .dz-actions-wrap,
+.drop-zone.dz-has-compress-thumb .dz-phone-btn,
+.drop-zone.dz-has-encrypt-thumb .dz-actions-wrap,
+.drop-zone.dz-has-encrypt-thumb .dz-phone-btn,
+.drop-zone.dz-has-merge-thumbs .dz-actions-wrap,
+.drop-zone.dz-has-merge-thumbs .dz-phone-btn,
+.drop-zone.dz-has-pdf-word-thumb .dz-actions-wrap,
+.drop-zone.dz-has-pdf-word-thumb .dz-phone-btn,
+.drop-zone.dz-has-pdf-excel-thumb .dz-actions-wrap,
+.drop-zone.dz-has-pdf-excel-thumb .dz-phone-btn,
+.drop-zone.dz-has-pdf-html-thumb .dz-actions-wrap,
+.drop-zone.dz-has-pdf-html-thumb .dz-phone-btn,
+.drop-zone.dz-has-pdf-txt-thumb .dz-actions-wrap,
+.drop-zone.dz-has-pdf-txt-thumb .dz-phone-btn,
+.drop-zone.dz-has-pdf-ppt-thumb .dz-actions-wrap,
+.drop-zone.dz-has-pdf-ppt-thumb .dz-phone-btn,
+.drop-zone.dz-has-pdf-images-thumb .dz-actions-wrap,
+.drop-zone.dz-has-pdf-images-thumb .dz-phone-btn,
+.drop-zone.dz-has-ebook-thumb .dz-actions-wrap,
+.drop-zone.dz-has-ebook-thumb .dz-phone-btn,
+.drop-zone.dz-has-docx-thumb .dz-actions-wrap,
+.drop-zone.dz-has-docx-thumb .dz-phone-btn,
+.drop-zone.dz-has-pptx-thumb .dz-actions-wrap,
+.drop-zone.dz-has-pptx-thumb .dz-phone-btn,
+.drop-zone.dz-has-xlsx-thumb .dz-actions-wrap,
+.drop-zone.dz-has-xlsx-thumb .dz-phone-btn,
+.drop-zone.dz-has-txt-thumb .dz-actions-wrap,
+.drop-zone.dz-has-txt-thumb .dz-phone-btn,
+.drop-zone.dz-has-odt-thumb .dz-actions-wrap,
+.drop-zone.dz-has-odt-thumb .dz-phone-btn,
+.drop-zone.dz-has-csv-thumb .dz-actions-wrap,
+.drop-zone.dz-has-csv-thumb .dz-phone-btn,
+.drop-zone.dz-has-img-preview .dz-actions-wrap,
+.drop-zone.dz-has-img-preview .dz-phone-btn,
+.drop-zone.dz-has-jpg-thumbs .dz-actions-wrap,
+.drop-zone.dz-has-jpg-thumbs .dz-phone-btn,
+.drop-zone.dz-has-png-thumbs .dz-actions-wrap,
+.drop-zone.dz-has-png-thumbs .dz-phone-btn,
+.drop-zone.dz-has-webp-thumbs .dz-actions-wrap,
+.drop-zone.dz-has-webp-thumbs .dz-phone-btn,
+.drop-zone.dz-has-svg-thumbs .dz-actions-wrap,
+.drop-zone.dz-has-svg-thumbs .dz-phone-btn,
+.drop-zone.dz-has-archive-thumbs .dz-actions-wrap,
+.drop-zone.dz-has-archive-thumbs .dz-phone-btn,
+.drop-zone.dz-has-extract-thumb .dz-actions-wrap,
+.drop-zone.dz-has-extract-thumb .dz-phone-btn,
+.drop-zone.dz-has-extract-done .dz-actions-wrap,
+.drop-zone.dz-has-extract-done .dz-phone-btn,
+.drop-zone.dz-has-arc-conv-thumb .dz-actions-wrap,
+.drop-zone.dz-has-arc-conv-thumb .dz-phone-btn,
+.drop-zone.dz-has-inspect-thumb .dz-actions-wrap,
+.drop-zone.dz-has-inspect-thumb .dz-phone-btn,
+.drop-zone.dz-has-split-thumb .dz-actions-wrap,
+.drop-zone.dz-has-split-thumb .dz-phone-btn,
+.drop-zone.dz-has-merge-arc-thumbs .dz-actions-wrap,
+.drop-zone.dz-has-merge-arc-thumbs .dz-phone-btn,
+.drop-zone.dz-has-arc-protect-thumb .dz-actions-wrap,
+.drop-zone.dz-has-arc-protect-thumb .dz-phone-btn,
+.drop-zone.dz-has-arc-duplicate-thumb .dz-actions-wrap,
+.drop-zone.dz-has-arc-duplicate-thumb .dz-phone-btn,
+.drop-zone.dz-has-imgcmp-thumbs .dz-actions-wrap,
+.drop-zone.dz-has-imgcmp-thumbs .dz-phone-btn,
+.drop-zone.dz-has-imgpdf-thumbs .dz-actions-wrap,
+.drop-zone.dz-has-imgpdf-thumbs .dz-phone-btn,
+.drop-zone[class*="dz-has-"]:not(.dz-has-phone-transfer) .dz-actions-wrap,
+.drop-zone[class*="dz-has-"]:not(.dz-has-phone-transfer) .dz-phone-btn,
+.drop-zone[class*="dz-has-"]:not(.dz-has-phone-transfer) .dz-paste-btn,
+.drop-zone[class*="dz-state-"] .dz-actions-wrap,
+.drop-zone[class*="dz-state-"] .dz-phone-btn,
+.drop-zone[class*="dz-state-"] .dz-paste-btn,
+.drop-zone:has(.dz-imgcmp-thumb-strip, .dz-img-preview-wrap, .dz-pdf-thumb-wrap, .dz-compress-thumb-wrap, .dz-encrypt-thumb-wrap, .dz-merge-thumb-strip, .dz-jpg-thumb-strip, .dz-png-thumb-strip, .dz-webp-thumb-strip, .dz-svg-thumb-strip, .dz-archive-thumb-strip, .dz-imgpdf-thumb-strip, .dz-progress-wrap, .dz-download-wrap) .dz-actions-wrap,
+.drop-zone:has(.dz-imgcmp-thumb-strip, .dz-img-preview-wrap, .dz-pdf-thumb-wrap, .dz-compress-thumb-wrap, .dz-encrypt-thumb-wrap, .dz-merge-thumb-strip, .dz-jpg-thumb-strip, .dz-png-thumb-strip, .dz-webp-thumb-strip, .dz-svg-thumb-strip, .dz-archive-thumb-strip, .dz-imgpdf-thumb-strip, .dz-progress-wrap, .dz-download-wrap) .dz-phone-btn,
+.drop-zone:has(.dz-imgcmp-thumb-strip, .dz-img-preview-wrap, .dz-pdf-thumb-wrap, .dz-compress-thumb-wrap, .dz-encrypt-thumb-wrap, .dz-merge-thumb-strip, .dz-jpg-thumb-strip, .dz-png-thumb-strip, .dz-webp-thumb-strip, .dz-svg-thumb-strip, .dz-archive-thumb-strip, .dz-imgpdf-thumb-strip, .dz-progress-wrap, .dz-download-wrap) .dz-paste-btn,
+.drop-zone.dz-phone-paired .dz-actions-wrap,
+.drop-zone.dz-phone-paired .dz-queue-add-btn,
+.drop-zone.dz-phone-paired .dz-merge-add-btn,
+.drop-zone.dz-phone-paired .dz-imgpdf-add-btn,
+.drop-zone.dz-phone-paired .dz-jpg-add-btn,
+.drop-zone.dz-phone-paired .dz-imgcmp-add-btn,
+.drop-zone.dz-phone-paired .dz-archive-add-btn,
+.drop-zone.dz-phone-paired .dz-arc-merge-add-card {
+  display: none !important;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   IN-DROPZONE PHONE TRANSFER PANEL
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.drop-zone.dz-has-phone-transfer {
+  height: auto !important;
+  min-height: 290px !important;
+  padding: 24px !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  justify-content: center !important;
+  cursor: default !important;
+  background: var(--bg-surface, #0e2220) !important;
+  border: 1px solid var(--border, rgba(45, 85, 78, 0.35)) !important;
+  border-radius: 14px !important;
+  box-shadow:
+    var(--specular-top, inset 0 1px 0 rgba(255, 255, 255, 0.05)),
+    0 4px 24px rgba(0, 0, 0, 0.3) !important;
+  position: relative !important;
+}
+
+.drop-zone {
+  position: relative;
+}
+
+.drop-zone.dz-phone-paired {
+  position: relative;
+}
+
+/* Keep the normal tool artwork out of execution progress overlays. */
+.drop-zone.dz-state-processing > .drop-icon,
+.drop-zone.dz-state-processing > .drop-main-text,
+.drop-zone.dz-state-processing > .drop-browse,
+.drop-zone.dz-state-processing > .drop-private,
+.drop-zone.dz-state-processing > .dz-actions-wrap {
+  display: none !important;
+}
+
+.drop-zone .dz-processing-hidden {
+  display: none !important;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   CONNECTED BADGE (Hero Header)
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.dz-phone-live-badge {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: auto;
+  min-width: auto;
+  height: 34px;
+  background: var(--bg-card, #122a27);
+  border: 1px solid var(--border, rgba(45, 85, 78, 0.35));
+  color: var(--text-primary, #EDECE8);
+  padding: 0 12px;
+  border-radius: 8px;
+  font-size: var(--fs-caption, 11px);
+  font-weight: var(--fw-medium, 500);
+  line-height: 1;
+  letter-spacing: 0.01em;
+  z-index: 8;
+  pointer-events: auto;
+  user-select: none;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: border-color var(--duration-fast, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+              color var(--duration-fast, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+              background var(--duration-fast, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.dz-phone-live-label {
+  flex: 1;
+  white-space: nowrap;
+}
+
+.dz-phone-disconnect-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: auto;
+  min-width: auto;
+  height: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background: rgba(239, 68, 68, 0.12);
+  background: color-mix(in srgb, var(--status-danger, #EF4444) 14%, var(--bg-card, #122a27));
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: #F87171;
+  font-family: inherit;
+  font-size: var(--fs-caption, 11px);
+  font-weight: var(--fw-medium, 500);
+  line-height: 1;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  z-index: 8;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: border-color var(--duration-fast, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+              color var(--duration-fast, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+              background var(--duration-fast, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+              box-shadow var(--duration-fast, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+              transform var(--duration-micro, 120ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.dz-phone-disconnect-btn svg {
+  flex-shrink: 0;
+  stroke: currentColor;
+  transition: transform var(--duration-micro, 120ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.dz-phone-disconnect-btn:hover {
+  background: color-mix(in srgb, var(--status-danger, #EF4444) 24%, var(--bg-card, #122a27));
+  border-color: rgba(239, 68, 68, 0.65);
+  color: #FFFFFF;
+  box-shadow: 0 2px 8px rgba(239, 68, 68, 0.25);
+}
+
+.dz-phone-disconnect-btn:hover svg {
+  transform: rotate(90deg);
+}
+
+.dz-phone-disconnect-btn:active {
+  transform: scale(0.97);
+  background: color-mix(in srgb, var(--status-danger, #EF4444) 30%, var(--bg-card, #122a27));
+}
+
+.dz-phone-disconnect-btn:focus-visible {
+  outline: 2px solid rgba(239, 68, 68, 0.6);
+  outline-offset: 2px;
+}
+
+/* Backward compatibility for any inline element using dz-phone-live-disconnect */
+.dz-phone-live-disconnect:not(.dz-phone-disconnect-btn) {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  opacity: 0.6;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background var(--duration-fast, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+              color var(--duration-fast, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+              opacity var(--duration-fast, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.dz-phone-live-disconnect:not(.dz-phone-disconnect-btn):hover {
+  background: rgba(239, 68, 68, 0.15);
+  color: var(--status-danger, #EF4444);
+  opacity: 1;
+}
+
+.dz-phone-live-badge .dz-phone-status-dot {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+  border-radius: 50%;
+  background: var(--status-success, #10B981);
+  box-shadow: 0 0 6px var(--status-success, #10B981);
+  animation: dzPhonePulse 2s infinite;
+}
+
+.dz-phone-live-badge.is-uploading {
+  border-color: color-mix(in srgb, var(--tool-accent, var(--dz-color, #00C4A7)) 40%, var(--border, rgba(45, 85, 78, 0.35)));
+  color: var(--tool-accent, var(--dz-color, #00C4A7));
+}
+
+.dz-phone-live-badge.is-uploading .dz-phone-status-dot {
+  background: var(--tool-accent, var(--dz-color, #00C4A7));
+  box-shadow: 0 0 6px var(--tool-accent, var(--dz-color, #00C4A7));
+}
+
+/* Receiving progress is informational; the phone controls the transfer. */
+.dz-phone-receiving .dz-progress-cancel {
+  display: none !important;
+}
+
+.dz-phone-receiving .dz-ring-glow {
+  animation: none !important;
+  opacity: 0.1;
+}
+
+.dz-phone-live-badge.is-waiting {
+  border-color: color-mix(in srgb, var(--tool-accent, var(--dz-color, #00C4A7)) 25%, var(--border, rgba(45, 85, 78, 0.35)));
+  color: var(--text-muted, #7E9E99);
+}
+
+.dz-phone-live-badge.is-waiting .dz-phone-status-dot {
+  background: var(--tool-accent, var(--dz-color, #00C4A7));
+  box-shadow: 0 0 6px var(--tool-accent, var(--dz-color, #00C4A7));
+}
+
+/* Hide default dropzone contents while phone transfer is active */
+.drop-zone.dz-has-phone-transfer .drop-icon,
+.drop-zone.dz-has-phone-transfer .drop-main-text,
+.drop-zone.dz-has-phone-transfer .drop-browse,
+.drop-zone.dz-has-phone-transfer .dz-actions-wrap,
+.drop-zone.dz-has-phone-transfer .drop-private {
+  display: none !important;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   PANEL INTERNALS — Premium Pairing Terminal
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* Main Panel Wrapper */
+.dz-phone-panel {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 16px;
+  animation: dzPhoneFadeIn var(--duration-normal, 220ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) forwards;
+  position: relative;
+  z-index: 5;
+}
+
+/* Staggered entrance for panel children */
+.dz-phone-panel > * {
+  opacity: 0;
+  animation: dzPhoneChildIn var(--duration-normal, 220ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) forwards;
+}
+.dz-phone-panel > *:nth-child(1) { animation-delay: 0ms; }
+.dz-phone-panel > *:nth-child(2) { animation-delay: 60ms; }
+.dz-phone-panel > *:nth-child(3) { animation-delay: 120ms; }
+
+@keyframes dzPhoneFadeIn {
+  from { opacity: 0; transform: scale(0.97); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+@keyframes dzPhoneChildIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ── Two-Column Body Layout ── */
+.dz-phone-body {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 24px;
+  width: 100%;
+}
+
+/* ── Header ── */
+.dz-phone-header {
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  background: var(--bg-card, #122a27);
+  border: 1px solid var(--border, rgba(45, 85, 78, 0.35));
+  border-radius: 10px;
+}
+
+.dz-phone-header-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.dz-phone-header-text h3 {
+  font-size: var(--fs-card-title, 14px);
+  font-weight: var(--fw-semibold, 600);
+  color: var(--text-primary, #EDECE8);
+  letter-spacing: var(--ls-snug, -0.01em);
+  line-height: var(--lh-card-title, 1.3);
+}
+
+.dz-phone-header-text p {
+  font-size: var(--fs-caption, 11px);
+  color: var(--text-muted, #7E9E99);
+  margin-top: 2px;
+  line-height: var(--lh-caption, 1.4);
+}
+
+/* ── Close Button ── */
+.dz-phone-close-btn {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border, rgba(45, 85, 78, 0.35));
+  color: var(--text-muted, #7E9E99);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background var(--duration-fast, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+              border-color var(--duration-fast, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+              color var(--duration-fast, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.dz-phone-close-btn:hover {
+  background: rgba(239, 68, 68, 0.12);
+  border-color: rgba(239, 68, 68, 0.30);
+  color: var(--status-danger, #EF4444);
+}
+
+/* ── Tool Context Badge ── */
+.dz-phone-tool-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: color-mix(in srgb, var(--tool-accent, #00C4A7) 12%, transparent);
+  color: var(--tool-accent, #00C4A7);
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: var(--fs-caption, 11px);
+  font-weight: var(--fw-semibold, 600);
+  line-height: var(--lh-caption, 1.4);
+}
+
+/* ── QR Code Area ── */
+.dz-phone-qr-box {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-card, #122a27);
+  border: 1px solid var(--border, rgba(45, 85, 78, 0.35));
+  border-radius: 12px;
+  padding: 20px;
+}
+
+.dz-phone-qr-card {
+  width: 180px;
+  height: 180px;
+  background: #FFFFFF;
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.2);
+  position: relative;
+}
+
+.dz-phone-qr-img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
+}
+
+.dz-phone-qr-loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: #0F172A;
+  font-size: var(--fs-caption, 11px);
+  font-weight: var(--fw-semibold, 600);
+}
+
+.dz-phone-qr-loader svg {
+  stroke: var(--tool-accent, #00C4A7);
+  transform-origin: 50% 50%;
+  animation: dzPhoneQrSpin 0.9s linear infinite;
+}
+
+.dz-phone-qr-loader.is-error svg {
+  display: none;
+}
+
+.dz-phone-qr-loader.is-error {
+  color: var(--status-danger, #EF4444);
+}
+
+@keyframes dzPhoneQrSpin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── Details Section (right column) ── */
+.dz-phone-details {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ── Status Pill ── */
+.dz-phone-status-pill {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 10px;
+  background: var(--bg-card, #122a27);
+  border: 1px solid var(--border, rgba(45, 85, 78, 0.35));
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: var(--fs-subtitle, 12px);
+  font-weight: var(--fw-medium, 500);
+  color: var(--text-primary, #EDECE8);
+  transition: border-color var(--duration-fast, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.dz-phone-status-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 7px;
+  border-radius: 50%;
+  background: var(--tool-accent, #00C4A7);
+  box-shadow: 0 0 6px var(--tool-accent, #00C4A7);
+  animation: dzPhonePulse 2s infinite;
+}
+
+.dz-phone-status-pill.is-connected .dz-phone-status-dot {
+  background: var(--status-success, #10B981);
+  box-shadow: 0 0 6px var(--status-success, #10B981);
+}
+
+.dz-phone-status-pill.is-uploading .dz-phone-status-dot {
+  background: var(--tool-accent, #00C4A7);
+  box-shadow: 0 0 6px var(--tool-accent, #00C4A7);
+}
+
+@keyframes dzPhonePulse {
+  0%, 100% { transform: scale(1); opacity: 0.8; }
+  50% { transform: scale(1.15); opacity: 1; }
+}
+
+/* ── Steps ── */
+.dz-phone-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.dz-phone-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: var(--fs-subtitle, 12px);
+  color: var(--text-muted, #7E9E99);
+  text-align: left;
+  line-height: 1.5;
+}
+
+.dz-phone-step-num {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--bg-card, #122a27);
+  border: 1px solid var(--border, rgba(45, 85, 78, 0.35));
+  color: var(--text-muted, #7E9E99);
+  font-size: var(--fs-caption, 11px);
+  font-weight: var(--fw-semibold, 600);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+/* ── Footer Actions ── */
+.dz-phone-footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 4px;
+}
+
+.dz-phone-cancel-btn {
+  background: var(--bg-card, #122a27);
+  border: 1px solid var(--border, rgba(45, 85, 78, 0.35));
+  color: var(--text-primary, #EDECE8);
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-size: var(--fs-subtitle, 12px);
+  font-weight: var(--fw-medium, 500);
+  cursor: pointer;
+  transition: background var(--duration-fast, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
+              border-color var(--duration-fast, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.dz-phone-cancel-btn:hover {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.18);
+}
+
+.dz-phone-copy-btn {
+  background: color-mix(in srgb, var(--tool-accent, #00C4A7) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tool-accent, #00C4A7) 25%, transparent);
+  color: var(--tool-accent, #00C4A7);
+  border-radius: 8px;
+  padding: 8px 14px;
+  font-size: var(--fs-subtitle, 12px);
+  font-weight: var(--fw-semibold, 600);
+  cursor: pointer;
+  transition: background var(--duration-fast, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
+}
+
+.dz-phone-copy-btn:hover {
+  background: color-mix(in srgb, var(--tool-accent, #00C4A7) 20%, transparent);
+}
+
+/* ── Troubleshoot Section ── */
+.dz-phone-troubleshoot {
+  text-align: center;
+  padding-top: 2px;
+}
+
+.dz-phone-troubleshoot #dz-phone-firewall-btn {
+  background: none;
+  border: none;
+  font-size: var(--fs-caption, 11px);
+  color: var(--text-subtle, #4D6E69);
+  cursor: pointer;
+  padding: 2px 6px;
+  transition: color var(--duration-micro, 120ms) var(--ease-micro, cubic-bezier(0, 0, 0.2, 1));
+}
+
+.dz-phone-troubleshoot #dz-phone-firewall-btn:hover {
+  color: var(--text-muted, #7E9E99);
+}

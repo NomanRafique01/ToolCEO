@@ -34,6 +34,15 @@ let _zipExtractRouter = null;
  */
 export function setZipExtractRouter(fn) { _zipExtractRouter = fn; }
 
+function _buildZipExtractMeta(filename, blob) {
+  return {
+    ...buildConversionMeta({ outputFilename: filename }),
+    output_filename: filename,
+    output_format:   'zip',
+    file_size_bytes: blob?.size ?? null,
+  };
+}
+
 function forgetDownloadOwnerFiles(toolId) {
   const activeTool = getActiveTool();
   const ownerToolId = toolId || activeTool?.id;
@@ -370,6 +379,7 @@ export function showDownload(zone, filename, jobId, color, onReset, toolId) {
 
         const blob = await res.blob();
         const file = new File([blob], filename, { type: 'application/zip' });
+        const meta = _buildZipExtractMeta(filename, blob);
 
         // Clean up job and zone before routing
         clearBgJob(jobId, true);
@@ -377,7 +387,7 @@ export function showDownload(zone, filename, jobId, color, onReset, toolId) {
         if (typeof onReset === 'function') onReset();
 
         // Route to the ZIP extractor tool
-        _zipExtractRouter(file);
+        _zipExtractRouter(file, meta);
       } catch (err) {
         extractBtn.disabled = false;
         if (saveBtn) saveBtn.disabled = false;
@@ -626,12 +636,13 @@ export function showDownloadBlobCard(zone, blob, filename, color, onReset, toolI
 
       try {
         const file = new File([blob], filename, { type: 'application/zip' });
+        const meta = _buildZipExtractMeta(filename, blob);
         const job = toolId ? getBgJobForTool(toolId) : null;
         if (job) clearBgJob(job.jobId, true);
         else clearBgJob();
         resetZoneContent(zone);
         if (typeof onReset === 'function') onReset();
-        _zipExtractRouter(file);
+        _zipExtractRouter(file, meta);
       } catch (err) {
         extractBtn.disabled = false;
         if (saveBtn) saveBtn.disabled = false;

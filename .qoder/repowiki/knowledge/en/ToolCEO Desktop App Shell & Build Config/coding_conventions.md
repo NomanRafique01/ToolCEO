@@ -1,0 +1,2 @@
+- Build-time artifacts (`modules.json`, `build-info.json`) are copied verbatim into the packaged app via electron-builder's `extraResources` so the runtime can read them from the install directory.
+- Optional capability modules are registered declaratively in `modules.json` with a fixed shape (`name`, `status`, `downloadUrl`) rather than being discovered by convention.
