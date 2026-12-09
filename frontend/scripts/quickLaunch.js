@@ -9,7 +9,7 @@
  *   directory, and auto-closes.
  */
 
-import { loadModuleStatuses, getLockedModuleId, MODULE_INFO } from './modulelock.js';
+import { loadModuleStatuses, getLockedModuleId } from './modulelock.js';
 
 const PDF_QUICK_TOOLS = [
   {
@@ -398,12 +398,13 @@ function buildImageQuickTools(srcFmt) {
       fieldName: 'files',
       extraFields: { compression_level: 'medium' },
       forceDefaultOutName: true,
-      color: '#00E5C0',
-      bg: 'rgba(0,229,192,0.15)',
+      color: '#F472B6',
+      bg: 'rgba(244,114,182,0.15)',
       icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
-        <rect x="2" y="2" width="12" height="12" rx="1.5" stroke="currentColor" stroke-width="1.3"/>
-        <path d="M5 8h6M8 5v6" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-        <path d="M5 5l1.5 1.5M11 5l-1.5 1.5M5 11l1.5-1.5M11 11l-1.5-1.5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+        <rect x="1" y="2" width="14" height="12" rx="2" stroke="currentColor" stroke-width="1.3"/>
+        <circle cx="5.5" cy="6" r="1.3" stroke="currentColor" stroke-width="1.1"/>
+        <path d="M1 12l4-4 3 3 2-2 5 4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M11 4 v4 M9 6 h4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
       </svg>`,
     },
   ];
@@ -601,7 +602,11 @@ function setCurrentFiles(filePaths, singlePath = null, mode = null) {
   }
 }
 
+let isClosing = false;
+
 function closeWindow(animate = false) {
+  if (isClosing) return;
+  isClosing = true;
   if (activeSse) {
     try { activeSse.close(); } catch (_) {}
     activeSse = null;
@@ -944,10 +949,9 @@ async function handleMergeClick() {
   await loadModuleStatuses();
   const lockedModuleId = getLockedModuleId(MERGE_TOOL.id);
   if (lockedModuleId) {
-    const modName = MODULE_INFO[lockedModuleId]?.name || lockedModuleId;
-    window.toolceo?.showQuickLaunchNotice?.({
-      title: 'Module Required — ToolCEO',
-      body: `Please install ${modName} to use ${MERGE_TOOL.label}.`,
+    await window.toolceo?.openModuleInMain?.({
+      moduleId: lockedModuleId,
+      toolLabel: MERGE_TOOL.label,
     });
     return;
   }
@@ -1009,10 +1013,9 @@ async function handleToolClick(tool) {
   await loadModuleStatuses();
   const lockedModuleId = getLockedModuleId(tool.id);
   if (lockedModuleId) {
-    const modName = MODULE_INFO[lockedModuleId]?.name || lockedModuleId;
-    window.toolceo?.showQuickLaunchNotice?.({
-      title: 'Module Required — ToolCEO',
-      body: `Please install ${modName} to use ${tool.label}.`,
+    await window.toolceo?.openModuleInMain?.({
+      moduleId: lockedModuleId,
+      toolLabel: tool.label,
     });
     return;
   }
@@ -1139,6 +1142,10 @@ window.addEventListener('blur', () => clearAllHover());
 window.toolceo?.onQuickLaunchInit?.(({ filePath, filePaths, mode, port }) => {
   if (port) backendUrl = `http://127.0.0.1:${port}`;
   setCurrentFiles(filePaths, filePath, mode);
+});
+
+window.toolceo?.onQuickLaunchSmoothClose?.(() => {
+  closeWindow(true);
 });
 
 const params = new URLSearchParams(window.location.search);

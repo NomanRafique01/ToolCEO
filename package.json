@@ -1,6 +1,6 @@
 {
   "name": "toolceo",
-  "version": "2.0.0",
+  "version": "2.0.2",
   "description": "ToolCEO Desktop Application",
   "author": "ToolCEO Team",
   "license": "MIT",
@@ -22,6 +22,7 @@
     "productName": "ToolCEO",
     "npmRebuild": false,
     "compression": "normal",
+    "afterPack": "scripts/trim-electron.js",
     "asarUnpack": [
       "node_modules/adm-zip/**"
     ],
@@ -33,12 +34,15 @@
       "icon": "assets/icon.ico"
     },
     "nsis": {
+      "artifactName": "ToolCEO-Setup-${version}.exe",
+      "installerLanguages": [
+        "en_US"
+      ],
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "differentialPackage": false,
       "deleteAppDataOnUninstall": true,
-      "license": "LICENSE",
       "installerIcon": "assets/icon.ico",
       "uninstallerIcon": "assets/icon.ico",
       "installerHeaderIcon": "assets/icon.ico",
@@ -91,6 +95,7 @@
       "frontend/**/*",
       "electron/**/*",
       "assets/**/*",
+      "!assets/appx/**",
       "bin/**/*",
       "resources/**/*",
       "build-info.json",
