@@ -384,6 +384,7 @@ Function ReadyPageCreate
   SetDetailsPrint textonly
   SetDetailsView hide
   DetailPrint "Removing ${SHORTCUT_NAME}..."
+  SetDetailsPrint none
   # Clean up shortcuts, pins, firewall rule, context menu, and icon cache on uninstall
   !insertmacro _PurgeAppShortcuts
   Delete "$INSTDIR\app_icon_*.ico"
@@ -401,3 +402,151 @@ Function ReadyPageCreate
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.webp\shell\ToolCEOConvert"
   !insertmacro _RefreshShellIconCache
 !macroend
+
+!ifdef BUILD_UNINSTALLER
+  Var /GLOBAL unTotalFiles
+  Var /GLOBAL unDeletedFiles
+  Var /GLOBAL unLastPrintTick
+  Var /GLOBAL unProgressBar
+
+  Function un.CountFiles
+    Exch $0
+    Push $1
+    Push $2
+
+    FindFirst $1 $2 "$0\*.*"
+    loop:
+      StrCmp $2 "" done
+      StrCmp $2 "." next
+      StrCmp $2 ".." next
+      IfFileExists "$0\$2\*.*" isDir isFile
+      isDir:
+        Push "$0\$2"
+        Call un.CountFiles
+        Goto next
+      isFile:
+        IntOp $unTotalFiles $unTotalFiles + 1
+      next:
+        FindNext $1 $2
+        Goto loop
+    done:
+      FindClose $1
+      Pop $2
+      Pop $1
+      Pop $0
+  FunctionEnd
+
+  Function un.SmoothRemoveDir
+    Exch $0
+    Push $1
+    Push $2
+    Push $3
+    Push $4
+
+    FindFirst $1 $2 "$0\*.*"
+    loop:
+      StrCmp $2 "" done
+      StrCmp $2 "." next
+      StrCmp $2 ".." next
+      IfFileExists "$0\$2\*.*" isDir isFile
+      isDir:
+        Push "$0\$2"
+        Call un.SmoothRemoveDir
+        SetDetailsPrint none
+        RMDir "$0\$2"
+        Goto next
+      isFile:
+        SetDetailsPrint none
+        Delete "$0\$2"
+        IntOp $unDeletedFiles $unDeletedFiles + 1
+
+        System::Call 'kernel32::GetTickCount() i .r3'
+        IntOp $4 $3 - $unLastPrintTick
+        ${If} $4 >= 50
+          StrCpy $unLastPrintTick $3
+          SetDetailsPrint textonly
+          DetailPrint "Removing: $2"
+          SetDetailsPrint none
+
+          ${If} $unProgressBar != 0
+            IntOp $4 $unDeletedFiles * 90
+            IntOp $4 $4 / $unTotalFiles
+            IntOp $4 $4 + 5
+            SendMessage $unProgressBar 1026 $4 0
+          ${EndIf}
+        ${EndIf}
+      next:
+        FindNext $1 $2
+        Goto loop
+    done:
+      FindClose $1
+      Pop $4
+      Pop $3
+      Pop $2
+      Pop $1
+      Pop $0
+  FunctionEnd
+
+  !macro customRemoveFiles
+    ${if} ${isUpdated}
+      CreateDirectory "$PLUGINSDIR\old-install"
+
+      Push ""
+      Call un.atomicRMDir
+      Pop $R0
+
+      ${if} $R0 != 0
+        DetailPrint "File is busy, aborting: $R0"
+
+        # Attempt to restore previous directory
+        Push ""
+        Call un.restoreFiles
+        Pop $R0
+
+        Abort `Can't rename "$INSTDIR" to "$PLUGINSDIR\old-install".`
+      ${endif}
+
+      SetOutPath $TEMP
+      SetDetailsPrint none
+      RMDir /r $INSTDIR
+    ${else}
+      SetOutPath $TEMP
+
+      # Locate the InstFiles progress bar (control 1004 inside inner #32770 dialog)
+      FindWindow $R0 "#32770" "" $HWNDPARENT
+      GetDlgItem $unProgressBar $R0 1004
+      ${If} $unProgressBar != 0
+        SendMessage $unProgressBar 1030 0 100
+        SendMessage $unProgressBar 1026 3 0
+      ${EndIf}
+
+      StrCpy $unTotalFiles 0
+      StrCpy $unDeletedFiles 0
+      StrCpy $unLastPrintTick 0
+
+      SetDetailsPrint textonly
+      DetailPrint "Scanning installed files..."
+      SetDetailsPrint none
+
+      Push "$INSTDIR"
+      Call un.CountFiles
+      ${If} $unTotalFiles <= 0
+        StrCpy $unTotalFiles 1
+      ${EndIf}
+
+      Push "$INSTDIR"
+      Call un.SmoothRemoveDir
+
+      # Fallback cleanup for any remaining empty directories
+      SetDetailsPrint none
+      RMDir /r $INSTDIR
+
+      SetDetailsPrint textonly
+      DetailPrint "Cleaning up application data..."
+      ${If} $unProgressBar != 0
+        SendMessage $unProgressBar 1026 98 0
+      ${EndIf}
+      SetDetailsPrint none
+    ${endif}
+  !macroend
+!endif

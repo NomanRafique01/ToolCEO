@@ -3416,6 +3416,19 @@ app.whenReady().then(async () => {
     }
   });
 
+  const QUICK_LAUNCH_CATEGORY_MAP = {
+    pdf: 'document', docx: 'document', doc: 'document', pptx: 'document', ppt: 'document',
+    xlsx: 'document', xls: 'document', odt: 'document', odp: 'document', ods: 'document',
+    txt: 'document', rtf: 'document', html: 'document', htm: 'document', md: 'document',
+    jpg: 'image', jpeg: 'image', png: 'image', webp: 'image', svg: 'image', bmp: 'image',
+    tiff: 'image', tif: 'image', heic: 'image', heif: 'image', gif: 'image', ico: 'image', avif: 'image',
+    mp3: 'audio', wav: 'audio', flac: 'audio', aac: 'audio', ogg: 'audio', wma: 'audio', m4a: 'audio', opus: 'audio',
+    mp4: 'video', webm: 'video', avi: 'video', mkv: 'video', mov: 'video', flv: 'video', wmv: 'video',
+    epub: 'ebook', mobi: 'ebook', azw3: 'ebook', fb2: 'ebook',
+    zip: 'archive', rar: 'archive', '7z': 'archive', tar: 'archive', gz: 'archive',
+    csv: 'data', json: 'data', xml: 'data', yaml: 'data', yml: 'data', sql: 'data',
+  };
+
   ipcMain.handle('quick-launch:save-output', (_event, { inputFilePath, outputFilename, base64Data }) => {
     try {
       if (!inputFilePath || !outputFilename || !base64Data) {
@@ -3432,6 +3445,36 @@ app.whenReady().then(async () => {
       }
       const buf = Buffer.from(base64Data, 'base64');
       fs.writeFileSync(destPath, buf);
+
+      try {
+        const origName = path.basename(inputFilePath);
+        const inExt = path.extname(origName).replace('.', '').toLowerCase();
+        const actualName = path.basename(destPath);
+        const actualExt = path.extname(actualName).replace('.', '').toLowerCase();
+        const category = QUICK_LAUNCH_CATEGORY_MAP[inExt] || QUICK_LAUNCH_CATEGORY_MAP[actualExt] || 'document';
+        const recordPayload = {
+          original_filename: origName,
+          input_format: inExt || actualExt,
+          output_filename: actualName,
+          output_format: actualExt,
+          output_path: destPath,
+          file_size_bytes: buf.length,
+          category,
+          status: 'success',
+          error_message: null,
+        };
+        const record = historyDb.addConversion(recordPayload);
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('conversion-recorded', {
+            ...recordPayload,
+            id: record.id,
+            converted_at: new Date().toISOString(),
+          });
+        }
+      } catch (dbErr) {
+        console.warn('[quick-launch] Failed to record conversion in history:', dbErr.message);
+      }
+
       return { ok: true, savedPath: destPath };
     } catch (err) {
       return { ok: false, error: err.message };
