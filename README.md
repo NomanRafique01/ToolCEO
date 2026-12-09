@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/icon-readme.png" width="190" height="190" alt="ToolCEO logo"/>
+  <img src="assets/icon-readme.png?v=2" width="190" height="190" alt="ToolCEO logo"/>
 </p>
 
 <h1 align="center">
@@ -23,12 +23,20 @@
   <img src="https://hits.sh/github.com/NomanRafique01/ToolCEO.svg?style=flat-square&label=Visitors&color=00E5C0&labelColor=1a1a24" alt="Repository visitor counter"/>
 </p>
 
+<p align="center">
+  <a href="#download">
+    <img src="https://img.shields.io/badge/Download-Latest%20Version-00f5d4?style=for-the-badge&logo=windows&logoColor=white&labelColor=1a1a24" alt="Download latest version"/>
+  </a>
+  <a href="#tool-catalog">
+    <img src="https://img.shields.io/badge/Explore-172%20Tools-7209b7?style=for-the-badge&logo=toolbox&logoColor=white&labelColor=1a1a24" alt="Explore tools"/>
+  </a>
+</p>
+
 ---
 
 ## Table of Contents
 
 - [Why ToolCEO](#why-toolceo)
-- [Phone Transfer Edition (v3.0.0)](#-phone-transfer-edition-v300)
 - [Download](#download)
 - [Features](#features)
 - [Installation](#installation)
@@ -55,74 +63,18 @@ Web converters force you to upload private documents to someone else's server, q
 | Batch processing | Paid tiers | **Built in, free** |
 | Cost | Subscriptions | **Free and open source (MIT)** |
 
-## 📱 Phone Transfer Edition (v3.0.0)
-
-> [!IMPORTANT]
-> **New in ToolCEO v3.0.0**: Wirelessly beam files straight from your smartphone into any active desktop conversion tool over local Wi-Fi. 100% offline, zero cloud uploads, zero account setups, and instant QR pairing.
-
-<p align="center">
-  <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v3.0.0/ToolCEO.Setup.3.0.0.exe" title="Download ToolCEO v3.0.0 (Phone Transfer Edition)">
-    <img src="assets/btn-download-v3.svg" alt="Download ToolCEO v3.0.0 (Phone Transfer Edition)" height="72" />
-  </a>
-</p>
-
-<p align="center">
-  <a href="https://github.com/NomanRafique01/ToolCEO/releases/tag/v3.0.0">
-    <img src="https://img.shields.io/badge/Release%20Notes-v3.0.0%20(Phone%20Transfer)-8b5cf6?style=flat-square&amp;logo=github&amp;logoColor=white" alt="v3.0.0 Release Notes"/>
-  </a>
-  &nbsp;
-  <img src="https://img.shields.io/badge/Sync-Local%20Wi--Fi%20P2P-00F5D4?style=flat-square&amp;logoColor=black" alt="Local Wi-Fi P2P"/>
-  &nbsp;
-  <img src="https://img.shields.io/badge/Mobile-iOS%20%26%20Android-6366f1?style=flat-square" alt="iOS &amp; Android"/>
-</p>
-
-- **Instant QR Pairing**: Scan the pairing code with your phone camera to connect directly over local Wi-Fi.
-- **Direct-to-Queue Loading**: Uploaded images, documents, and archives land directly in the open tool's processing queue.
-- **Two-Way State Mirroring**: Removing items or clicking "Clear All" on your PC immediately syncs back to your phone.
-- **Complete Privacy**: Zero remote servers or telemetry. Data transfers exclusively through your local subnet (<code>127.0.0.1</code> / LAN).
-
 ## Download
 
-Choose the version that fits your needs. Every release runs 100% offline, operates with zero telemetry, and includes all 172 core tools out of the box.
-
 <p align="center">
-  <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v3.0.0/ToolCEO.Setup.3.0.0.exe" title="Download ToolCEO v3.0.0 (Phone Transfer Edition)">
-    <img src="assets/btn-download-v3.svg" alt="Download ToolCEO v3.0.0 (Phone Transfer Edition)" height="66" />
+  <a href="https://github.com/NomanRafique01/ToolCEO/releases/latest/download/ToolCEO.Setup.3.0.0.exe">
+    <img src="https://img.shields.io/badge/Download-Windows%20x64%20Installer-00f5d4?style=for-the-badge&logo=windows&logoColor=white&labelColor=1a1a24" alt="Download Windows installer"/>
   </a>
-  &nbsp;&nbsp;
-  <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v2.0.1/ToolCEO-Setup-2.0.1.exe" title="Download ToolCEO v2.0.1 (Latest Stable)">
-    <img src="assets/btn-download-v2.0.1.svg" alt="Download ToolCEO v2.0.1 (Latest)" height="66" />
-  </a>
-  &nbsp;&nbsp;
-  <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v_2.0.0/ToolCEO.Setup.2.0.0.exe" title="Download ToolCEO v2.0.0 (Previous Stable)">
-    <img src="assets/btn-download-v2.svg" alt="Download ToolCEO v2.0.0 (Previous Stable)" height="66" />
-  </a>
-  &nbsp;&nbsp;
-  <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v_1.0.0/ToolCEO.Setup.1.0.0.exe" title="Download ToolCEO v1.0.0 (Version 1)">
-    <img src="assets/btn-download-v1.svg" alt="Download ToolCEO v1.0.0 (Stable)" height="66" />
-  </a>
-  &nbsp;&nbsp;
-  <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v1.0.0-beta.1/ToolCEO.Setup.1.0.0.exe" title="Download ToolCEO v1.0.0 Beta">
-    <img src="assets/btn-download-beta.svg" alt="Download ToolCEO v1.0.0 Beta" height="66" />
+  <a href="https://github.com/NomanRafique01/ToolCEO/releases/latest">
+    <img src="https://img.shields.io/badge/All%20Releases-GitHub-64748b?style=for-the-badge&logo=github&logoColor=white&labelColor=1a1a24" alt="All releases"/>
   </a>
 </p>
 
-<p align="center">
-  <a href="https://github.com/NomanRafique01/ToolCEO/releases">
-    <img src="https://img.shields.io/badge/All%20Releases-GitHub-1e293b?style=flat-square&logo=github&logoColor=white" alt="All Releases on GitHub"/>
-  </a>
-</p>
-
-| Version | Release Type | Target OS | Installer Size | Direct Download |
-|:---|:---:|:---:|:---:|:---:|
-| **ToolCEO v3.0.0** | 🚀 **Phone Transfer Edition** | Windows 10 / 11 (x64) | ~206 MB | [**ToolCEO.Setup.3.0.0.exe**](https://github.com/NomanRafique01/ToolCEO/releases/download/v3.0.0/ToolCEO.Setup.3.0.0.exe) |
-| **ToolCEO v2.0.1** | 🟢 **Latest Stable** (Recommended) | Windows 10 / 11 (x64) | ~206 MB | [**ToolCEO-Setup-2.0.1.exe**](https://github.com/NomanRafique01/ToolCEO/releases/download/v2.0.1/ToolCEO-Setup-2.0.1.exe) |
-| **ToolCEO v2.0.0** | 🔵 **Version 2.0.0** (Previous Stable) | Windows 10 / 11 (x64) | ~206 MB | [**ToolCEO.Setup.2.0.0.exe**](https://github.com/NomanRafique01/ToolCEO/releases/download/v_2.0.0/ToolCEO.Setup.2.0.0.exe) |
-| **ToolCEO v1.0.0** | 🔵 **Version 1.0** (Stable) | Windows 10 / 11 (x64) | ~196.5 MB | [**ToolCEO.Setup.1.0.0.exe**](https://github.com/NomanRafique01/ToolCEO/releases/download/v_1.0.0/ToolCEO.Setup.1.0.0.exe) |
-| **ToolCEO Beta** | 🟡 **v1.0.0-beta.1** (Pre-release) | Windows 10 / 11 (x64) | ~196.0 MB | [**ToolCEO.Setup.1.0.0.exe**](https://github.com/NomanRafique01/ToolCEO/releases/download/v1.0.0-beta.1/ToolCEO.Setup.1.0.0.exe) |
-
-> [!TIP]
-> **Recommended:** ToolCEO **v2.0.1** is the latest stable release, with higher-fidelity Word-to-PDF conversion, a calmer desktop workspace, and stronger accessibility defaults.
+The latest version is always available on the [releases page](https://github.com/NomanRafique01/ToolCEO/releases/latest). The Windows installer (`ToolCEO.Setup.*.exe`, ~206 MB) includes the full app with all 172 tools; optional conversion engines download on demand from inside the app.
 
 ## Features
 
@@ -154,7 +106,7 @@ Pre-built packages are available for 64-bit Windows.
 
 | Package | Description | Download |
 |---|---|---|
-| **Installer** (`.exe`) | Setup wizard with Start Menu entry, desktop shortcut, and uninstaller | [Download](https://github.com/NomanRafique01/ToolCEO/releases/latest) |
+| **Installer** (`.exe`) | Setup wizard with Start Menu entry, desktop shortcut, and uninstaller | [Download](https://github.com/NomanRafique01/ToolCEO/releases/latest/download/ToolCEO.Setup.3.0.0.exe) |
 
 ### System Requirements
 

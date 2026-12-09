@@ -210,7 +210,7 @@ export function initNavigation() {
 
   // ── Wire activateNav into archives and progress for ZIP extract shortcut ────
   setActivateNavForArchives(activateNav);
-  setZipExtractRouter((file) => routeZipToExtractor(file, activateNav));
+  setZipExtractRouter((file, meta) => routeZipToExtractor(file, activateNav, meta));
 
   navItems.forEach((item) => {
     item.addEventListener('click', () => {

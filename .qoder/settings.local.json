@@ -1,0 +1,7 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(cd \"C:/Users/pc/Desktop/My Projects/ToolCEO\" && ls -la dist/ | grep -iE \"setup\" ; echo \"=== latest.yml references ===\"; grep -E \"url:|path:\" dist/latest.yml)"
+    ]
+  }
+}

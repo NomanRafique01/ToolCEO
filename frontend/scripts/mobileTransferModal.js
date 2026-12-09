@@ -8,7 +8,7 @@
 import { getActiveTool, onToolChange, setToolSwitchGuard } from './toolstate.js';
 import { pushNotification } from './notificationStore.js';
 import { handleExternalFiles, showPhoneReceiveProgress, clearPhoneReceiveProgress } from './dropzone.js';
-import { bindMirrorSession, unbindMirrorSession } from './mobileJobMirror.js';
+import { bindMirrorSession, unbindMirrorSession, setDesktopClearNotifySuppressed } from './mobileJobMirror.js';
 
 let _activeSessionId = null;
 let _pollTimer = null;
@@ -17,6 +17,7 @@ let _connectedNotified = false;
 let _activeToolLabel = null;
 let _pairedToolId = null;
 let _suppressDisconnectNotice = false;
+const _ingestedFileKeys = new Set();
 let _ingestingFiles = false;
 let _executingFromPhone = false;
 let _phoneDisconnectCandidateAt = 0;
@@ -31,6 +32,8 @@ function _deriveToolOptions(tool) {
     output_ext = parts[parts.length - 1];
   } else if (tid === 'image_compressor' || tid.startsWith('archive-')) {
     output_ext = 'zip';
+  } else if (tid === 'slice-cutter') {
+    output_ext = 'png';
   } else if (tid === 'compress' || tid === 'merge' || tid === 'split' || tid === 'encrypt') {
     output_ext = 'pdf';
   }
@@ -54,6 +57,7 @@ function _deriveToolOptions(tool) {
   else if (tid === 'split') action_label = 'Split PDF';
   else if (tid === 'merge') action_label = 'Merge PDF';
   else if (tid === 'encrypt') action_label = 'Encrypt PDF';
+  else if (tid === 'slice-cutter') action_label = 'Slice & Cut';
 
   return {
     action_label,
@@ -77,7 +81,7 @@ function _notifyDisconnectBeforeLoad(requestedName) {
   });
 }
 
-async function _fetchBackendWithRetry(url, options, attempts = 8) {
+async function _fetchBackendWithRetry(url, options, attempts = 15) {
   let lastError = null;
 
   for (let attempt = 0; attempt < attempts; attempt += 1) {
@@ -186,7 +190,9 @@ export async function openMobileTransferModal() {
         </div>
       </div>
 
-      <!-- Center: QR Box -->
+      <!-- Main content — two-column layout -->
+      <div class="dz-phone-body">
+      <!-- Left: QR -->
       <div class="dz-phone-qr-box">
         <div class="dz-phone-qr-card">
           <div class="dz-phone-qr-loader" id="dz-phone-qr-loader">
@@ -199,7 +205,7 @@ export async function openMobileTransferModal() {
         </div>
       </div>
 
-      <!-- Details & Status -->
+      <!-- Right: Status + Steps + Actions -->
       <div class="dz-phone-details">
         <div class="dz-phone-status-pill" id="dz-phone-status-pill">
           <span class="dz-phone-status-dot"></span>
@@ -225,9 +231,7 @@ export async function openMobileTransferModal() {
           <button type="button" class="dz-phone-cancel-btn" id="dz-phone-cancel-btn">← Back to Dropzone</button>
           <button type="button" class="dz-phone-copy-btn" id="dz-phone-copy-btn">Copy Link</button>
         </div>
-        <div class="dz-phone-troubleshoot" style="margin-top: 10px; text-align: center;">
-          <button type="button" id="dz-phone-firewall-btn" style="background: none; border: none; font-size: 11px; color: var(--text-muted, #8faaa6); text-decoration: underline; cursor: pointer; padding: 2px 6px;">Can't open page on phone? Allow in Windows Firewall</button>
-        </div>
+      </div>
       </div>
     </div>
   `;
@@ -255,26 +259,6 @@ export async function openMobileTransferModal() {
           setTimeout(() => { btn.textContent = 'Copy Link'; }, 2000);
         }
       });
-    }
-  });
-
-  document.getElementById('dz-phone-firewall-btn')?.addEventListener('click', async (e) => {
-    e.stopPropagation();
-    if (window.toolceo?.requestFirewallAccess) {
-      const res = await window.toolceo.requestFirewallAccess();
-      if (res?.ok) {
-        pushNotification({
-          type: 'success',
-          message: 'Firewall Request Sent',
-          detail: 'If a Windows security prompt appeared, please click "Yes" to allow.',
-        });
-      } else {
-        pushNotification({
-          type: 'warning',
-          message: 'Firewall Configuration',
-          detail: res?.error || 'Could not configure firewall automatically.',
-        });
-      }
     }
   });
 
@@ -339,6 +323,10 @@ export async function openMobileTransferModal() {
     const statusText = document.getElementById('dz-phone-status-text');
 
     if (qrImg) {
+      // Wire handlers BEFORE setting src. For base64 data URLs Chromium
+      // resolves the image synchronously — if src is set first the 'load'
+      // event can fire before the onload handler is attached (first-click
+      // race) leaving the spinner stuck and the QR image hidden forever.
       qrImg.onload = () => {
         if (qrLoader) qrLoader.style.display = 'none';
         qrImg.style.display = 'block';
@@ -353,6 +341,16 @@ export async function openMobileTransferModal() {
         if (statusText) statusText.textContent = 'Could not load QR code. Please try again.';
       };
       qrImg.src = qrDataUrl;
+
+      // Safety net: data URLs can decode so fast that 'load' fires in the
+      // same microtask as the src assignment, before the JS engine returns
+      // to the event-listener queue. If img.complete is already true after
+      // setting src, the onload callback will never fire — reveal manually.
+      if (qrImg.complete && qrImg.naturalWidth > 0) {
+        if (qrLoader) qrLoader.style.display = 'none';
+        qrImg.style.display = 'block';
+        if (statusText) statusText.textContent = 'Waiting for phone to scan…';
+      }
     }
 
     // Start polling
@@ -389,7 +387,7 @@ export function getToolFormatMeta(tool) {
   }
 
   // 2. Specific Image input tools
-  if (id === 'image_compressor') {
+  if (id === 'image_compressor' || id === 'slice-cutter') {
     return {
       allowed_exts: ['.jpg', '.jpeg', '.png', '.webp', '.avif', '.gif', '.bmp', '.dib', '.tiff', '.tif', '.ico', '.heic', '.heif', '.svg'],
       accept_attr: 'image/*,.jpg,.jpeg,.png,.webp,.avif,.gif,.bmp,.dib,.tiff,.tif,.ico,.heic,.heif,.svg',
@@ -595,6 +593,7 @@ function _mobileFormatLabel(tool) {
 
   // Image categories
   if (id === 'image_compressor') return 'images';
+  if (id === 'slice-cutter') return 'an image';
   if (id.match(/^(jpg|jpeg)(-|$)/) || id === 'jpg') return 'a JPG';
   if (id.match(/^png(-|$)/) || id === 'png') return 'a PNG';
   if (id.match(/^webp(-|$)/) || id === 'webp') return 'a WebP';
@@ -722,30 +721,38 @@ function _ensureConnectedBadge(mode = 'connected') {
   if (!host) return;
 
   document.getElementById('drop-zone')?.querySelector('#dz-phone-live-badge')?.remove();
+  document.getElementById('drop-zone')?.querySelector('#dz-phone-disconnect-btn')?.remove();
 
   let badge = document.getElementById('dz-phone-live-badge');
-  if (!badge) {
+  let disconnectBtn = document.getElementById('dz-phone-disconnect-btn');
+  if (!badge || !disconnectBtn) {
+    badge?.remove();
+    disconnectBtn?.remove();
+
     host.insertAdjacentHTML('beforeend', `
       <div class="dz-phone-live-badge" id="dz-phone-live-badge" role="status" aria-live="polite">
         <span class="dz-phone-status-dot"></span>
         <span class="dz-phone-live-label">Connected with Phone</span>
-        <button type="button" class="dz-phone-live-disconnect" id="dz-phone-live-disconnect" title="Disconnect phone" aria-label="Disconnect phone">
-          <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-          </svg>
-        </button>
       </div>
+      <button type="button" class="dz-phone-disconnect-btn dz-phone-live-disconnect" id="dz-phone-disconnect-btn" title="Disconnect phone" aria-label="Disconnect phone">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+        <span>Disconnect</span>
+      </button>
     `);
     badge = document.getElementById('dz-phone-live-badge');
+    disconnectBtn = document.getElementById('dz-phone-disconnect-btn');
     badge?.addEventListener('click', (e) => e.stopPropagation());
-    document.getElementById('dz-phone-live-disconnect')?.addEventListener('click', (e) => {
+    disconnectBtn?.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
       closeMobileTransferModal();
     });
   }
   if (badge && badge.parentElement !== host) host.appendChild(badge);
+  if (disconnectBtn && disconnectBtn.parentElement !== host) host.appendChild(disconnectBtn);
 
   const tool = getActiveTool();
   if (tool?.color) _applyToolAccent(tool.color);
@@ -779,6 +786,7 @@ export function closeMobileTransferModal({ silent = false, notice, detail } = {}
     zone.classList.remove('dz-phone-paired');
   }
   document.getElementById('dz-phone-live-badge')?.remove();
+  document.getElementById('dz-phone-disconnect-btn')?.remove();
   _clearToolAccent();
 
   if (_pollTimer) {
@@ -814,6 +822,7 @@ export function closeMobileTransferModal({ silent = false, notice, detail } = {}
   _pairedToolId = null;
   _suppressDisconnectNotice = false;
   _ingestingFiles = false;
+  _ingestedFileKeys.clear();
 
   // Unbind the phone mirror so stale sessions can't receive job links
   unbindMirrorSession();
@@ -893,15 +902,20 @@ function _startPolling(backendUrl, sessionId) {
       }
 
       // Handle pending clear from mobile
-      if (data.pending_clear && data.clear_source !== 'desktop') {
+      if (data.pending_clear) {
         fetch(`${backendUrl}/api/mobile/session/${sessionId}/clear_ack`, { method: 'POST' }).catch(() => {});
         const clearBtn = document.querySelector(
           '#jpg-queue-clear, #png-queue-clear, #webp-queue-clear, #svg-queue-clear, ' +
-          '#imgpdf-queue-clear, #dz-imgpdf-toolbar-clear, .jpg-queue-clear-btn, .dz-queue-clear-btn, ' +
-          '#dz-merge-toolbar-clear, #dam-toolbar-clear, .imgcmp-clear-btn, .mqp-clear-btn'
+          '#imgpdf-queue-clear, #dz-imgpdf-toolbar-clear, .jpg-queue-clear-btn, .dz-queue-clear-btn'
         );
         if (clearBtn) {
-          clearBtn.click();
+          // Phone-initiated clear: do not bounce it back to the phone.
+          setDesktopClearNotifySuppressed(true);
+          try {
+            clearBtn.click();
+          } finally {
+            setDesktopClearNotifySuppressed(false);
+          }
         } else {
           const zone = document.getElementById('drop-zone');
           if (zone) {
@@ -989,6 +1003,12 @@ function _startPolling(backendUrl, sessionId) {
 
       if (data.status === 'completed' && data.files && data.files.length > 0) {
         if (_ingestingFiles) return;
+        const uningested = (data.files || []).filter(
+          (f) => !_ingestedFileKeys.has(`${sessionId}_${f.name}_${f.size}`)
+        );
+        if (uningested.length === 0) {
+          return;
+        }
         _ingestingFiles = true;
         _ensureConnectedBadge('receiving');
         showPhoneReceiveProgress(100, _mobileFormatLabel(getActiveTool()));
@@ -1093,7 +1113,14 @@ async function _processTransferredFiles(backendUrl, sessionId, fileList, replace
         '#dz-merge-toolbar-clear'
       );
       if (clearBtn) {
-        clearBtn.click();
+        // Reorder reload is driven by the phone — the phone must keep its
+        // files, so suppress the desktop->phone clear mirror here.
+        setDesktopClearNotifySuppressed(true);
+        try {
+          clearBtn.click();
+        } finally {
+          setDesktopClearNotifySuppressed(false);
+        }
         // Small delay for the clear to take effect before re-loading
         await new Promise((r) => setTimeout(r, 80));
       }
@@ -1110,9 +1137,10 @@ async function _processTransferredFiles(backendUrl, sessionId, fileList, replace
       });
     }
 
-    await handleExternalFiles(fileObjects);
-    clearPhoneReceiveProgress();
+    // Mark all received files as ingested to guard against race conditions
+    fileList.forEach((f) => _ingestedFileKeys.add(`${sessionId}_${f.name}_${f.size}`));
 
+    // Immediately acknowledge to the backend so status transitions to connected
     if (!replace) {
       try {
         await fetch(`${backendUrl}/api/mobile/session/${sessionId}/ack`, {
@@ -1125,10 +1153,34 @@ async function _processTransferredFiles(backendUrl, sessionId, fileList, replace
       }
     }
 
+    // Clean up the phone receive overlay before handing off to the active tool
+    clearPhoneReceiveProgress();
+
+    // Await full loading in the destination tool (PDF page grid, editor, viewer, etc.)
+    await handleExternalFiles(fileObjects);
+
     if (_activeSessionId === sessionId) {
       const zone = document.getElementById('drop-zone');
       zone?.classList.add('dz-phone-paired');
       _revealDropZoneWhilePaired('connected');
+    }
+
+    // Ensure Rotate Pages or Extractor viewer aligns perfectly with the ToolCEO header bottom line
+    const currentTool = getActiveTool();
+    if (currentTool?.id === 'rotate' || document.getElementById('rotate-viewer')?.classList.contains('rotate-viewer--visible')) {
+      import('../tools/documents/pdf_tools/rotate/rotate.js').then(({ ensureRotateViewerAligned }) => {
+        if (ensureRotateViewerAligned) ensureRotateViewerAligned({ smooth: true });
+      }).catch(() => {});
+    }
+    if (currentTool?.id === 'extractor' || document.getElementById('extractor-viewer')?.classList.contains('extractor-viewer--visible')) {
+      import('../tools/documents/pdf_tools/extractor/extractor.js').then(({ ensureExtractorViewerAligned }) => {
+        if (ensureExtractorViewerAligned) ensureExtractorViewerAligned({ smooth: true });
+      }).catch(() => {});
+    }
+    if (currentTool?.id === 'editor' || document.getElementById('editor-viewer')?.classList.contains('extractor-viewer--visible')) {
+      import('../tools/documents/pdf_tools/editor/editor.js').then(({ ensureEditorViewerAligned }) => {
+        if (ensureEditorViewerAligned) ensureEditorViewerAligned({ smooth: true });
+      }).catch(() => {});
     }
 
   } catch (err) {
@@ -1166,13 +1218,15 @@ function _removeFileFromDesktopQueue(filename) {
 
   // Try to find a card by its displayed name or title attribute across all strip types
   const allCards = document.querySelectorAll(
-    '.dz-jpg-card, .dz-merge-card, .dz-png-card, .dz-webp-card, .dz-svg-card, [class*="dz-"][class*="-card"]'
+    '.dz-jpg-card, .dz-merge-card, .dz-png-card, .dz-webp-card, .dz-svg-card, ' +
+    '[class*="dz-"][class*="-card"], .dz-pdf-thumb-wrap, [class*="-thumb-wrap"]'
   );
 
   let matched = false;
   allCards.forEach((card) => {
     const nameEl = card.querySelector(
-      '.dz-jpg-card-name, .dz-merge-card-name, .dz-png-card-name, [class*="card-name"]'
+      '.dz-jpg-card-name, .dz-merge-card-name, .dz-png-card-name, [class*="card-name"], ' +
+      '.dz-pdf-thumb-name, [class*="-thumb-name"]'
     );
     const titleAttr = nameEl?.getAttribute('title') || '';
     const displayText = nameEl?.textContent?.trim() || '';
@@ -1184,10 +1238,17 @@ function _removeFileFromDesktopQueue(filename) {
 
     if (matches) {
       const removeBtn = card.querySelector(
-        '.dz-jpg-card-remove, .dz-merge-card-remove, [class*="card-remove"]'
+        '.dz-jpg-card-remove, .dz-merge-card-remove, [class*="card-remove"], ' +
+        '.dz-pdf-thumb-remove, [class*="-thumb-remove"]'
       );
       if (removeBtn) {
-        removeBtn.click();
+        // Phone already removed this file locally — don't mirror it back.
+        setDesktopClearNotifySuppressed(true);
+        try {
+          removeBtn.click();
+        } finally {
+          setDesktopClearNotifySuppressed(false);
+        }
         matched = true;
       }
     }
@@ -1219,37 +1280,4 @@ if (typeof document !== 'undefined') {
     e.stopImmediatePropagation();
     _notifyDisconnectBeforeLoad(_requestedNameFromTarget(card));
   }, true);
-
-  document.addEventListener('click', (e) => {
-    if (!_activeSessionId) return;
-    const target = e.target;
-    if (!(target instanceof Element)) return;
-
-    const isClearClick = !!target.closest(
-      '#jpg-queue-clear, #png-queue-clear, #webp-queue-clear, #svg-queue-clear, ' +
-      '#imgpdf-queue-clear, #dz-imgpdf-toolbar-clear, .jpg-queue-clear-btn, ' +
-      '.dz-queue-clear-btn, .imgcmp-clear-btn, #dz-merge-toolbar-clear, #dam-toolbar-clear, ' +
-      '.mqp-clear-btn, [data-clear-tool-files], [data-clear-all], .dz-pdf-thumb-remove, ' +
-      '.dz-img-preview-remove, .sip-change-btn, .enc-change-btn, .archive-change-btn'
-    ) || (target.textContent && target.textContent.trim().toLowerCase() === 'clear all');
-
-    if (isClearClick) {
-      notifyDesktopClearAll();
-    }
-  }, true);
 }
-
-/**
- * Notify the active mobile session that the desktop cleared all files,
- * so the phone dropzone also clears all its loaded files.
- */
-export function notifyDesktopClearAll() {
-  if (!_activeSessionId) return;
-  const backendUrl = window.toolceo?.getBackendUrl?.() || 'http://127.0.0.1:8765';
-  fetch(`${backendUrl}/api/mobile/session/${_activeSessionId}/clear`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ source: 'desktop' }),
-  }).catch(() => {});
-}
-

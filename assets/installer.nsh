@@ -9,7 +9,11 @@
     !if /FileExists "${PROJECT_DIR}\dist\${VERSION}\win-unpacked\*"
       !define APP_BUILD_DIR "${PROJECT_DIR}\dist\${VERSION}\win-unpacked"
     !else
-      !define APP_BUILD_DIR "${PROJECT_DIR}\dist\win-unpacked"
+      !if /FileExists "${PROJECT_DIR}\dist\featurephone-v${VERSION}\win-unpacked\*"
+        !define APP_BUILD_DIR "${PROJECT_DIR}\dist\featurephone-v${VERSION}\win-unpacked"
+      !else
+        !define APP_BUILD_DIR "${PROJECT_DIR}\dist\win-unpacked"
+      !endif
     !endif
   !endif
 
@@ -203,6 +207,12 @@ Function ReadyPageCreate
   StrCpy $TaskFirewallRule "1"
 !macroend
 
+# Skip the "Choose Installation Options" page and force per-machine (All Users)
+# while keeping RequestExecutionLevel user so the installer opens instantly on click.
+!macro customInstallMode
+  StrCpy $isForceMachineInstall "1"
+!macroend
+
 !macro customCheckAppRunning
   # Ensure all ToolCEO and backend processes are stopped so extraction never retries or loops
   nsExec::Exec 'taskkill /F /IM "main_backend.exe" /T'
@@ -214,88 +224,71 @@ Function ReadyPageCreate
   DetailPrint "Preparing to install ToolCEO..."
 !macroend
 
-!macro _PurgeAppShortcuts
-  SetShellVarContext all
-  WinShell::UninstShortcut "$SMPROGRAMS\${SHORTCUT_NAME}.lnk"
-  WinShell::UninstShortcut "$SMPROGRAMS\${SHORTCUT_NAME}\${SHORTCUT_NAME}.lnk"
-  WinShell::UninstShortcut "$DESKTOP\${SHORTCUT_NAME}.lnk"
-  Delete "$SMPROGRAMS\${SHORTCUT_NAME}.lnk"
-  RMDir /r "$SMPROGRAMS\${SHORTCUT_NAME}"
-  Delete "$DESKTOP\${SHORTCUT_NAME}.lnk"
-  Delete "$STARTMENU\${SHORTCUT_NAME}.lnk"
-  SetShellVarContext current
-  WinShell::UninstShortcut "$SMPROGRAMS\${SHORTCUT_NAME}.lnk"
-  WinShell::UninstShortcut "$SMPROGRAMS\${SHORTCUT_NAME}\${SHORTCUT_NAME}.lnk"
-  WinShell::UninstShortcut "$DESKTOP\${SHORTCUT_NAME}.lnk"
-  WinShell::UninstShortcut "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\${SHORTCUT_NAME}.lnk"
-  WinShell::UninstShortcut "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\StartMenu\${SHORTCUT_NAME}.lnk"
-  Delete "$SMPROGRAMS\${SHORTCUT_NAME}.lnk"
-  RMDir /r "$SMPROGRAMS\${SHORTCUT_NAME}"
-  Delete "$DESKTOP\${SHORTCUT_NAME}.lnk"
-  Delete "$STARTMENU\${SHORTCUT_NAME}.lnk"
-  Delete "$QUICKLAUNCH\${SHORTCUT_NAME}.lnk"
-  Delete "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\${SHORTCUT_NAME}.lnk"
-  Delete "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\StartMenu\${SHORTCUT_NAME}.lnk"
-  System::Call 'shell32.dll::SHChangeNotify(i 0x00001000, i 0x0005, w "$SMPROGRAMS", p 0)'
-  System::Call 'shell32.dll::SHChangeNotify(i 0x00001000, i 0x0005, w "$DESKTOP", p 0)'
-!macroend
-
-!macro _RefreshShellIconCache
-  nsExec::Exec 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "Get-ChildItem \"$$env:LOCALAPPDATA\Packages\Microsoft.Windows.Search_*\LocalState\AppIconCache\",\"$$env:LOCALAPPDATA\Packages\Microsoft.Windows.Cortana_*\LocalState\AppIconCache\" -Recurse -ErrorAction SilentlyContinue | Where-Object { -not $$_.PSIsContainer -and ($$_.Name -like \"*toolceo*\" -or $$_.Name -like \"*nythris*\") } | Remove-Item -Force -ErrorAction SilentlyContinue"'
-  System::Call 'shell32.dll::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
-  nsExec::Exec 'ie4uinit.exe -show'
-!macroend
-
 !macro customInstall
   SetDetailsView hide
   SetDetailsPrint textonly
   DetailPrint "Configuring firewall and shortcuts..."
 
-  # Pre-authorize ToolCEO's offline local backend with Windows Firewall if selected.
+  # Pre-authorize ToolCEO's offline local backend & LAN mobile transfer port
+  # across all network profiles (Private + Public Wi-Fi) so Windows Defender
+  # Firewall never prompts on first launch.
   ${If} $TaskFirewallRule == "1"
-    nsExec::Exec 'netsh advfirewall firewall add rule name="ToolCEO Backend" dir=in action=allow program="$INSTDIR\resources\engines\python\main_backend\main_backend.exe" enable=yes'
-    nsExec::Exec 'netsh advfirewall firewall add rule name="ToolCEO Backend" dir=in action=allow program="$INSTDIR\resources\engines\python\main_backend.exe" enable=yes'
+    nsExec::Exec 'netsh advfirewall firewall delete rule name="ToolCEO Backend"'
+    nsExec::Exec 'netsh advfirewall firewall delete rule name="ToolCEO Mobile Port"'
+    nsExec::Exec 'netsh advfirewall firewall add rule name="ToolCEO Backend" dir=in action=allow program="$INSTDIR\resources\engines\python\main_backend\main_backend.exe" profile=any enable=yes'
+    nsExec::Exec 'netsh advfirewall firewall add rule name="ToolCEO Backend" dir=in action=allow program="$INSTDIR\resources\engines\python\main_backend.exe" profile=any enable=yes'
+    nsExec::Exec 'netsh advfirewall firewall add rule name="ToolCEO Mobile Port" dir=in action=allow protocol=TCP localport=8765 profile=any enable=yes'
   ${EndIf}
 
-  # Purge any old/stale shortcuts and pins from previous installs (current and all users)
-  !insertmacro _PurgeAppShortcuts
+  # Purge any old/stale ToolCEO shortcuts from previous installs (both subfolder and root, current and all users)
+  SetShellVarContext all
+  WinShell::UninstShortcut "$SMPROGRAMS\ToolCEO.lnk"
+  WinShell::UninstShortcut "$SMPROGRAMS\ToolCEO\ToolCEO.lnk"
+  Delete "$SMPROGRAMS\ToolCEO.lnk"
+  RMDir /r "$SMPROGRAMS\ToolCEO"
+  Delete "$DESKTOP\ToolCEO.lnk"
+  SetShellVarContext current
+  WinShell::UninstShortcut "$SMPROGRAMS\ToolCEO.lnk"
+  WinShell::UninstShortcut "$SMPROGRAMS\ToolCEO\ToolCEO.lnk"
+  Delete "$SMPROGRAMS\ToolCEO.lnk"
+  RMDir /r "$SMPROGRAMS\ToolCEO"
+  Delete "$DESKTOP\ToolCEO.lnk"
+  Delete "$QUICKLAUNCH\ToolCEO.lnk"
+  Delete "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\ToolCEO.lnk"
 
-  # Use a unique per-install icon filename so Windows IconCache never serves an old cached icon
+  # Use a versioned icon filename so Windows IconCache never serves an old cached icon
   Delete "$INSTDIR\app_icon_*.ico"
-  System::Call 'kernel32::GetTickCount() i .r1'
   ${If} ${FileExists} "$INSTDIR\icon.ico"
-    CopyFiles /SILENT "$INSTDIR\icon.ico" "$INSTDIR\app_icon_${VERSION}_$1.ico"
+    CopyFiles /SILENT "$INSTDIR\icon.ico" "$INSTDIR\app_icon_${VERSION}.ico"
   ${EndIf}
-  StrCpy $0 "$INSTDIR\${APP_FILENAME}.exe"
-  ${If} ${FileExists} "$INSTDIR\app_icon_${VERSION}_$1.ico"
-    StrCpy $0 "$INSTDIR\app_icon_${VERSION}_$1.ico"
+  StrCpy $0 "$INSTDIR\ToolCEO.exe"
+  ${If} ${FileExists} "$INSTDIR\app_icon_${VERSION}.ico"
+    StrCpy $0 "$INSTDIR\app_icon_${VERSION}.ico"
   ${EndIf}
 
   # Create fresh Start Menu shortcut with matching AppUserModelId and uncached icon
   SetOutPath "$INSTDIR"
   ${If} $TaskStartMenuShortcut == "1"
-    CreateShortCut "$SMPROGRAMS\${SHORTCUT_NAME}.lnk" "$INSTDIR\${APP_FILENAME}.exe" "" "$0" 0 SW_SHOWNORMAL "" "${APP_DESCRIPTION}"
+    CreateShortCut "$SMPROGRAMS\ToolCEO.lnk" "$INSTDIR\ToolCEO.exe" "" "$0" 0 SW_SHOWNORMAL "" "ToolCEO - All-in-one offline file toolkit"
     ClearErrors
     !ifdef APP_ID
-      WinShell::SetLnkAUMI "$SMPROGRAMS\${SHORTCUT_NAME}.lnk" "${APP_ID}"
+      WinShell::SetLnkAUMI "$SMPROGRAMS\ToolCEO.lnk" "${APP_ID}"
     !else
-      WinShell::SetLnkAUMI "$SMPROGRAMS\${SHORTCUT_NAME}.lnk" "com.nythris.toolceo"
+      WinShell::SetLnkAUMI "$SMPROGRAMS\ToolCEO.lnk" "com.nythris.toolceo"
     !endif
-    System::Call 'shell32.dll::SHChangeNotify(i 0x00000002, i 0x0005, w "$SMPROGRAMS\${SHORTCUT_NAME}.lnk", p 0)'
+    System::Call 'shell32.dll::SHChangeNotify(i 0x00000002, i 0x0005, w "$SMPROGRAMS\ToolCEO.lnk", p 0)'
     System::Call 'shell32.dll::SHChangeNotify(i 0x00001000, i 0x0005, w "$SMPROGRAMS", p 0)'
   ${EndIf}
 
   # Respect the user's Desktop shortcut choice from the Additional Tasks page.
   ${If} $TaskDesktopShortcut == "1"
-    CreateShortCut "$DESKTOP\${SHORTCUT_NAME}.lnk" "$INSTDIR\${APP_FILENAME}.exe" "" "$0" 0 SW_SHOWNORMAL "" "${APP_DESCRIPTION}"
+    CreateShortCut "$DESKTOP\ToolCEO.lnk" "$INSTDIR\ToolCEO.exe" "" "$0" 0 SW_SHOWNORMAL "" "ToolCEO - All-in-one offline file toolkit"
     ClearErrors
     !ifdef APP_ID
-      WinShell::SetLnkAUMI "$DESKTOP\${SHORTCUT_NAME}.lnk" "${APP_ID}"
+      WinShell::SetLnkAUMI "$DESKTOP\ToolCEO.lnk" "${APP_ID}"
     !else
-      WinShell::SetLnkAUMI "$DESKTOP\${SHORTCUT_NAME}.lnk" "com.nythris.toolceo"
+      WinShell::SetLnkAUMI "$DESKTOP\ToolCEO.lnk" "com.nythris.toolceo"
     !endif
-    System::Call 'shell32.dll::SHChangeNotify(i 0x00000002, i 0x0005, w "$DESKTOP\${SHORTCUT_NAME}.lnk", p 0)'
-    System::Call 'shell32.dll::SHChangeNotify(i 0x00001000, i 0x0005, w "$DESKTOP", p 0)'
   ${EndIf}
 
   # Ensure Uninstall registry entry has InstallLocation and uncached DisplayIcon for Start Menu Uninstall
@@ -367,8 +360,10 @@ Function ReadyPageCreate
     WriteRegStr HKCU "Software\Classes\SystemFileAssociations\.webp\shell\ToolCEOConvert\command" "" '"$INSTDIR\ToolCEO.exe" --quick-convert "%1"'
   ${EndIf}
 
-  # Refresh Windows Shell and Windows Search icon caches so old icons never linger
-  !insertmacro _RefreshShellIconCache
+  # Refresh Windows Shell and Windows Search icon caches so old ToolCEO icons never linger
+  nsExec::Exec 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "Get-ChildItem \"$$env:LOCALAPPDATA\Packages\Microsoft.Windows.Search_*\LocalState\AppIconCache\",\"$$env:LOCALAPPDATA\Packages\Microsoft.Windows.Cortana_*\LocalState\AppIconCache\" -Recurse -ErrorAction SilentlyContinue | Where-Object { -not $$_.PSIsContainer -and ($$_.Name -like \"*toolceo*\" -or $$_.Name -like \"*nythris*\") } | Remove-Item -Force -ErrorAction SilentlyContinue"'
+  System::Call 'shell32.dll::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+  nsExec::Exec 'ie4uinit.exe -show'
 !macroend
 
 !macro customUnInit
@@ -377,18 +372,34 @@ Function ReadyPageCreate
 
   # Stop backend and app before uninstalling so files are cleanly removed
   nsExec::Exec 'taskkill /F /IM "main_backend.exe" /T'
-  nsExec::Exec 'taskkill /F /IM "${APP_FILENAME}.exe" /T'
+  nsExec::Exec 'taskkill /F /IM "ToolCEO.exe" /T'
 !macroend
 
 !macro customUnInstall
   SetDetailsPrint textonly
   SetDetailsView hide
-  DetailPrint "Removing ${SHORTCUT_NAME}..."
-  # Clean up shortcuts, pins, firewall rule, context menu, and icon cache on uninstall
-  !insertmacro _PurgeAppShortcuts
+  DetailPrint "Removing ToolCEO..."
+  SetDetailsPrint none
+  # Clean up shortcuts, firewall rules, context menus, and icon cache on uninstall
+  SetShellVarContext all
+  WinShell::UninstShortcut "$SMPROGRAMS\ToolCEO.lnk"
+  WinShell::UninstShortcut "$SMPROGRAMS\ToolCEO\ToolCEO.lnk"
+  WinShell::UninstShortcut "$DESKTOP\ToolCEO.lnk"
+  Delete "$SMPROGRAMS\ToolCEO.lnk"
+  RMDir /r "$SMPROGRAMS\ToolCEO"
+  Delete "$DESKTOP\ToolCEO.lnk"
+  SetShellVarContext current
+  WinShell::UninstShortcut "$SMPROGRAMS\ToolCEO.lnk"
+  WinShell::UninstShortcut "$SMPROGRAMS\ToolCEO\ToolCEO.lnk"
+  WinShell::UninstShortcut "$DESKTOP\ToolCEO.lnk"
+  Delete "$SMPROGRAMS\ToolCEO.lnk"
+  RMDir /r "$SMPROGRAMS\ToolCEO"
+  Delete "$DESKTOP\ToolCEO.lnk"
+  Delete "$QUICKLAUNCH\ToolCEO.lnk"
+  Delete "$APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar\ToolCEO.lnk"
   Delete "$INSTDIR\app_icon_*.ico"
-  Delete "$INSTDIR\icon.ico"
   nsExec::Exec 'netsh advfirewall firewall delete rule name="ToolCEO Backend"'
+  nsExec::Exec 'netsh advfirewall firewall delete rule name="ToolCEO Mobile Port"'
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\ToolCEOConvert"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.ppt\shell\ToolCEOConvert"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.pptx\shell\ToolCEOConvert"
@@ -399,5 +410,154 @@ Function ReadyPageCreate
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.jpeg\shell\ToolCEOConvert"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.svg\shell\ToolCEOConvert"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.webp\shell\ToolCEOConvert"
-  !insertmacro _RefreshShellIconCache
+  System::Call 'shell32.dll::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+  nsExec::Exec 'ie4uinit.exe -show'
 !macroend
+
+!ifdef BUILD_UNINSTALLER
+  Var /GLOBAL unTotalFiles
+  Var /GLOBAL unDeletedFiles
+  Var /GLOBAL unLastPrintTick
+  Var /GLOBAL unProgressBar
+
+  Function un.CountFiles
+    Exch $0
+    Push $1
+    Push $2
+
+    FindFirst $1 $2 "$0\*.*"
+    loop:
+      StrCmp $2 "" done
+      StrCmp $2 "." next
+      StrCmp $2 ".." next
+      IfFileExists "$0\$2\*.*" isDir isFile
+      isDir:
+        Push "$0\$2"
+        Call un.CountFiles
+        Goto next
+      isFile:
+        IntOp $unTotalFiles $unTotalFiles + 1
+      next:
+        FindNext $1 $2
+        Goto loop
+    done:
+      FindClose $1
+      Pop $2
+      Pop $1
+      Pop $0
+  FunctionEnd
+
+  Function un.SmoothRemoveDir
+    Exch $0
+    Push $1
+    Push $2
+    Push $3
+    Push $4
+
+    FindFirst $1 $2 "$0\*.*"
+    loop:
+      StrCmp $2 "" done
+      StrCmp $2 "." next
+      StrCmp $2 ".." next
+      IfFileExists "$0\$2\*.*" isDir isFile
+      isDir:
+        Push "$0\$2"
+        Call un.SmoothRemoveDir
+        SetDetailsPrint none
+        RMDir "$0\$2"
+        Goto next
+      isFile:
+        SetDetailsPrint none
+        Delete "$0\$2"
+        IntOp $unDeletedFiles $unDeletedFiles + 1
+
+        System::Call 'kernel32::GetTickCount() i .r3'
+        IntOp $4 $3 - $unLastPrintTick
+        ${If} $4 >= 50
+          StrCpy $unLastPrintTick $3
+          SetDetailsPrint textonly
+          DetailPrint "Removing: $2"
+          SetDetailsPrint none
+
+          ${If} $unProgressBar != 0
+            IntOp $4 $unDeletedFiles * 90
+            IntOp $4 $4 / $unTotalFiles
+            IntOp $4 $4 + 5
+            SendMessage $unProgressBar 1026 $4 0
+          ${EndIf}
+        ${EndIf}
+      next:
+        FindNext $1 $2
+        Goto loop
+    done:
+      FindClose $1
+      Pop $4
+      Pop $3
+      Pop $2
+      Pop $1
+      Pop $0
+  FunctionEnd
+
+  !macro customRemoveFiles
+    ${if} ${isUpdated}
+      CreateDirectory "$PLUGINSDIR\old-install"
+
+      Push ""
+      Call un.atomicRMDir
+      Pop $R0
+
+      ${if} $R0 != 0
+        DetailPrint "File is busy, aborting: $R0"
+
+        # Attempt to restore previous directory
+        Push ""
+        Call un.restoreFiles
+        Pop $R0
+
+        Abort `Can't rename "$INSTDIR" to "$PLUGINSDIR\old-install".`
+      ${endif}
+
+      SetOutPath $TEMP
+      SetDetailsPrint none
+      RMDir /r $INSTDIR
+    ${else}
+      SetOutPath $TEMP
+
+      # Locate the InstFiles progress bar (control 1004 inside inner #32770 dialog)
+      FindWindow $R0 "#32770" "" $HWNDPARENT
+      GetDlgItem $unProgressBar $R0 1004
+      ${If} $unProgressBar != 0
+        SendMessage $unProgressBar 1030 0 100
+        SendMessage $unProgressBar 1026 3 0
+      ${EndIf}
+
+      StrCpy $unTotalFiles 0
+      StrCpy $unDeletedFiles 0
+      StrCpy $unLastPrintTick 0
+
+      SetDetailsPrint textonly
+      DetailPrint "Scanning installed files..."
+      SetDetailsPrint none
+
+      Push "$INSTDIR"
+      Call un.CountFiles
+      ${If} $unTotalFiles <= 0
+        StrCpy $unTotalFiles 1
+      ${EndIf}
+
+      Push "$INSTDIR"
+      Call un.SmoothRemoveDir
+
+      # Fallback cleanup for any remaining empty directories
+      SetDetailsPrint none
+      RMDir /r $INSTDIR
+
+      SetDetailsPrint textonly
+      DetailPrint "Cleaning up application data..."
+      ${If} $unProgressBar != 0
+        SendMessage $unProgressBar 1026 98 0
+      ${EndIf}
+      SetDetailsPrint none
+    ${endif}
+  !macroend
+!endif

@@ -41,7 +41,7 @@ export function setActivateNavForArchives(fn) { _activateNav = fn; }
  * @param {File}     file        The ZIP file to extract.
  * @param {Function} [activateNav]  Optional override; falls back to stored ref.
  */
-export function routeZipToExtractor(file, activateNav) {
+export function routeZipToExtractor(file, activateNav, conversionMeta = null) {
   const nav = activateNav || _activateNav;
   if (!nav) return;
 
@@ -76,7 +76,7 @@ export function routeZipToExtractor(file, activateNav) {
       scrollToDropZone();
 
       setTimeout(() => {
-        handleArchiveFilesPicked(file);
+        handleArchiveFilesPicked(file, conversionMeta);
       }, 80);
     }, 80);
   }, 150);

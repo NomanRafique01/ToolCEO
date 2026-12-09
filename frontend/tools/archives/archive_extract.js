@@ -83,6 +83,7 @@ const YELLOW_FILE_SVG = `<svg class="archive-theme-icon" width="15" height="15" 
 
 let _extractFile = null;
 let _extractInfo = null;
+let _routedExtractMeta = null;
 let _destinationDir = null;
 let _jobId = null;
 let _cancelRequested = false;
@@ -450,7 +451,7 @@ function _showExtractDone(zone, destDir, color, tool) {
 
 // ─── PUBLIC FILE HANDLER ──────────────────────────────────────────────────────
 
-export async function handleArchiveFilesPicked(file) {
+export async function handleArchiveFilesPicked(file, conversionMeta = null) {
   if (!file) return;
 
   const tool = getActiveTool();
@@ -483,6 +484,7 @@ export async function handleArchiveFilesPicked(file) {
 
   _extractFile = file;
   _extractInfo = info;
+  _routedExtractMeta = conversionMeta || null;
 
   _showExtractThumb(zone, file, color, info);
   _showSettingsPanel(file, info, color);
@@ -496,6 +498,8 @@ async function _submitExtract() {
   if (!tool || !zone || !_extractFile) return;
 
   _cancelRequested = false;
+  const routedMeta = _routedExtractMeta;
+  _routedExtractMeta = null;
 
   let destFolder = document.getElementById('archive-dest-folder')?.value.trim() || _destinationDir;
 
@@ -615,6 +619,20 @@ async function _submitExtract() {
       // destFolder captured in this closure, or to data.filename (the engine
       // returns dest_path as filename when extracting directly to disk).
       const finalDest = data.destination_dir || destFolder || (data.media_type === 'inode/directory' ? data.filename : null);
+
+      if (finalDest && routedMeta && window.electronAPI?.addConversion) {
+        window.electronAPI.addConversion({
+          original_filename: routedMeta.original_filename,
+          input_format:      routedMeta.input_format,
+          output_filename:   routedMeta.output_filename || _extractFile?.name || 'output.zip',
+          output_format:     routedMeta.output_format || 'zip',
+          output_path:       finalDest,
+          file_size_bytes:   routedMeta.file_size_bytes ?? _extractFile?.size ?? null,
+          category:          routedMeta.category || 'archive',
+          status:            'success',
+          error_message:     null,
+        }).catch((err) => console.warn('[archive-extract] Failed to record conversion:', err));
+      }
 
       // Store finalDest on the bgJob so it can be restored if the user
       // switches away and comes back before the confirmation is shown.
