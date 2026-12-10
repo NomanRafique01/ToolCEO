@@ -109,6 +109,7 @@ const PRESEEDED_TOOLS = [
 
   // Custom Tools
   { id: 'slice-cutter', label: 'Slice Cutter', desc: 'Precision slice & cut utility', color: '#C49A6C', bg: 'rgba(196,154,108,0.14)', tag: 'Custom', bottomHTML: '<div class="fmt-tag" style="color:#C49A6C;font-family:var(--font-mono);font-size:var(--fs-subtitle);margin-top:6px;">Custom</div>', iconHTML: '<svg width="26" height="26" viewBox="0 0 16 16" fill="none"><rect x="2" y="2" width="12" height="12" rx="1.4" stroke="currentColor" stroke-width="1.3"/><line x1="6.5" y1="2" x2="6.5" y2="14" stroke="currentColor" stroke-width="1.1" stroke-dasharray="2 1.5"/><line x1="2" y1="8" x2="14" y2="8" stroke="currentColor" stroke-width="1.1" stroke-dasharray="2 1.5"/></svg>' },
+  { id: 'long-screen-shot', label: 'Long Screen Shot', desc: 'Capture a full scrolling screen', color: '#9CA3AF', bg: 'rgba(156,163,175,0.14)', tag: 'Custom', family: 'custom', bottomHTML: '<div class="fmt-tag" style="color:#9CA3AF;font-family:var(--font-mono);font-size:var(--fs-subtitle);margin-top:6px;">Custom</div>', iconHTML: '<svg width="26" height="26" viewBox="0 0 16 16" fill="none"><rect x="2" y="1.5" width="12" height="9" rx="1.4" stroke="currentColor" stroke-width="1.3"/><path d="M5 14.5h6M8 10.5v4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/><path d="M8 3.5v4M6.5 6l1.5 1.5L9.5 6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>' },
 ];
 
 PRESEEDED_TOOLS.forEach((spec) => {
