@@ -1,1 +1,0 @@
-Electron + electron-builder targeting Windows NSIS and APPX; native SQLite via better-sqlite3; text search via fuse.js; QR code generation via qrcode; Python/RAR engines shipped as extra resources.
