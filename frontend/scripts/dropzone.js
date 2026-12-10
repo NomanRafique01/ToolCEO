@@ -533,6 +533,9 @@ function _updateDropZone(tool) {
   _captureDropZoneSnapshot(zone);
 
   // ── RESET ──────────────────────────────────────────────────────────────────
+  const pasteButton = document.getElementById('dz-paste-btn');
+  if (pasteButton) pasteButton.style.display = '';
+
   if (!tool) {
     _resetZoneContent(zone);
     removeSplitPanel();
@@ -694,12 +697,15 @@ function _updateDropZone(tool) {
   zone.style.setProperty('--dz-bg', bg);
   zone.classList.add('drop-zone--tool-active');
 
-  if (heroTitleEl) { heroTitleEl.textContent = `${label} Selected`; heroTitleEl.style.color = color; }
+  if (heroTitleEl) {
+    heroTitleEl.textContent = tool.id === 'long-screen-shot' ? label : `${label} Selected`;
+    heroTitleEl.style.color = color;
+  }
   if (heroSubEl) {
     heroSubEl.innerHTML = `
       <span class="hero-selected-row">
         <span class="hero-selected-dot" style="background:${color}"></span>
-        Ready to process your file
+        ${tool.id === 'long-screen-shot' ? 'Ready to capture your screen' : 'Ready to process your file'}
       </span>`;
   }
   if (heroHintEl) {
@@ -718,6 +724,32 @@ function _updateDropZone(tool) {
   if (mainEl) mainEl.textContent = mainText;
   if (subEl) subEl.textContent = subText;
   if (privEl) privEl.textContent = 'Your files never leave your device.';
+
+  if (tool.id === 'long-screen-shot') {
+    if (mainEl) mainEl.textContent = 'Start Long Screen Shot';
+    if (subEl) subEl.textContent = 'Capture once, then click Scroll or Auto to stitch seamlessly';
+    if (privEl) privEl.textContent = 'Your screenshot stays on this device.';
+    if (pasteButton) pasteButton.style.display = 'none';
+    const startButton = document.createElement('button');
+    startButton.type = 'button';
+    startButton.className = 'dz-paste-btn long-screenshot-start-btn';
+    startButton.innerHTML = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M12 7v6m-3-3 3 3 3-3"/></svg><span>Start Capture</span>';
+    startButton.addEventListener('click', async (event) => {
+      event.stopPropagation();
+      startButton.disabled = true;
+      startButton.querySelector('span').textContent = 'Starting…';
+      try {
+        const result = await window.toolceo?.invoke('long-screenshot:start');
+        if (!result?.ok) throw new Error(result?.error || 'Could not start screen capture.');
+      } catch (error) {
+        pushNotification({ type: 'warning', message: 'Screen Capture Could Not Start', detail: error.message });
+      } finally {
+        startButton.disabled = false;
+        startButton.querySelector('span').textContent = 'Start Capture';
+      }
+    });
+    zone.appendChild(startButton);
+  }
 
   // Check if there is an active background job for this tool.
   // If so, restore the normal progress ring (or download card) inside the drop zone!
@@ -1014,7 +1046,7 @@ async function _dlPanelSave(jobId, filename, color, panel) {
 /** Remove any progress / download / error overlay from inside the zone. */
 function _resetZoneContent(zone) {
   zone.querySelectorAll(
-    '.dz-progress-wrap, .dz-download-wrap, .dz-error-wrap, .dz-pdf-thumb-wrap, ' +
+    '.dz-progress-wrap, .dz-download-wrap, .dz-error-wrap, .long-screenshot-start-btn, .dz-pdf-thumb-wrap, ' +
     '.dz-compress-thumb-wrap, .dz-encrypt-thumb-wrap, .dz-merge-thumb-strip, .dz-queue-toolbar, ' +
     '.dz-pdf-word-thumb-wrap, .dz-pdf-excel-thumb-wrap, .dz-pdf-html-thumb-wrap, .dz-pdf-txt-thumb-wrap, ' +
     '.dz-ebook-thumb-wrap, .dz-docx-thumb-wrap, .dz-pptx-thumb-wrap, .dz-xlsx-thumb-wrap, ' +
@@ -1780,6 +1812,7 @@ async function _submitFile(files) {
 
 async function _handlePasteFromClipboard() {
   const tool = getActiveTool();
+  if (tool?.id === 'long-screen-shot') return;
   if (!tool) {
     showNoToolWarning();
     return;
@@ -2014,6 +2047,7 @@ export function initDropZone() {
 
     const tool = getActiveTool();
     if (!tool) return;
+    if (tool.id === 'long-screen-shot') return;
 
     if (e.clipboardData && e.clipboardData.files && e.clipboardData.files.length > 0) {
       e.preventDefault();
@@ -2069,6 +2103,7 @@ export function initDropZone() {
   // ── Click ──────────────────────────────────────────────────────────────────
   dropZone.addEventListener('click', (e) => {
     if (e.target === fileInput) return;
+    if (getActiveTool()?.id === 'long-screen-shot') return;
     // Don't open file picker when clicking interactive elements from any tool panel
     if (e.target.closest(
       '.dz-download-wrap, .dz-error-wrap, .dz-pdf-thumb-remove, ' +
@@ -2252,6 +2287,11 @@ export function initDropZone() {
 
   // ── Drag over ─────────────────────────────────────────────────────────────
   dropZone.addEventListener('dragover', (e) => {
+    if (getActiveTool()?.id === 'long-screen-shot') {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'none';
+      return;
+    }
     // Skip if a card reorder drag is in progress — prevents the zone from
     // adding drag-active class and reflowing/expanding during PDF reordering.
     if (dropZone.dataset.cardDragging) { e.preventDefault(); return; }
@@ -2269,6 +2309,7 @@ export function initDropZone() {
   dropZone.addEventListener('drop', (e) => {
     e.preventDefault();
     dropZone.classList.remove('drag-active');
+    if (getActiveTool()?.id === 'long-screen-shot') return;
     if (!getActiveTool()) {
       if (_tryOpenMultiPdfQuickMerge(e.dataTransfer?.files)) return;
       showNoToolWarning();
