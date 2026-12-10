@@ -1275,6 +1275,7 @@ export function clearPhoneReceiveProgress() {
   const hasViewer = document.body.classList.contains('has-extractor-viewer') ||
     document.body.classList.contains('has-editor-viewer') ||
     document.body.classList.contains('has-rotate-viewer') ||
+    document.body.classList.contains('has-split-viewer') ||
     document.body.classList.contains('has-wm-viewer');
 
   if (!hasOtherProgress && !hasThumb && !hasViewer) {

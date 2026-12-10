@@ -20,15 +20,22 @@ import {
   showDownload,
   showError,
 } from '../../../shared/progress.js';
-import { getOfflinePdfInfo } from '../../../shared/pdfRenderer.js';
+import { getOfflinePdfInfo, loadPdfDocument } from '../../../shared/pdfRenderer.js';
 
 const BACKEND = 'http://127.0.0.1:8765';
+const THUMBNAIL_SCALE = 1.5;
+const _PART_COLORS = ['#E8924A', '#00E5C0', '#60A5FA', '#A78BFA', '#F472B6', '#34D399', '#FBBF24', '#FB7185'];
 
 // ─── MODULE STATE ─────────────────────────────────────────────────────────────
 
-let _splitFile      = null;
-let _splitPageCount = 0;
-let _splitBaseName  = '';   // original filename (no extension) for download naming
+let _splitFile       = null;
+let _splitPageCount  = 0;
+let _splitBaseName   = '';   // original filename (no extension) for download naming
+let _pdfDoc          = null;
+let _renderToken     = 0;
+let _activeContainer = null;
+let _parts           = [{ start: null, end: null }];
+let _activePartIndex = 0;
 
 // ─── HELPERS ──────────────────────────────────────────────────────────────────
 
@@ -52,7 +59,7 @@ function _escHtml(str) {
 
 // ─── SPLIT PANEL ──────────────────────────────────────────────────────────────
 
-/** Remove the split info panel and thumbnail if they exist. */
+/** Remove the split info panel, page grid viewer, and thumbnail if they exist. */
 export function removeSplitPanel() {
   const existing = document.getElementById('split-info-panel');
   if (existing) existing.remove();
@@ -63,9 +70,13 @@ export function removeSplitPanel() {
     if (thumb) thumb.remove();
     zone.classList.remove('dz-has-thumb');
   }
-  _splitFile      = null;
-  _splitPageCount = 0;
-  _splitBaseName  = '';
+  _closeSplitViewer();
+  _splitFile       = null;
+  _splitPageCount  = 0;
+  _splitBaseName   = '';
+  _pdfDoc          = null;
+  _parts           = [{ start: null, end: null }];
+  _activePartIndex = 0;
 }
 
 /**
@@ -99,7 +110,10 @@ function _showSplitPanel(totalPages, color) {
         </svg>
         <span class="sip-total-label">Total pages: <strong>${totalPages}</strong></span>
       </span>
-      <button class="sip-change-btn" id="sip-change-btn" title="Pick a different file">Change file</button>
+      <div style="display:flex;align-items:center;gap:8px;">
+        <button class="sip-change-btn" id="sip-open-grid-btn" type="button" title="Open visual page grid">Page Grid</button>
+        <button class="sip-change-btn" id="sip-change-btn" type="button" title="Pick a different file">Change file</button>
+      </div>
     </div>
     <div class="sip-range-row">
       <span class="sip-range-label">Page range <span class="sip-optional">(optional)</span></span>
@@ -119,6 +133,11 @@ function _showSplitPanel(totalPages, color) {
 
   // Animate in
   requestAnimationFrame(() => panel.classList.add('split-info-panel--visible'));
+
+  // "Page Grid" reopens the visual page grid viewer
+  panel.querySelector('#sip-open-grid-btn')?.addEventListener('click', () => {
+    if (_splitFile) _openSplitViewer(_splitFile, color);
+  });
 
   // "Change file" resets to drop zone state
   panel.querySelector('#sip-change-btn').addEventListener('click', () => {
@@ -162,6 +181,543 @@ function _showSplitPanel(totalPages, color) {
 
     _submitSplitFile(_splitFile, fromVal, toVal);
   });
+}
+
+// ─── SPLIT PAGE GRID VIEWER (matches rotate.js UX/UI) ─────────────────────────
+
+function _partColor(idx) {
+  return _PART_COLORS[idx % _PART_COLORS.length];
+}
+
+function _getValidParts() {
+  return _parts
+    .filter((p) => Number.isInteger(p.start) && Number.isInteger(p.end) && p.start >= 1 && p.end >= p.start)
+    .map((p) => ({ start: p.start, end: p.end }));
+}
+
+function _getSwapParts(container) {
+  let target = container || document.getElementById('explore-section') || document.body;
+  let swap = target.querySelector('#pdf-tools-swap');
+  let cardView = target.querySelector('#pdf-tools-card-view');
+
+  if (!swap) {
+    const explore = document.getElementById('explore-section');
+    if (explore) {
+      target = explore;
+      swap = explore.querySelector('#pdf-tools-swap');
+      cardView = explore.querySelector('#pdf-tools-card-view');
+    }
+  }
+
+  if (!swap) {
+    swap = document.createElement('div');
+    swap.id = 'pdf-tools-swap';
+    swap.className = 'pdf-tools-swap';
+    target.appendChild(swap);
+  }
+
+  if (!cardView) {
+    cardView = swap.querySelector('#pdf-tools-card-view');
+    if (!cardView) {
+      cardView = document.createElement('div');
+      cardView.id = 'pdf-tools-card-view';
+      cardView.className = 'pdf-tools-card-view';
+      swap.appendChild(cardView);
+    }
+  }
+
+  let viewer = target.querySelector('#split-viewer') || swap.querySelector('#split-viewer');
+
+  if (!viewer) {
+    viewer = document.createElement('div');
+    viewer.id = 'split-viewer';
+    viewer.className = 'split-viewer';
+    viewer.innerHTML = `
+      <div class="split-topbar">
+        <div class="split-topbar-row">
+          <div class="split-topbar-left">
+            <button class="split-back-btn" type="button" title="Back to PDF tools">
+              <span aria-hidden="true">&larr;</span>
+              <span>Back</span>
+            </button>
+            <div class="split-file-meta">
+              <span class="split-file-name">No PDF selected</span>
+              <span class="split-page-count">0 pages</span>
+            </div>
+          </div>
+          <div class="split-actions">
+            <button class="split-action-btn" id="split-add-part-btn" type="button">+ Add Part</button>
+            <button class="split-action-btn" id="split-clear-parts-btn" type="button">Clear Parts</button>
+            <button class="split-action-btn split-save-btn" id="split-viewer-save-btn" type="button">Split PDF</button>
+          </div>
+        </div>
+        <div class="split-topbar-subrow">
+          <div class="split-parts-bar" id="split-parts-bar"></div>
+          <div class="split-search-wrap">
+            <svg class="split-search-icon" width="14" height="14" viewBox="0 0 16 16" fill="none">
+              <circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.3"/>
+              <path d="M11 11L14 14" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+            </svg>
+            <input class="split-search-input" type="text" placeholder="Go to page (e.g. 5)..." aria-label="Go to page" />
+            <button class="split-search-btn" type="button" title="Find page">Find</button>
+          </div>
+        </div>
+      </div>
+      <div class="split-grid" role="list"></div>`;
+    swap.appendChild(viewer);
+
+    viewer.querySelector('.split-back-btn').addEventListener('click', () => _closeSplitViewer());
+
+    viewer.querySelector('#split-add-part-btn').addEventListener('click', () => {
+      _parts.push({ start: null, end: null });
+      _activePartIndex = _parts.length - 1;
+      _refreshPartsUI(viewer);
+    });
+
+    viewer.querySelector('#split-clear-parts-btn').addEventListener('click', () => {
+      _parts = [{ start: null, end: null }];
+      _activePartIndex = 0;
+      _refreshPartsUI(viewer);
+    });
+
+    viewer.querySelector('#split-viewer-save-btn').addEventListener('click', () => {
+      if (!_splitFile) return;
+      const incompleteIdx = _parts.findIndex((p) => p.start !== null && p.end === null);
+      if (incompleteIdx !== -1) {
+        pushNotification({
+          type: 'warning',
+          message: `Part ${incompleteIdx + 1} incomplete`,
+          detail: `Click an end page for Part ${incompleteIdx + 1} (currently starts at page ${_parts[incompleteIdx].start}).`,
+        });
+        return;
+      }
+      const validParts = _getValidParts();
+      if (validParts.length > 0) {
+        _submitSplitFile(_splitFile, '', '', validParts);
+        return;
+      }
+      const fromEl = document.getElementById('sip-from');
+      const toEl = document.getElementById('sip-to');
+      _submitSplitFile(_splitFile, fromEl?.value.trim() || '', toEl?.value.trim() || '');
+    });
+
+    // Find Page logic (exact match with rotate.js)
+    const searchInput = viewer.querySelector('.split-search-input');
+    const searchBtn = viewer.querySelector('.split-search-btn');
+
+    const performSearch = (doScroll = true) => {
+      const grid = viewer.querySelector('.split-grid');
+      if (!searchInput || !grid) return;
+
+      const val = searchInput.value.trim();
+      const cards = viewer.querySelectorAll('.split-page-card');
+
+      if (!val) {
+        cards.forEach((c) => c.classList.remove('split-card-highlight'));
+        return;
+      }
+
+      const matchNum = val.match(/\d+/);
+      if (!matchNum) {
+        cards.forEach((c) => c.classList.remove('split-card-highlight'));
+        return;
+      }
+
+      const targetPageNum = parseInt(matchNum[0], 10);
+      const targetIndex = targetPageNum - 1;
+
+      let targetCard = null;
+      cards.forEach((card) => {
+        const pIdx = parseInt(card.dataset.pageIndex, 10);
+        if (pIdx === targetIndex) {
+          card.classList.add('split-card-highlight');
+          targetCard = card;
+        } else {
+          card.classList.remove('split-card-highlight');
+        }
+      });
+
+      if (targetCard) {
+        if (doScroll) {
+          const cardRect = targetCard.getBoundingClientRect();
+          const topbar = viewer.querySelector('.split-topbar');
+          const topbarHeight = topbar ? topbar.offsetHeight : 80;
+
+          if (grid.scrollHeight > grid.clientHeight + 10) {
+            const gridRect = grid.getBoundingClientRect();
+            const gridTargetScroll = grid.scrollTop + (cardRect.top - gridRect.top) - 16;
+            grid.scrollTo({ top: Math.max(0, gridTargetScroll), behavior: 'smooth' });
+          }
+
+          const mainContent = document.getElementById('main-content') || document.documentElement;
+          if (mainContent) {
+            const mainRect = mainContent.getBoundingClientRect();
+            const mainTargetScroll = mainContent.scrollTop + (cardRect.top - mainRect.top) - topbarHeight - 16;
+            mainContent.scrollTo({ top: Math.max(0, mainTargetScroll), behavior: 'smooth' });
+          }
+        }
+      } else if (doScroll && cards.length > 0) {
+        pushNotification({
+          type: 'warning',
+          message: 'Page Not Found',
+          detail: `Page ${targetPageNum} is out of range (Total: ${cards.length} page${cards.length === 1 ? '' : 's'}).`,
+        });
+      }
+    };
+
+    if (searchInput) {
+      searchInput.addEventListener('input', () => performSearch(true));
+      searchInput.addEventListener('change', () => performSearch(true));
+      searchInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          performSearch(true);
+        }
+      });
+    }
+    if (searchBtn) {
+      searchBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        performSearch(true);
+      });
+    }
+  }
+
+  return { swap, cardView, viewer };
+}
+
+function _showSplitViewer(container, color) {
+  const { cardView, viewer } = _getSwapParts(container);
+  if (!cardView || !viewer) return;
+
+  viewer.style.setProperty('--split-color', color);
+  document.body.classList.add('has-split-viewer');
+  cardView.style.opacity = '0';
+  cardView.style.transform = 'translateY(8px)';
+  setTimeout(() => {
+    cardView.classList.add('split-hidden');
+    viewer.classList.add('split-viewer--visible');
+
+    const mainContent = document.getElementById('main-content');
+    if (mainContent && viewer) {
+      const viewerTop = viewer.getBoundingClientRect().top + mainContent.scrollTop - 70;
+      mainContent.scrollTo({ top: Math.max(0, viewerTop), behavior: 'smooth' });
+    }
+  }, 300);
+}
+
+function _closeSplitViewer() {
+  const explore = document.getElementById('explore-section');
+  const target = _activeContainer || explore || document.body;
+  const swap = target.querySelector('#pdf-tools-swap') || explore?.querySelector('#pdf-tools-swap');
+  const cardView = swap?.querySelector('#pdf-tools-card-view');
+  const viewer = swap?.querySelector('#split-viewer') || document.getElementById('split-viewer');
+
+  document.body.classList.remove('has-split-viewer');
+  _renderToken += 1;
+
+  if (viewer) viewer.classList.remove('split-viewer--visible');
+  if (cardView) {
+    cardView.classList.remove('split-hidden');
+    requestAnimationFrame(() => {
+      cardView.style.opacity = '1';
+      cardView.style.transform = 'translateY(0)';
+    });
+  }
+}
+
+function _refreshPartsUI(viewer) {
+  if (!viewer) return;
+  const partsBar = viewer.querySelector('#split-parts-bar');
+  const total = _pdfDoc ? _pdfDoc.numPages : _splitPageCount;
+  const validParts = _getValidParts();
+
+  const meta = viewer.querySelector('.split-page-count');
+  if (meta) {
+    meta.textContent = validParts.length > 0
+      ? `${total} page${total === 1 ? '' : 's'} · ${validParts.length} part${validParts.length === 1 ? '' : 's'} selected`
+      : `${total} page${total === 1 ? '' : 's'} · Click start & end page for Part ${_activePartIndex + 1}`;
+  }
+
+  if (partsBar) {
+    partsBar.innerHTML = '';
+    _parts.forEach((part, idx) => {
+      const pColor = _partColor(idx);
+      const isActive = idx === _activePartIndex;
+      const pill = document.createElement('div');
+      pill.className = `split-part-pill${isActive ? ' split-part-pill--active' : ''}`;
+      pill.style.setProperty('--part-color', pColor);
+
+      const statusText = part.start === null
+        ? 'Click start'
+        : (part.end === null ? `p.${part.start} → end` : `${part.end - part.start + 1}p`);
+
+      pill.innerHTML = `
+        <span class="split-part-dot"></span>
+        <span class="split-part-title">Part ${idx + 1}</span>
+        <span class="split-part-range-inputs">
+          <input type="number" class="split-part-num" data-role="start" min="1" max="${total}" placeholder="Start" value="${part.start ?? ''}" aria-label="Part ${idx + 1} start page" />
+          <span>–</span>
+          <input type="number" class="split-part-num" data-role="end" min="1" max="${total}" placeholder="End" value="${part.end ?? ''}" aria-label="Part ${idx + 1} end page" />
+        </span>
+        <span class="split-part-status">${statusText}</span>
+        ${_parts.length > 1 ? `<button type="button" class="split-part-remove" title="Remove Part ${idx + 1}" aria-label="Remove Part ${idx + 1}">&#x2715;</button>` : ''}`;
+
+      pill.addEventListener('click', (e) => {
+        if (e.target.closest('.split-part-remove') || e.target.closest('.split-part-num')) return;
+        _activePartIndex = idx;
+        _refreshPartsUI(viewer);
+      });
+
+      const startInput = pill.querySelector('[data-role="start"]');
+      const endInput = pill.querySelector('[data-role="end"]');
+      const applyInputs = () => {
+        const sVal = parseInt(startInput.value, 10);
+        const eVal = parseInt(endInput.value, 10);
+        const sOk = !Number.isNaN(sVal) && sVal >= 1 && sVal <= total;
+        const eOk = !Number.isNaN(eVal) && eVal >= 1 && eVal <= total;
+        part.start = sOk ? sVal : null;
+        part.end = eOk ? eVal : null;
+        if (part.start !== null && part.end !== null && part.end < part.start) {
+          [part.start, part.end] = [part.end, part.start];
+        }
+        _refreshGridSelection(viewer);
+        const statusEl = pill.querySelector('.split-part-status');
+        if (statusEl) {
+          statusEl.textContent = part.start === null
+            ? 'Click start'
+            : (part.end === null ? `p.${part.start} → end` : `${part.end - part.start + 1}p`);
+        }
+      };
+
+      startInput.addEventListener('focus', () => { _activePartIndex = idx; });
+      endInput.addEventListener('focus', () => { _activePartIndex = idx; });
+      startInput.addEventListener('change', () => { applyInputs(); _refreshPartsUI(viewer); });
+      endInput.addEventListener('change', () => { applyInputs(); _refreshPartsUI(viewer); });
+
+      pill.querySelector('.split-part-remove')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        _parts.splice(idx, 1);
+        if (_activePartIndex >= _parts.length) _activePartIndex = Math.max(0, _parts.length - 1);
+        _refreshPartsUI(viewer);
+      });
+
+      partsBar.appendChild(pill);
+    });
+  }
+
+  _refreshGridSelection(viewer);
+}
+
+function _refreshGridSelection(viewer) {
+  if (!viewer) return;
+  const cards = viewer.querySelectorAll('.split-page-card');
+  cards.forEach((card) => {
+    const pageNum = parseInt(card.dataset.pageIndex, 10) + 1;
+    const badgesEl = card.querySelector('.split-card-badges');
+    const hintEl = card.querySelector('.split-page-hint');
+    if (badgesEl) badgesEl.innerHTML = '';
+    if (hintEl) hintEl.textContent = '';
+
+    card.classList.remove('split-card--in-part', 'split-card--endpoint');
+    card.style.removeProperty('--card-part-color');
+
+    let matchedColor = null;
+    let isEndpoint = false;
+    let hintText = '';
+
+    _parts.forEach((part, idx) => {
+      const pColor = _partColor(idx);
+      const isStart = part.start === pageNum;
+      const isEnd = part.end === pageNum;
+      const inRange = part.start !== null && part.end !== null && pageNum >= part.start && pageNum <= part.end;
+
+      if (isStart || isEnd || inRange) {
+        matchedColor = pColor;
+        if (isStart || isEnd) isEndpoint = true;
+
+        if (badgesEl) {
+          const badge = document.createElement('span');
+          badge.className = 'split-card-badge';
+          badge.style.setProperty('--badge-color', pColor);
+          if (isStart && isEnd) {
+            badge.textContent = `P${idx + 1} · ONLY`;
+            hintText = `Part ${idx + 1}`;
+          } else if (isStart) {
+            badge.textContent = `P${idx + 1} · START`;
+            hintText = `Start P${idx + 1}`;
+          } else if (isEnd) {
+            badge.textContent = `P${idx + 1} · END`;
+            hintText = `End P${idx + 1}`;
+          } else {
+            badge.textContent = `P${idx + 1}`;
+            hintText = `Part ${idx + 1}`;
+          }
+          badgesEl.appendChild(badge);
+        }
+      }
+    });
+
+    if (matchedColor) {
+      card.classList.add('split-card--in-part');
+      if (isEndpoint) card.classList.add('split-card--endpoint');
+      card.style.setProperty('--card-part-color', matchedColor);
+      if (hintEl) hintEl.textContent = hintText;
+    }
+  });
+
+  // Sync hint in bottom #split-info-panel if present
+  const hint = document.getElementById('sip-auto-hint');
+  const validParts = _getValidParts();
+  if (hint && _splitPageCount > 0) {
+    if (validParts.length > 0) {
+      const summary = validParts.map((p, i) => `Part ${i + 1}: p.${p.start}–${p.end}`).join(' · ');
+      hint.innerHTML = `Selected parts: <strong>${_escHtml(summary)}</strong>`;
+    } else {
+      const defaultChunk = autoChunkSize(_splitPageCount);
+      hint.innerHTML = `Auto-split: <strong>${defaultChunk} pages</strong> per chunk (${Math.ceil(_splitPageCount / defaultChunk)} parts) — enter a range above to override`;
+    }
+  }
+}
+
+function _handleSplitCardClick(pageNum, viewer) {
+  let part = _parts[_activePartIndex];
+  if (!part) {
+    part = { start: null, end: null };
+    _parts.push(part);
+    _activePartIndex = _parts.length - 1;
+  }
+
+  if (part.start === null || (part.start !== null && part.end !== null)) {
+    part.start = pageNum;
+    part.end = null;
+  } else {
+    part.end = pageNum;
+    if (part.end < part.start) {
+      [part.start, part.end] = [part.end, part.start];
+    }
+  }
+
+  _refreshPartsUI(viewer);
+}
+
+function _buildSplitPageCards(viewer, pageCount) {
+  const grid = viewer.querySelector('.split-grid');
+  grid.innerHTML = '';
+
+  for (let i = 0; i < pageCount; i += 1) {
+    const pageNumber = i + 1;
+    const card = document.createElement('div');
+    card.className = 'split-page-card';
+    card.dataset.pageIndex = String(i);
+    card.setAttribute('role', 'listitem');
+    card.innerHTML = `
+      <div class="split-thumb-stage">
+        <div class="split-card-badges"></div>
+        <div class="split-thumb-skeleton" aria-hidden="true"></div>
+      </div>
+      <div class="split-page-footer">
+        <span class="split-page-number">Page ${pageNumber}</span>
+        <span class="split-page-hint"></span>
+      </div>`;
+
+    card.addEventListener('click', () => _handleSplitCardClick(pageNumber, viewer));
+    grid.appendChild(card);
+  }
+}
+
+async function _renderSplitPage(pdfDoc, pageNumber, viewer, token) {
+  if (!pdfDoc || token !== _renderToken) return;
+  const page = await pdfDoc.getPage(pageNumber);
+  if (token !== _renderToken) return;
+
+  const viewport = page.getViewport({ scale: THUMBNAIL_SCALE });
+  const canvas = document.createElement('canvas');
+  const context = canvas.getContext('2d', { alpha: false });
+  canvas.width = Math.ceil(viewport.width);
+  canvas.height = Math.ceil(viewport.height);
+
+  await page.render({ canvasContext: context, viewport }).promise;
+  if (token !== _renderToken) return;
+
+  const card = viewer.querySelector(`.split-page-card[data-page-index="${pageNumber - 1}"]`);
+  const stage = card && card.querySelector('.split-thumb-stage');
+  if (!stage) return;
+
+  stage.querySelector('.split-thumb-skeleton')?.remove();
+  stage.querySelector('canvas')?.remove();
+  stage.appendChild(canvas);
+}
+
+async function _renderSplitThumbnailsQueue(viewer, token) {
+  const pdfDoc = _pdfDoc;
+  if (!pdfDoc) return;
+  const numPages = pdfDoc.numPages;
+
+  const BATCH_SIZE = 4;
+  for (let i = 1; i <= numPages; i += BATCH_SIZE) {
+    if (token !== _renderToken) return;
+    const batch = [];
+    for (let p = i; p < i + BATCH_SIZE && p <= numPages; p += 1) {
+      batch.push(
+        _renderSplitPage(pdfDoc, p, viewer, token).catch(() => {
+          const card = viewer.querySelector(`.split-page-card[data-page-index="${p - 1}"]`);
+          const stage = card && card.querySelector('.split-thumb-stage');
+          if (stage && !stage.querySelector('canvas')) {
+            stage.querySelector('.split-thumb-skeleton')?.remove();
+            const err = document.createElement('span');
+            err.className = 'split-empty-state';
+            err.textContent = 'Preview failed';
+            stage.appendChild(err);
+          }
+        })
+      );
+    }
+    await Promise.all(batch);
+  }
+}
+
+async function _openSplitViewer(file, color) {
+  const targetContainer = document.getElementById('explore-section') || document.body;
+  const { viewer } = _getSwapParts(targetContainer);
+  if (!viewer) return;
+
+  _activeContainer = targetContainer;
+  _renderToken += 1;
+  const token = _renderToken;
+
+  _showSplitViewer(targetContainer, color);
+  viewer.querySelector('.split-file-name').textContent = file.name;
+
+  const searchInput = viewer.querySelector('.split-search-input');
+  if (searchInput) searchInput.value = '';
+
+  if (_pdfDoc && _splitFile === file) {
+    _buildSplitPageCards(viewer, _pdfDoc.numPages);
+    _refreshPartsUI(viewer);
+    _renderSplitThumbnailsQueue(viewer, token);
+    return;
+  }
+
+  viewer.querySelector('.split-page-count').textContent = 'Loading pages...';
+  viewer.querySelector('.split-grid').innerHTML = '<div class="split-empty-state">Preparing PDF preview...</div>';
+
+  try {
+    const pdfDoc = await loadPdfDocument(file);
+    if (token !== _renderToken) return;
+
+    _pdfDoc = pdfDoc;
+    _buildSplitPageCards(viewer, pdfDoc.numPages);
+    _refreshPartsUI(viewer);
+    _renderSplitThumbnailsQueue(viewer, token);
+  } catch (err) {
+    viewer.querySelector('.split-grid').innerHTML = '<div class="split-empty-state">Could not preview this PDF.</div>';
+    pushNotification({
+      type: 'error',
+      message: 'Could not read PDF',
+      detail: err.message || 'Preview failed.',
+    });
+  }
 }
 
 function _flashRangeError(panel, msg) {
@@ -297,28 +853,41 @@ export async function handleSplitFilePicked(file) {
   _showPdfThumbnail(zone, file, color, thumbnailDataUri);
 
   _showSplitPanel(pageCount, color);
+  _openSplitViewer(file, color);
 }
 
 // ─── SPLIT SUBMIT ─────────────────────────────────────────────────────────────
 
-async function _submitSplitFile(file, fromVal, toVal) {
+async function _submitSplitFile(file, fromVal, toVal, customParts = null) {
   const tool = getActiveTool();
   if (!tool) return;
 
   const zone  = document.getElementById('drop-zone');
   const color = tool.color || '#E8924A';
 
+  // Close the page grid viewer if open and scroll smoothly to top (matches rotate.js)
+  _closeSplitViewer();
+  document.getElementById('main-content')?.scrollTo({ top: 0, behavior: 'smooth' });
+
   // Hide the panel while processing
   const panel = document.getElementById('split-info-panel');
   if (panel) panel.classList.add('split-info-panel--submitting');
 
+  const partsToUse = Array.isArray(customParts) && customParts.length > 0
+    ? customParts
+    : ((!fromVal && !toVal) ? _getValidParts() : []);
+
   const fd = new FormData();
   fd.append('file', file);
-  if (fromVal) fd.append('start_page', parseInt(fromVal, 10));
-  if (toVal)   fd.append('end_page',   parseInt(toVal,   10));
-  // No manual range → send the auto-detected chunk size so the backend uses it
-  if (!fromVal && !toVal) {
-    fd.append('chunk_size', autoChunkSize(_splitPageCount));
+  if (partsToUse.length > 0) {
+    fd.append('parts', JSON.stringify(partsToUse));
+  } else {
+    if (fromVal) fd.append('start_page', parseInt(fromVal, 10));
+    if (toVal)   fd.append('end_page',   parseInt(toVal,   10));
+    // No manual range → send the auto-detected chunk size so the backend uses it
+    if (!fromVal && !toVal) {
+      fd.append('chunk_size', autoChunkSize(_splitPageCount));
+    }
   }
 
   // Show progress inside drop zone
