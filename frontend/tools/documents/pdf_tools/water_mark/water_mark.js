@@ -27,6 +27,8 @@ let _wmPageCount = 1;
 let _wmHdUri = '';
 let _pageWidth = 595;
 let _pageHeight = 842;
+let _pdfDoc = null;
+let _pageCanvases = [];
 
 let _activeContainer = null;
 
@@ -135,54 +137,265 @@ export function removeWatermarkPanel() {
 
 /** Preview width for scaling PDF pt → screen px (viewer may still be display:none). */
 function _previewWidthPx(viewer) {
-  const frame = viewer.querySelector('#wm-frame-container');
-  const img = viewer.querySelector('#wm-hd-img');
+  const scroll = viewer.querySelector('#wm-canvas-scroll');
+  if (!scroll) return 600;
+  const w = scroll.clientWidth || 600;
+  // Account for padding (16px left + 20px right = 36px total)
+  return Math.max(300, w - 80);
+}
 
-  let w = frame ? frame.clientWidth : 0;
-  if (!w && img) w = img.clientWidth || 0;
-  if (!w && img && img.naturalWidth && img.naturalHeight) {
-    const maxW = 600;
-    const maxH = 770;
-    const byW = maxW;
-    const byH = (img.naturalWidth / img.naturalHeight) * maxH;
-    w = Math.min(byW, byH);
+/** Render all PDF pages to the preview */
+async function _renderAllPages(viewer) {
+  const container = viewer.querySelector('#wm-pages-container');
+  if (!container) return;
+
+  // Clear existing pages
+  container.innerHTML = '';
+  _pageCanvases = [];
+
+  if (!_pdfDoc) {
+    // Load PDF if not loaded
+    try {
+      await _ensurePdfJs();
+      const arrayBuffer = await _wmFile.arrayBuffer();
+      const loadingTask = window.pdfjsLib.getDocument({ data: arrayBuffer });
+      _pdfDoc = await loadingTask.promise;
+      _wmPageCount = _pdfDoc.numPages;
+    } catch (err) {
+      console.error('Failed to load PDF:', err);
+      return;
+    }
   }
-  if (!w) w = 600;
+
+  const availableWidth = _previewWidthPx(viewer);
+  
+  for (let pageNum = 1; pageNum <= _wmPageCount; pageNum++) {
+    const page = await _pdfDoc.getPage(pageNum);
+    const viewport = page.getViewport({ scale: 1 });
+    
+    // Calculate scale to fit width
+    const scale = availableWidth / viewport.width;
+    const scaledViewport = page.getViewport({ scale });
+
+    // Create page container
+    const pageContainer = document.createElement('div');
+    pageContainer.className = 'wm-page-container';
+    pageContainer.dataset.pageNum = pageNum;
+    pageContainer.style.width = `${scaledViewport.width}px`;
+    pageContainer.style.height = `${scaledViewport.height}px`;
+
+    // Create canvas for PDF page
+    const canvas = document.createElement('canvas');
+    canvas.className = 'wm-page-canvas';
+    canvas.width = scaledViewport.width;
+    canvas.height = scaledViewport.height;
+    
+    const ctx = canvas.getContext('2d');
+    await page.render({ canvasContext: ctx, viewport: scaledViewport }).promise;
+
+    // Create watermark overlay for this page
+    const overlay = document.createElement('div');
+    overlay.className = 'wm-draggable-label';
+    overlay.dataset.pageNum = pageNum;
+    overlay.style.left = `${_opts.x_pct}%`;
+    overlay.style.top = `${_opts.y_pct}%`;
+
+    pageContainer.appendChild(canvas);
+    pageContainer.appendChild(overlay);
+    container.appendChild(pageContainer);
+
+    _pageCanvases.push({ pageNum, canvas, overlay, container: pageContainer, scale, viewport: scaledViewport });
+  }
+
+  // Update all watermark overlays
+  _syncAllWatermarks(viewer);
+  
+  // Wire up drag handlers
+  _wireAllWatermarkDrag(viewer);
+}
+
+/** Update watermark appearance on all pages */
+function _syncAllWatermarks(viewer) {
+  _pageCanvases.forEach(({ overlay, scale }) => {
+    const hasSign = _opts.mode === 'sign' && _opts.signature_data_url;
+    const hasText = (_opts.text || '').trim().length > 0;
+    
+    overlay.classList.toggle('wm-draggable-label--empty', !hasSign && !hasText);
+    overlay.classList.toggle('wm-draggable-label--sign', !!hasSign);
+    
+    overlay.innerHTML = hasSign
+      ? `<img class="wm-sign-preview-img" src="${_opts.signature_data_url}" alt="Signature" draggable="false" />${_rotateHandleHTML()}`
+      : `${_esc(_opts.text || '')}${_rotateHandleHTML()}`;
+    
+    overlay.style.fontFamily = _fontFamilyCss(_opts.font_family);
+    overlay.style.fontSize = `${Math.max(8, Math.round(_opts.font_size * scale))}px`;
+    overlay.style.fontWeight = '700';
+    overlay.style.color = _opts.color;
+    overlay.style.opacity = String(_opts.opacity);
+    overlay.style.letterSpacing = `${_opts.spacing}px`;
+    overlay.style.transform = `translate(-50%, -50%) rotate(${_opts.angle}deg)`;
+
+    if (hasSign) {
+      overlay.style.width = `${Math.max(12, Math.min(70, _opts.sign_width_pct))}%`;
+    } else {
+      overlay.style.width = '';
+    }
+  });
+}
+
+/** Wire drag handlers for all watermark overlays */
+function _wireAllWatermarkDrag(viewer) {
+  let dragging = false;
+  let rotating = false;
+  let activeOverlay = null;
+
+  function _setPosFromClient(clientX, clientY, overlay, pageContainer) {
+    if (!pageContainer) return;
+    const rect = pageContainer.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    let x = Math.max(0, Math.min(rect.width, clientX - rect.left));
+    let y = Math.max(0, Math.min(rect.height, clientY - rect.top));
+    _opts.x_pct = parseFloat(((x / rect.width) * 100).toFixed(1));
+    _opts.y_pct = parseFloat(((y / rect.height) * 100).toFixed(1));
+    
+    // Update all overlays
+    _pageCanvases.forEach(({ overlay: o }) => {
+      o.style.left = `${_opts.x_pct}%`;
+      o.style.top = `${_opts.y_pct}%`;
+    });
+  }
+
+  function _setAngleFromClient(clientX, clientY, overlay) {
+    const rect = overlay.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const angle = Math.atan2(clientY - cy, clientX - cx) * (180 / Math.PI);
+    _opts.angle = parseFloat(angle.toFixed(1));
+    _syncAllWatermarks(viewer);
+  }
+
+  function _isRotateHandle(target) {
+    return !!target.closest?.('.wm-rotate-handle');
+  }
+
+  _pageCanvases.forEach(({ overlay, container: pageContainer }) => {
+    overlay.addEventListener('mousedown', (e) => {
+      if (_isRotateHandle(e.target)) {
+        rotating = true;
+        activeOverlay = overlay;
+        overlay.classList.add('rotating');
+        _setAngleFromClient(e.clientX, e.clientY, overlay);
+        e.preventDefault();
+        e.stopPropagation();
+      } else {
+        dragging = true;
+        activeOverlay = overlay;
+        overlay.classList.add('dragging');
+        e.preventDefault();
+      }
+    });
+
+    overlay.addEventListener('touchstart', (e) => {
+      const t = e.touches[0];
+      if (_isRotateHandle(e.target)) {
+        rotating = true;
+        activeOverlay = overlay;
+        overlay.classList.add('rotating');
+        _setAngleFromClient(t.clientX, t.clientY, overlay);
+        e.preventDefault();
+        e.stopPropagation();
+      } else {
+        dragging = true;
+        activeOverlay = overlay;
+        overlay.classList.add('dragging');
+        e.preventDefault();
+      }
+    }, { passive: false });
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (rotating && activeOverlay) {
+      _setAngleFromClient(e.clientX, e.clientY, activeOverlay);
+      return;
+    }
+    if (!dragging || !activeOverlay) return;
+    const pageContainer = activeOverlay.closest('.wm-page-container');
+    _setPosFromClient(e.clientX, e.clientY, activeOverlay, pageContainer);
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (rotating && activeOverlay) {
+      rotating = false;
+      activeOverlay.classList.remove('rotating');
+      activeOverlay = null;
+    }
+    if (dragging && activeOverlay) {
+      dragging = false;
+      activeOverlay.classList.remove('dragging');
+      activeOverlay = null;
+    }
+  });
+
+  window.addEventListener('touchmove', (e) => {
+    const t = e.touches[0];
+    if (rotating && activeOverlay) {
+      _setAngleFromClient(t.clientX, t.clientY, activeOverlay);
+      return;
+    }
+    if (!dragging || !activeOverlay) return;
+    const pageContainer = activeOverlay.closest('.wm-page-container');
+    _setPosFromClient(t.clientX, t.clientY, activeOverlay, pageContainer);
+  }, { passive: false });
+
+  window.addEventListener('touchend', () => {
+    if (rotating && activeOverlay) {
+      rotating = false;
+      activeOverlay.classList.remove('rotating');
+      activeOverlay = null;
+    }
+    if (dragging && activeOverlay) {
+      dragging = false;
+      activeOverlay.classList.remove('dragging');
+      activeOverlay = null;
+    }
+  });
+}
+
+/** Ensure pdf.js is loaded */
+async function _ensurePdfJs() {
+  if (window.pdfjsLib) return;
+  
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = '../../../../vendor/pdfjs/pdf.min.js';
+    script.onload = () => {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = '../../../../vendor/pdfjs/pdf.worker.min.js';
+      resolve();
+    };
+    script.onerror = reject;
+    document.head.appendChild(script);
+  });
+}
+
+/** Handle window resize - rerender pages at new width */
+let _resizeTimeout = null;
+function _handleResize(viewer) {
+  clearTimeout(_resizeTimeout);
+  _resizeTimeout = setTimeout(() => {
+    if (_pdfDoc && viewer.classList.contains('wm-viewer--visible')) {
+      _renderAllPages(viewer);
+    }
+  }, 300);
+}
   return w;
 }
 
-/** Apply watermark label styles to the HD preview overlay. */
+/** Apply watermark label styles to all HD preview overlays. */
 function _syncDraggableLabel(viewer) {
   if (!viewer) return;
-  const labelEl = viewer.querySelector('#wm-draggable-label');
-  if (!labelEl) return;
-
-  const pageW = _pageWidth > 0 ? _pageWidth : 595;
-  const scale = _previewWidthPx(viewer) / pageW;
-  const displaySize = Math.max(8, Math.round(_opts.font_size * scale));
-  const hasSign = _opts.mode === 'sign' && _opts.signature_data_url;
-  const hasText = (_opts.text || '').trim().length > 0;
-
-  labelEl.classList.toggle('wm-draggable-label--empty', !hasSign && !hasText);
-  labelEl.classList.toggle('wm-draggable-label--sign', !!hasSign);
-  labelEl.innerHTML = hasSign
-    ? `<img class="wm-sign-preview-img" src="${_opts.signature_data_url}" alt="Signature" draggable="false" />${_rotateHandleHTML()}`
-    : `${_esc(_opts.text || '')}${_rotateHandleHTML()}`;
-  labelEl.style.fontFamily = _fontFamilyCss(_opts.font_family);
-  labelEl.style.fontSize = `${displaySize}px`;
-  labelEl.style.fontWeight = '700';
-  labelEl.style.color = _opts.color;
-  labelEl.style.opacity = String(_opts.opacity);
-  labelEl.style.letterSpacing = `${_opts.spacing}px`;
-  labelEl.style.left = `${_opts.x_pct}%`;
-  labelEl.style.top = `${_opts.y_pct}%`;
-  labelEl.style.transform = `translate(-50%, -50%) rotate(${_opts.angle}deg)`;
-
-  if (hasSign) {
-    labelEl.style.width = `${Math.max(12, Math.min(70, _opts.sign_width_pct))}%`;
-  } else {
-    labelEl.style.width = '';
-  }
+  _syncAllWatermarks(viewer);
 }
 
 function _rotateHandleHTML() {
@@ -297,13 +510,10 @@ function _buildViewerHTML() {
           <span id="wm-active-label">Watermark Preview</span>
         </div>
         <div class="wm-canvas-scroll" id="wm-canvas-scroll">
-          <div class="wm-frame-container" id="wm-frame-container">
-            <img class="wm-hd-img" id="wm-hd-img" src="" alt="PDF Page 1 Preview" />
-            <div class="wm-draggable-label" id="wm-draggable-label"
-                 style="left:50%;top:50%;"></div>
+          <div class="wm-pages-container" id="wm-pages-container">
+            <!-- Pages will be rendered here dynamically -->
           </div>
         </div>
-
         <div class="wm-drag-hint">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <polyline points="5 9 2 12 5 15"/>
@@ -518,126 +728,12 @@ function _wireViewerEvents(viewer) {
     _submitWatermark(_wmFile, opts, outName);
   });
 
-  const container = viewer.querySelector('#wm-frame-container');
-  const labelEl = viewer.querySelector('#wm-draggable-label');
-  const posBadge = viewer.querySelector('#wm-pos-badge');
-
-  function _setPosFromClient(clientX, clientY) {
-    if (!container) return;
-    const img = container.querySelector('#wm-hd-img');
-    const rect = (img && img.clientWidth > 0)
-      ? img.getBoundingClientRect()
-      : container.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-
-    let x = Math.max(0, Math.min(rect.width, clientX - rect.left));
-    let y = Math.max(0, Math.min(rect.height, clientY - rect.top));
-    _opts.x_pct = parseFloat(((x / rect.width) * 100).toFixed(1));
-    _opts.y_pct = parseFloat(((y / rect.height) * 100).toFixed(1));
-    labelEl.style.left = `${_opts.x_pct}%`;
-    labelEl.style.top = `${_opts.y_pct}%`;
-    if (posBadge) posBadge.textContent = `${Math.round(_opts.x_pct)}% · ${Math.round(_opts.y_pct)}%`;
-  }
-
-  let dragging = false;
-  let rotating = false;
-
-  function _setAngleFromClient(clientX, clientY) {
-    const rect = labelEl.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const angle = Math.atan2(clientY - cy, clientX - cx) * (180 / Math.PI);
-    _opts.angle = parseFloat(angle.toFixed(1));
-    _syncDraggableLabel(viewer);
-  }
-
-  function _isRotateHandle(target) {
-    return !!target.closest?.('.wm-rotate-handle');
-  }
-
-  labelEl.addEventListener('mousedown', (e) => {
-    if (_isRotateHandle(e.target)) return;
-    dragging = true;
-    labelEl.classList.add('dragging');
-    e.preventDefault();
-  });
-
-  labelEl.addEventListener('mousedown', (e) => {
-    if (!_isRotateHandle(e.target)) return;
-    rotating = true;
-    labelEl.classList.add('rotating');
-    _setAngleFromClient(e.clientX, e.clientY);
-    e.preventDefault();
-    e.stopPropagation();
-  });
-
-  window.addEventListener('mousemove', (e) => {
-    if (rotating) {
-      _setAngleFromClient(e.clientX, e.clientY);
-      return;
-    }
-    if (!dragging) return;
-    _setPosFromClient(e.clientX, e.clientY);
-  });
-
-  window.addEventListener('mouseup', () => {
-    if (rotating) {
-      rotating = false;
-      labelEl.classList.remove('rotating');
-    }
-    if (dragging) {
-      dragging = false;
-      labelEl.classList.remove('dragging');
-    }
-  });
-
-  labelEl.addEventListener('touchstart', (e) => {
-    if (_isRotateHandle(e.target)) return;
-    dragging = true;
-    labelEl.classList.add('dragging');
-    e.preventDefault();
-  }, { passive: false });
-
-  labelEl.addEventListener('touchstart', (e) => {
-    if (!_isRotateHandle(e.target)) return;
-    const t = e.touches[0];
-    rotating = true;
-    labelEl.classList.add('rotating');
-    _setAngleFromClient(t.clientX, t.clientY);
-    e.preventDefault();
-    e.stopPropagation();
-  }, { passive: false });
-
-  window.addEventListener('touchmove', (e) => {
-    if (rotating) {
-      const t = e.touches[0];
-      _setAngleFromClient(t.clientX, t.clientY);
-      return;
-    }
-    if (!dragging) return;
-    const t = e.touches[0];
-    _setPosFromClient(t.clientX, t.clientY);
-  }, { passive: false });
-
-  window.addEventListener('touchend', () => {
-    if (rotating) {
-      rotating = false;
-      labelEl.classList.remove('rotating');
-    }
-    if (dragging) {
-      dragging = false;
-      labelEl.classList.remove('dragging');
-    }
-  });
+  // All drag handling is now in _wireAllWatermarkDrag
 
   const textInput = viewer.querySelector('#wm-text');
   const fontSelect = viewer.querySelector('#wm-font');
   const sizeSlider = viewer.querySelector('#wm-size');
   const sizeVal = viewer.querySelector('#wm-size-val');
-  const colorInput = viewer.querySelector('#wm-color');
-  const colorPrev = viewer.querySelector('#wm-color-preview');
-  const colorHex = viewer.querySelector('#wm-color-hex');
   const opacSlider = viewer.querySelector('#wm-opacity');
   const opacVal = viewer.querySelector('#wm-opacity-val');
   const spaceSlider = viewer.querySelector('#wm-space');
@@ -645,30 +741,11 @@ function _wireViewerEvents(viewer) {
   const signSize = viewer.querySelector('#wm-sign-size');
   const signSizeVal = viewer.querySelector('#wm-sign-size-val');
 
-  function _setColor(hex, fromPicker = false) {
-    const cleaned = String(hex || '').trim();
-    const valid = /^#[0-9A-Fa-f]{6}$/.test(cleaned);
-    if (!valid && !fromPicker) return;
-    const value = valid ? cleaned.toUpperCase() : cleaned;
-    _opts.color = value;
-    if (colorInput) colorInput.value = value;
-    if (colorPrev) colorPrev.style.background = value;
-    if (colorHex && document.activeElement !== colorHex) colorHex.value = value;
-    _refreshLabel();
-  }
-
   function _refreshLabel() {
     _syncDraggableLabel(viewer);
   }
 
   _refreshLabel();
-
-  const hdImg = viewer.querySelector('#wm-hd-img');
-  if (hdImg) {
-    hdImg.addEventListener('load', () => {
-      requestAnimationFrame(() => _syncDraggableLabel(viewer));
-    });
-  }
 
   textInput.addEventListener('input', (e) => {
     _opts.mode = 'text';
@@ -702,6 +779,50 @@ function _wireViewerEvents(viewer) {
     _updateSliderFill(sizeSlider, 10, 120);
     _refreshLabel();
   });
+
+  viewer.querySelectorAll('.wm-swatch').forEach((sw) => {
+    sw.addEventListener('click', () => {
+      viewer.querySelectorAll('.wm-swatch').forEach((s) => s.classList.remove('active'));
+      sw.classList.add('active');
+      _opts.color = sw.dataset.color;
+      _refreshLabel();
+    });
+  });
+
+  if (signSize) {
+    signSize.addEventListener('input', (e) => {
+      _opts.sign_width_pct = parseFloat(e.target.value);
+      if (signSizeVal) signSizeVal.textContent = `${_opts.sign_width_pct}%`;
+      _updateSliderFill(signSize, 12, 70);
+      _refreshLabel();
+    });
+  }
+
+  _wireSignatureModal(viewer, _refreshLabel);
+
+  opacSlider.addEventListener('input', (e) => {
+    const pct = parseInt(e.target.value, 10);
+    _opts.opacity = pct / 100.0;
+    opacVal.textContent = `${pct}%`;
+    _updateSliderFill(opacSlider, 5, 100);
+    _refreshLabel();
+  });
+
+  spaceSlider.addEventListener('input', (e) => {
+    _opts.spacing = parseFloat(e.target.value);
+    spaceVal.textContent = `${_opts.spacing}px`;
+    _updateSliderFill(spaceSlider, -2, 24);
+    _refreshLabel();
+  });
+
+  _updateSliderFill(sizeSlider, 10, 120);
+  _updateSliderFill(opacSlider, 5, 100);
+  _updateSliderFill(spaceSlider, -2, 24);
+  if (signSize) _updateSliderFill(signSize, 12, 70);
+
+  // Listen for window resize to rerender pages
+  window.addEventListener('resize', () => _handleResize(viewer));
+}
 
   if (colorInput) {
     colorInput.addEventListener('input', (e) => {
@@ -978,16 +1099,13 @@ function _closeViewer(container) {
 function _populateViewer(viewer) {
   _opts = { ...WM_DEFAULTS };
 
-  const nameEl = viewer.querySelector('.wm-file-name');
-  if (nameEl) nameEl.textContent = _wmFile ? _wmFile.name : 'No PDF selected';
-
-  const imgEl = viewer.querySelector('#wm-hd-img');
-  if (imgEl && _wmHdUri) imgEl.src = _wmHdUri;
-
   const filenameInput = viewer.querySelector('#wm-filename-input');
   if (filenameInput && _wmBaseName) {
     filenameInput.value = `${_wmBaseName}_watermarked`;
   }
+
+  // Render all PDF pages
+  _renderAllPages(viewer);
 
   const textInput = viewer.querySelector('#wm-text');
   const fontSelect = viewer.querySelector('#wm-font');
