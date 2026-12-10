@@ -290,6 +290,12 @@ function _buildViewerHTML() {
 
       <!-- LEFT: HD PAGE PREVIEW -->
       <div class="wm-preview-col">
+        <div class="wm-preview-header">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+          </svg>
+          <span id="wm-active-label">Watermark Preview</span>
+        </div>
         <div class="wm-frame-container" id="wm-frame-container">
           <img class="wm-hd-img" id="wm-hd-img" src="" alt="PDF Page 1 Preview" />
           <div class="wm-draggable-label" id="wm-draggable-label"
