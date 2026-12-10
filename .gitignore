@@ -72,8 +72,13 @@ backend/_verify_pillow_ico.py
 .agents
 .agents/
 .agent*
+.claude/
 .qoder/
+AGENTS.md
+CLAUDE.md
+GEMINI.md
 Slice Cutter/
+test_mobile_page.html
 
 # -- Phone Transfer Feature Build Artifacts ----------------
 features/phone-transfer/dist/

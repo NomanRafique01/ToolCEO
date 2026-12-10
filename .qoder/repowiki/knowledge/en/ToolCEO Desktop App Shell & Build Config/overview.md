@@ -1,1 +1,0 @@
-Root shell for the ToolCEO Electron desktop application, providing the Node launcher, Electron build configuration, module registry, and CI build metadata.
