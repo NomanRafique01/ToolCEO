@@ -117,12 +117,12 @@ export async function openPdfPagePreview({ source, pageNumber, color, rotation =
   preview.style.setProperty('--pdf-preview-color', color || '#00E5C0');
   preview.innerHTML = `
     <div class="pdf-page-preview-frame">
-      <div class="pdf-page-preview-sheet"></div>
       <button class="pdf-page-preview-close" type="button" aria-label="Close page preview" title="Close preview">
         <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
           <path d="m5.5 5.5 9 9m0-9-9 9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
         </svg>
       </button>
+      <div class="pdf-page-preview-sheet"></div>
     </div>
     <div class="pdf-page-preview-caption">Page ${pageNumber}</div>`;
   preview.querySelector('.pdf-page-preview-sheet').appendChild(canvas);
