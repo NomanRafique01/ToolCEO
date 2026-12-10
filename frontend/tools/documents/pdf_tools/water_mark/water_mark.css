@@ -233,10 +233,10 @@ body.has-wm-viewer .features-strip {
 .wm-preview-col {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  padding: 24px 20px;
+  align-items: stretch;
+  justify-content: flex-start;
+  gap: 0;
+  padding: 0;
   background: var(--wm-surface-0);
   border-right: 1px solid var(--wm-border);
   overflow: hidden;
@@ -248,17 +248,19 @@ body.has-wm-viewer .features-strip {
   width: 100%;
   height: 100%;
   flex: 1;
-  overflow: auto;
-  padding: 16px 20px 28px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 24px 20px;
   box-sizing: border-box;
   display: flex;
-  align-items: flex-start;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 0;
 }
 
 .wm-canvas-scroll::-webkit-scrollbar {
   width: 8px;
-  height: 8px;
 }
 
 .wm-canvas-scroll::-webkit-scrollbar-track {
@@ -270,32 +272,34 @@ body.has-wm-viewer .features-strip {
   border-radius: 99px;
 }
 
-.wm-frame-container {
+.wm-pages-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+  max-width: 100%;
+}
+
+.wm-page-container {
   position: relative;
   background: #FFFFFF;
   border: 1px solid var(--wm-border);
   border-radius: 4px;
   overflow: hidden;
-  user-select: none;
-  width: 595px;
-  height: 842px;
-  margin: 0 auto;
-  line-height: 0;
+  flex-shrink: 0;
   box-shadow: 0 0 0 1px rgba(0, 196, 167, 0.25),
               0 4px 16px rgba(0, 0, 0, 0.35),
               0 16px 48px rgba(0, 0, 0, 0.45);
-  flex-shrink: 0;
   image-rendering: -webkit-optimize-contrast;
   image-rendering: crisp-edges;
 }
 
-.wm-hd-img {
+.wm-page-canvas {
   display: block;
   width: 100%;
   height: 100%;
-  object-fit: contain;
   pointer-events: none;
-  border-radius: 3px;
 }
 
 .wm-draggable-label {
@@ -394,13 +398,15 @@ body.has-wm-viewer .features-strip {
 
 .wm-preview-header {
   width: 100%;
-  max-width: 980px;
-  margin: 0 auto 14px;
+  padding: 16px 20px 12px;
+  margin: 0;
   color: var(--wm-text-muted);
   flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 8px;
+  border-bottom: 1px solid var(--wm-border);
+  background: var(--wm-surface-1);
 }
 
 .wm-preview-header svg {
@@ -427,9 +433,13 @@ body.has-wm-viewer .features-strip {
   color: var(--wm-text-muted);
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   line-height: var(--lh-subtitle, 1.4);
-  margin-top: 12px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--wm-border);
+  background: var(--wm-surface-1);
+  flex-shrink: 0;
 }
 
 /* ─── RIGHT — CONTROLS PANEL ─── */
