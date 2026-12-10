@@ -17,7 +17,7 @@
 
 'use strict';
 
-const { app, BrowserWindow, ipcMain, dialog, nativeImage, net, Notification, shell, screen } = require('electron');
+const { app, BrowserWindow, clipboard, ipcMain, desktopCapturer, dialog, nativeImage, net, Notification, shell, screen } = require('electron');
 const path      = require('path');
 const fs        = require('fs');
 const os        = require('os');
@@ -63,6 +63,12 @@ let mainWindow     = null;
 let quickLaunchWindow = null;
 let notifyBannerWindow = null;
 let exitConfirmDesktopWindow = null;
+let longScreenshotWindow = null;
+let longScreenshotShieldWindows = [];
+let longScreenshotShieldActive = false;
+let longScreenshotWaitAborted = false;
+let longScreenshotScrollProc = null;
+let longScreenshotScrollReadyPromise = null;
 let backendProcess = null;
 
 /** .tceo path queued before the window was ready (cold-start or second-instance). */
@@ -1076,6 +1082,469 @@ function createWindow() {
     mainWindow = null;
     dismissDesktopOverlays();
   });
+}
+
+function stopLongScreenshotScrollHelper() {
+  longScreenshotScrollReadyPromise = null;
+  if (longScreenshotScrollProc) {
+    try { longScreenshotScrollProc.stdin.end(); } catch (_) {}
+    try { longScreenshotScrollProc.kill(); } catch (_) {}
+    longScreenshotScrollProc = null;
+  }
+}
+
+function ensureLongScreenshotScrollHelper() {
+  if (!IS_WIN) return Promise.resolve(false);
+  if (longScreenshotScrollReadyPromise && longScreenshotScrollProc && !longScreenshotScrollProc.killed) {
+    return longScreenshotScrollReadyPromise;
+  }
+
+  longScreenshotScrollReadyPromise = new Promise((resolve) => {
+    const psScript = [
+      'Add-Type -TypeDefinition @"',
+      'using System;',
+      'using System.Runtime.InteropServices;',
+      'using System.Threading;',
+      'public static class WinScrollHelper {',
+      '  [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X; public int Y; }',
+      '  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();',
+      '  [DllImport("user32.dll")] public static extern void mouse_event(uint dwFlags, int dx, int dy, int dwData, UIntPtr dwExtraInfo);',
+      '  [DllImport("user32.dll")] public static extern bool SetCursorPos(int X, int Y);',
+      '  [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT lpPoint);',
+      '  public static void InitDpi() {',
+      '    try { SetProcessDPIAware(); } catch {}',
+      '  }',
+      '  public static void WheelAt(int x, int y, int totalDelta, int steps, int delayMs) {',
+      '    POINT orig;',
+      '    GetCursorPos(out orig);',
+      '    SetCursorPos(x, y);',
+      '    Thread.Sleep(25);',
+      '    int perStep = totalDelta / Math.Max(1, steps);',
+      '    for (int i = 0; i < steps; i++) {',
+      '      mouse_event(0x0800, 0, 0, perStep, UIntPtr.Zero);',
+      '      if (delayMs > 0 && i < steps - 1) Thread.Sleep(delayMs);',
+      '    }',
+      '    Thread.Sleep(15);',
+      '    SetCursorPos(orig.X, orig.Y);',
+      '  }',
+      '}',
+      '"@',
+      '[WinScrollHelper]::InitDpi()',
+      '[Console]::Out.WriteLine("READY")',
+      '[Console]::Out.Flush()',
+      'while (($line = [Console]::In.ReadLine()) -ne $null) {',
+      '  $parts = $line.Split(" ")',
+      '  if ($parts.Length -eq 6 -and $parts[0] -eq "SCROLL") {',
+      '    [WinScrollHelper]::WheelAt([int]$parts[1], [int]$parts[2], [int]$parts[3], [int]$parts[4], [int]$parts[5])',
+      '    [Console]::Out.WriteLine("DONE")',
+      '    [Console]::Out.Flush()',
+      '  }',
+      '}',
+    ].join('\n');
+
+    const encodedScript = Buffer.from(psScript, 'utf16le').toString('base64');
+    const proc = spawn(
+      'powershell.exe',
+      ['-NoProfile', '-NoLogo', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', encodedScript],
+      { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] }
+    );
+    longScreenshotScrollProc = proc;
+
+    let resolved = false;
+    const finishReady = (ok) => {
+      if (!resolved) {
+        resolved = true;
+        resolve(ok);
+      }
+    };
+
+    const timer = setTimeout(() => finishReady(false), 5000);
+    proc.stdout.on('data', (chunk) => {
+      if (chunk.toString().includes('READY')) {
+        clearTimeout(timer);
+        finishReady(true);
+      }
+    });
+    proc.on('error', () => {
+      clearTimeout(timer);
+      finishReady(false);
+    });
+    proc.on('exit', () => {
+      if (longScreenshotScrollProc === proc) {
+        longScreenshotScrollProc = null;
+        longScreenshotScrollReadyPromise = null;
+      }
+      clearTimeout(timer);
+      finishReady(false);
+    });
+  });
+
+  return longScreenshotScrollReadyPromise;
+}
+
+async function sendLongScreenshotScrollDown(notches) {
+  if (!IS_WIN) return false;
+  const ready = await ensureLongScreenshotScrollHelper();
+  if (!ready || !longScreenshotScrollProc || longScreenshotScrollProc.killed) return false;
+
+  const display = screen.getPrimaryDisplay();
+  const area = display.workArea;
+  const effectiveNotches = Number(notches) || 3;
+  // Position cursor in the center-left interior of the work area (away from right sidebars,
+  // scrollbars, and the top-right floating dock) so wheel events scroll the primary content pane.
+  const targetPt = screen.dipToScreenPoint({
+    x: Math.round(area.x + area.width * 0.45),
+    y: Math.round(area.y + area.height * 0.55),
+  });
+  const totalDelta = -120 * Math.max(1, Math.min(10, effectiveNotches));
+  const steps = Math.max(4, Math.min(8, effectiveNotches));
+
+  return new Promise((resolve) => {
+    const proc = longScreenshotScrollProc;
+    let settled = false;
+    const done = (ok) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      proc.stdout.removeListener('data', onData);
+      resolve(ok);
+    };
+    const onData = (chunk) => {
+      if (chunk.toString().includes('DONE')) done(true);
+    };
+    const timer = setTimeout(() => done(false), 2000);
+    proc.stdout.on('data', onData);
+    try {
+      proc.stdin.write(`SCROLL ${targetPt.x} ${targetPt.y} ${totalDelta} ${steps} 18\n`);
+    } catch (_) {
+      done(false);
+    }
+  });
+}
+
+function destroyLongScreenshotShield() {
+  longScreenshotShieldActive = false;
+  const wins = longScreenshotShieldWindows;
+  longScreenshotShieldWindows = [];
+  for (const win of wins) {
+    if (win && !win.isDestroyed()) {
+      try { win.destroy(); } catch (_) {}
+    }
+  }
+}
+
+function setLongScreenshotShieldPassthrough(passthrough) {
+  for (const win of longScreenshotShieldWindows) {
+    if (win && !win.isDestroyed()) {
+      try {
+        win.setIgnoreMouseEvents(Boolean(passthrough));
+      } catch (_) {}
+    }
+  }
+}
+
+function hideLongScreenshotShield() {
+  for (const win of longScreenshotShieldWindows) {
+    if (win && !win.isDestroyed()) {
+      try { win.hide(); } catch (_) {}
+    }
+  }
+}
+
+function showLongScreenshotShield() {
+  if (!longScreenshotShieldActive) return;
+  for (const win of longScreenshotShieldWindows) {
+    if (win && !win.isDestroyed()) {
+      try {
+        win.setAlwaysOnTop(true, 'pop-up-menu');
+        win.showInactive();
+      } catch (_) {}
+    }
+  }
+  if (longScreenshotWindow && !longScreenshotWindow.isDestroyed()) {
+    try {
+      longScreenshotWindow.setAlwaysOnTop(true, 'screen-saver');
+      longScreenshotWindow.moveTop();
+    } catch (_) {}
+  }
+}
+
+function enableLongScreenshotShield() {
+  longScreenshotShieldActive = true;
+  if (longScreenshotShieldWindows.some((w) => w && !w.isDestroyed())) {
+    showLongScreenshotShield();
+    return;
+  }
+  destroyLongScreenshotShield();
+  longScreenshotShieldActive = true;
+
+  const shieldHtml = '<!doctype html><html><head><meta charset="utf-8"><style>' +
+    'html,body{margin:0;width:100%;height:100%;overflow:hidden;' +
+    'background:rgba(8,12,16,0.06);' +
+    'box-shadow:inset 0 0 0 5px #00C4A7, inset 0 0 18px rgba(0,196,167,0.28);' +
+    'cursor:not-allowed;user-select:none;}' +
+    '</style></head><body></body></html>';
+  const shieldUrl = `data:text/html;charset=utf-8,${encodeURIComponent(shieldHtml)}`;
+
+  const displays = screen.getAllDisplays();
+  for (const display of displays) {
+    const { x, y, width, height } = display.bounds;
+    const shieldWin = new BrowserWindow({
+      x,
+      y,
+      width,
+      height,
+      frame: false,
+      transparent: true,
+      backgroundColor: '#00000000',
+      resizable: false,
+      movable: false,
+      minimizable: false,
+      maximizable: false,
+      closable: false,
+      skipTaskbar: true,
+      focusable: false,
+      hasShadow: false,
+      enableLargerThanScreen: true,
+      show: false,
+      webPreferences: {
+        contextIsolation: true,
+        nodeIntegration: false,
+      },
+    });
+
+    if (IS_WIN || IS_MAC) {
+      shieldWin.setContentProtection(true);
+    }
+    shieldWin.setAlwaysOnTop(true, 'pop-up-menu');
+    shieldWin.loadURL(shieldUrl);
+    shieldWin.once('ready-to-show', () => {
+      if (!longScreenshotShieldActive || shieldWin.isDestroyed()) return;
+      shieldWin.setAlwaysOnTop(true, 'pop-up-menu');
+      shieldWin.showInactive();
+      if (longScreenshotWindow && !longScreenshotWindow.isDestroyed()) {
+        longScreenshotWindow.setAlwaysOnTop(true, 'screen-saver');
+        longScreenshotWindow.moveTop();
+      }
+    });
+    shieldWin.on('focus', () => {
+      if (longScreenshotWindow && !longScreenshotWindow.isDestroyed()) {
+        longScreenshotWindow.setAlwaysOnTop(true, 'screen-saver');
+        longScreenshotWindow.moveTop();
+      }
+    });
+    longScreenshotShieldWindows.push(shieldWin);
+  }
+
+  if (longScreenshotWindow && !longScreenshotWindow.isDestroyed()) {
+    longScreenshotWindow.setAlwaysOnTop(true, 'screen-saver');
+    longScreenshotWindow.moveTop();
+  }
+}
+
+async function capturePrimaryScreenImage() {
+  const display = screen.getPrimaryDisplay();
+  const factor = display.scaleFactor || 1;
+  const thumbnailSize = {
+    width: Math.round(display.size.width * factor),
+    height: Math.round(display.size.height * factor),
+  };
+  const sources = await desktopCapturer.getSources({
+    types: ['screen'],
+    thumbnailSize,
+    fetchWindowIcons: false,
+  });
+  const source = sources.find((item) => String(item.display_id) === String(display.id)) || sources[0];
+  if (!source || source.thumbnail.isEmpty()) {
+    return { ok: false, error: 'The screen could not be captured.' };
+  }
+  const thumbSize = source.thumbnail.getSize();
+  const scaleX = thumbSize.width / Math.max(1, display.size.width);
+  const scaleY = thumbSize.height / Math.max(1, display.size.height);
+  const cropX = Math.max(0, Math.round((display.workArea.x - display.bounds.x) * scaleX));
+  const cropY = Math.max(0, Math.round((display.workArea.y - display.bounds.y) * scaleY));
+  const cropW = Math.min(thumbSize.width - cropX, Math.round(display.workArea.width * scaleX));
+  const cropH = Math.min(thumbSize.height - cropY, Math.round(display.workArea.height * scaleY));
+  const cropped = (cropW > 0 && cropH > 0)
+    ? source.thumbnail.crop({ x: cropX, y: cropY, width: cropW, height: cropH })
+    : source.thumbnail;
+  const workAreaRect = {
+    x: 0,
+    y: 0,
+    width: cropped.getSize().width,
+    height: cropped.getSize().height,
+  };
+  return { ok: true, image: cropped, workAreaRect };
+}
+
+async function capturePrimaryScreenDataUrl() {
+  const res = await capturePrimaryScreenImage();
+  if (!res.ok) return res;
+  return { ok: true, dataUrl: res.image.toDataURL(), workAreaRect: res.workAreaRect };
+}
+
+function measureBitmapContentDiff(bufA, bufB, width, height) {
+  if (!bufA || !bufB || bufA.length !== bufB.length || width < 64 || height < 120) {
+    return { meanDiff: 0, changedRatio: 0 };
+  }
+  const yStart = Math.floor(height * 0.12);
+  const yEnd = Math.floor(height * 0.92);
+  const xStart = 16;
+  const xEnd = Math.max(xStart + 32, width - 32);
+  let totalDiff = 0;
+  let changedPixels = 0;
+  let sampledPixels = 0;
+
+  for (let y = yStart; y < yEnd; y += 8) {
+    const rowOff = y * width * 4;
+    for (let x = xStart; x < xEnd; x += 10) {
+      const i = rowOff + x * 4;
+      // BGRA byte order from NativeImage.toBitmap()
+      const d = Math.abs(bufA[i] - bufB[i]) +
+        Math.abs(bufA[i + 1] - bufB[i + 1]) +
+        Math.abs(bufA[i + 2] - bufB[i + 2]);
+      totalDiff += d;
+      if (d > 24) changedPixels += 1;
+      sampledPixels += 1;
+    }
+  }
+  if (sampledPixels === 0) return { meanDiff: 0, changedRatio: 0 };
+  return {
+    meanDiff: totalDiff / (sampledPixels * 3),
+    changedRatio: changedPixels / sampledPixels,
+  };
+}
+
+async function captureSettledPrimaryScreenDataUrl({ initialDelayMs = 360, maxWaitMs = 4200, pollIntervalMs = 240 } = {}) {
+  const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const startedAt = Date.now();
+
+  await sleep(initialDelayMs);
+  if (longScreenshotWaitAborted || !longScreenshotWindow || longScreenshotWindow.isDestroyed()) {
+    return { ok: false, aborted: true };
+  }
+
+  let prev = await capturePrimaryScreenImage();
+  if (!prev.ok) return prev;
+  let prevSize = prev.image.getSize();
+  let prevBmp = prev.image.toBitmap();
+  let notifiedWaiting = false;
+
+  while (Date.now() - startedAt < maxWaitMs) {
+    await sleep(pollIntervalMs);
+    if (longScreenshotWaitAborted || !longScreenshotWindow || longScreenshotWindow.isDestroyed()) {
+      return { ok: false, aborted: true };
+    }
+
+    const curr = await capturePrimaryScreenImage();
+    if (!curr.ok) break;
+
+    const currSize = curr.image.getSize();
+    const currBmp = curr.image.toBitmap();
+    const sameSize = currSize.width === prevSize.width && currSize.height === prevSize.height;
+    const { meanDiff, changedRatio } = sameSize
+      ? measureBitmapContentDiff(prevBmp, currBmp, currSize.width, currSize.height)
+      : { meanDiff: 99, changedRatio: 1 };
+
+    prev = curr;
+    prevSize = currSize;
+    prevBmp = currBmp;
+
+    // Frame has stabilized (no active lazy-loading, spinner/skeleton shimmer, or smooth-scroll motion)
+    if (meanDiff < 0.45 && changedRatio < 0.0012) {
+      break;
+    }
+
+    if (!notifiedWaiting && longScreenshotWindow && !longScreenshotWindow.isDestroyed()) {
+      notifiedWaiting = true;
+      try {
+        longScreenshotWindow.webContents.send('long-screenshot:status', { phase: 'waiting' });
+      } catch (_) {}
+    }
+  }
+
+  return {
+    ok: true,
+    dataUrl: prev.image.toDataURL(),
+    workAreaRect: prev.workAreaRect,
+    waitedMs: Date.now() - startedAt,
+  };
+}
+
+function openLongScreenshotControls() {
+  if (longScreenshotWindow && !longScreenshotWindow.isDestroyed()) {
+    longScreenshotWindow.showInactive();
+    return;
+  }
+
+  // Pre-warm the Windows scroll helper while the user positions their page.
+  ensureLongScreenshotScrollHelper().catch(() => {});
+
+  const area = screen.getPrimaryDisplay().workArea;
+  const margin = Math.round(Math.max(10, Math.min(20, area.width * 0.01)));
+  const topOffset = Math.round(Math.max(84, Math.min(260, area.height * 0.14)));
+  const initWidth = Math.round(Math.max(296, Math.min(360, area.width * 0.2)));
+  const initHeight = Math.round(Math.max(58, Math.min(72, area.height * 0.065)));
+  longScreenshotWindow = new BrowserWindow({
+    x: area.x + area.width - initWidth - margin,
+    y: area.y + topOffset,
+    width: initWidth,
+    height: initHeight,
+    resizable: false,
+    frame: false,
+    transparent: true,
+    backgroundColor: '#00000000',
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    focusable: false,
+    hasShadow: false,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  const captureWindow = longScreenshotWindow;
+  // Exclude the floating dock from desktopCapturer using Windows/macOS native capture protection (zero blink).
+  if (IS_WIN || IS_MAC) {
+    captureWindow.setContentProtection(true);
+  }
+  captureWindow.setAlwaysOnTop(true, 'screen-saver');
+  captureWindow.loadFile(path.join(__dirname, '..', 'frontend', 'long-screenshot.html'));
+  captureWindow.once('ready-to-show', () => {
+    if (!captureWindow.isDestroyed()) {
+      captureWindow.setAlwaysOnTop(true, 'screen-saver');
+      captureWindow.showInactive();
+    }
+  });
+  captureWindow.on('closed', () => {
+    longScreenshotWaitAborted = true;
+    destroyLongScreenshotShield();
+    stopLongScreenshotScrollHelper();
+    if (longScreenshotWindow === captureWindow) longScreenshotWindow = null;
+    if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isMinimized()) {
+      mainWindow.restore();
+      mainWindow.show();
+    }
+  });
+
+  if (mainWindow && !mainWindow.isDestroyed()) mainWindow.minimize();
+}
+
+function closeLongScreenshotControls(restoreMain = true) {
+  longScreenshotWaitAborted = true;
+  destroyLongScreenshotShield();
+  stopLongScreenshotScrollHelper();
+  const captureWindow = longScreenshotWindow;
+  longScreenshotWindow = null;
+  if (captureWindow && !captureWindow.isDestroyed()) captureWindow.destroy();
+  if (restoreMain && mainWindow && !mainWindow.isDestroyed()) {
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+  }
 }
 
 // ─── EXIT CONFIRMATION IPC ────────────────────────────────────────────────────
@@ -2331,6 +2800,161 @@ app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
 app.commandLine.appendSwitch('disable-http-cache');
 
 app.whenReady().then(async () => {
+  ipcMain.on('get-app-version', (event) => {
+    event.returnValue = app.getVersion();
+  });
+
+  ipcMain.handle('long-screenshot:start', () => {
+    openLongScreenshotControls();
+    return { ok: true };
+  });
+
+  ipcMain.handle('long-screenshot:capture-screen', async () => {
+    const captureWindow = longScreenshotWindow;
+    if (!captureWindow || captureWindow.isDestroyed()) {
+      return { ok: false, error: 'Capture controls are closed.' };
+    }
+
+    // Lock the full screen from the moment Capture is clicked so only the Long Screen Shot dock works.
+    enableLongScreenshotShield();
+
+    const shouldHide = !(IS_WIN || IS_MAC);
+    if (shouldHide) {
+      captureWindow.hide();
+      hideLongScreenshotShield();
+      await new Promise((resolve) => setTimeout(resolve, 180));
+    }
+    try {
+      const captured = await capturePrimaryScreenDataUrl();
+      if (!captured?.ok) {
+        destroyLongScreenshotShield();
+      }
+      return captured;
+    } catch (error) {
+      destroyLongScreenshotShield();
+      return { ok: false, error: error.message || 'The screen could not be captured.' };
+    } finally {
+      if (shouldHide && longScreenshotWindow && !longScreenshotWindow.isDestroyed()) {
+        setTimeout(() => {
+          showLongScreenshotShield();
+          if (longScreenshotWindow && !longScreenshotWindow.isDestroyed()) longScreenshotWindow.showInactive();
+        }, 80);
+      }
+    }
+  });
+
+  ipcMain.handle('long-screenshot:scroll-and-capture', async (_event, options = {}) => {
+    const captureWindow = longScreenshotWindow;
+    if (!captureWindow || captureWindow.isDestroyed()) {
+      return { ok: false, error: 'Capture controls are closed.' };
+    }
+
+    longScreenshotWaitAborted = false;
+    try {
+      // Briefly allow mouse events through the shield so the hardware wheel event reaches the target window.
+      setLongScreenshotShieldPassthrough(true);
+      if (longScreenshotShieldWindows.length > 0) {
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+      let scrolled = false;
+      try {
+        scrolled = await sendLongScreenshotScrollDown(options?.notches);
+      } finally {
+        setLongScreenshotShieldPassthrough(false);
+        if (longScreenshotWindow && !longScreenshotWindow.isDestroyed()) {
+          longScreenshotWindow.setAlwaysOnTop(true, 'screen-saver');
+          longScreenshotWindow.moveTop();
+        }
+      }
+
+      const waitForLoad = options?.waitForLoad !== false;
+      const captured = (scrolled && waitForLoad)
+        ? await captureSettledPrimaryScreenDataUrl({
+            initialDelayMs: 360,
+            maxWaitMs: Number(options?.maxWaitMs) || 4200,
+            pollIntervalMs: 240,
+          })
+        : await (async () => {
+            await new Promise((resolve) => setTimeout(resolve, scrolled ? 440 : 180));
+            return capturePrimaryScreenDataUrl();
+          })();
+
+      return { ...captured, scrolled, dockRect: null };
+    } catch (error) {
+      return { ok: false, error: error.message || 'The screen could not be captured.' };
+    }
+  });
+
+  ipcMain.handle('long-screenshot:abort-wait', () => {
+    longScreenshotWaitAborted = true;
+    return { ok: true };
+  });
+
+  ipcMain.handle('long-screenshot:resize', (_event, { width, height } = {}) => {
+    const captureWindow = longScreenshotWindow;
+    if (!captureWindow || captureWindow.isDestroyed()) return { ok: false };
+    const area = screen.getPrimaryDisplay().workArea;
+    const margin = Math.round(Math.max(10, Math.min(20, area.width * 0.01)));
+    const topOffset = Math.round(Math.max(84, Math.min(260, area.height * 0.14)));
+    const maxSafeH = Math.max(220, Math.round(area.height * 0.36));
+    const nextW = Math.max(260, Math.min(area.width - margin * 2, Math.round(Number(width) || 320)));
+    const nextH = Math.max(58, Math.min(maxSafeH, Math.round(Number(height) || 62)));
+    const nextX = area.x + area.width - nextW - margin;
+    const nextY = Math.min(area.y + area.height - nextH - margin, area.y + topOffset);
+    captureWindow.setBounds({ x: nextX, y: nextY, width: nextW, height: nextH });
+    return { ok: true };
+  });
+
+  ipcMain.handle('long-screenshot:copy', (_event, base64Data) => {
+    if (typeof base64Data !== 'string' || !base64Data.length) {
+      return { ok: false, error: 'No screenshot image was created.' };
+    }
+    try {
+      const image = nativeImage.createFromDataURL(base64Data);
+      if (image.isEmpty()) return { ok: false, error: 'Could not copy image.' };
+      clipboard.writeImage(image);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: error.message || 'Could not copy image.' };
+    }
+  });
+
+  ipcMain.handle('long-screenshot:finish', async (_event, base64Data) => {
+    if (typeof base64Data !== 'string' || !base64Data.length) {
+      closeLongScreenshotControls(true);
+      return { ok: false, error: 'No screenshot image was created.' };
+    }
+    const defaultPath = path.join(
+      app.getPath('pictures'),
+      `ToolCEO_Long_Screen_Shot_${new Date().toISOString().replace(/[:.]/g, '-')}.png`
+    );
+    // Hide the screen shield before opening the native Save dialog so the dialog is interactive.
+    hideLongScreenshotShield();
+    const result = await dialog.showSaveDialog({
+      title: 'Save Long Screen Shot',
+      defaultPath,
+      filters: [{ name: 'PNG Image', extensions: ['png'] }],
+    });
+    if (result.canceled || !result.filePath) {
+      showLongScreenshotShield();
+      return { ok: false, canceled: true };
+    }
+    try {
+      const cleanBase64 = base64Data.replace(/^data:image\/png;base64,/, '');
+      fs.writeFileSync(result.filePath, Buffer.from(cleanBase64, 'base64'));
+      closeLongScreenshotControls(true);
+      return { ok: true, filePath: result.filePath };
+    } catch (error) {
+      closeLongScreenshotControls(true);
+      return { ok: false, error: error.message || 'Could not save the screenshot.' };
+    }
+  });
+
+  ipcMain.handle('long-screenshot:cancel', () => {
+    closeLongScreenshotControls(true);
+    return { ok: true };
+  });
+
   if (IS_WIN) {
     app.setAppUserModelId(APP_USER_MODEL_ID);
     syncWindowsStartMenuShortcut();
