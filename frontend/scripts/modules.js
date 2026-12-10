@@ -55,10 +55,10 @@ const MODULES = [
       'PPTX → PDF, HTML, Images, ODP',
       'XLSX → PDF, CSV, JSON, HTML, ODS',
       'ODT → PDF, DOCX, HTML, EPUB, RTF',
-      'PDF → Word (DOCX)',
+      'PDF → DOCX',
       'PDF → HTML',
     ],
-    desc: 'Unlocks DOCX, PPTX, XLSX, ODT conversions and PDF to Word / HTML.',
+    desc: 'Unlocks DOCX, PPTX, XLSX, ODT conversions and PDF to DOCX / HTML.',
   },
   {
     id: 'ocr',
@@ -75,8 +75,8 @@ const MODULES = [
       <circle cx="12" cy="8" r="1.5" stroke="currentColor" stroke-width="1.1"/>
     </svg>`,
     unlocks: [
-      'Scanned PDF → Word (DOCX)',
-      'Scanned PDF → Excel (XLSX)',
+      'Scanned PDF → DOCX',
+      'Scanned PDF → XLSX',
       'Scanned PDF → HTML',
       'Scanned PDF → TXT',
       'Image (JPG/PNG/WEBP) → Text',

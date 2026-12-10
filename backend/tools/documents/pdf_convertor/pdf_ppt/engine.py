@@ -30,7 +30,7 @@ by default.  We strip that entry from the ZIP entirely so the OS shell
 (Windows Explorer, macOS Finder) falls back to the **registered application
 icon** for ``.pptx`` files — the PowerPoint icon on systems with MS Office,
 the LibreOffice Impress icon on systems with LibreOffice, etc.  This matches
-exactly what the PDF → Word tool produces (LibreOffice DOCX output has no
+exactly what the PDF → DOCX tool produces (LibreOffice DOCX output has no
 embedded thumbnail either).
 
 Progress events (SSE-compatible, same as other tools)

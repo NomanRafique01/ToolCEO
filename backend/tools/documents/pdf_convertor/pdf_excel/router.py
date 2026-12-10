@@ -1,5 +1,5 @@
 """
-PDF → Excel (XLSX) router — ToolCEO
+PDF → XLSX router — ToolCEO
 =====================================
 
 Endpoints
@@ -38,7 +38,7 @@ from tools.documents.pdf_convertor.pdf_excel.engine import (
     get_pdf_info,
 )
 
-router = APIRouter(prefix="/pdf/excel", tags=["PDF to Excel"])
+router = APIRouter(prefix="/pdf/excel", tags=["PDF to XLSX"])
 _pool  = job_executor
 
 _XLSX_TYPE = (
@@ -107,7 +107,7 @@ async def pdf_excel_info(
 
 @router.post(
     "/convert",
-    summary="Convert a PDF to an Excel spreadsheet (.xlsx)",
+    summary="Convert a PDF to an XLSX spreadsheet",
 )
 async def pdf_to_excel(
     file:            UploadFile       = File(...),

@@ -1,7 +1,7 @@
 /**
  * tools/documents/pdf_convertor/pdf_word/pdf_word.js
  *
- * PDF → Word Converter — single-file flow.
+ * PDF → DOCX Converter — single-file flow.
  * Behaves identically to the Compressor tool:
  *   1. File picked  → showScanProgress (indeterminate ring)
  *   2. /info response → thumbnail in drop zone + settings panel below hero card

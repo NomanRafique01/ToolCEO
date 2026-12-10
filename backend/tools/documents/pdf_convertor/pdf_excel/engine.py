@@ -1,5 +1,5 @@
 """
-PDF → Excel (XLSX) conversion engine — ToolCEO
+PDF → XLSX conversion engine — ToolCEO
 ================================================
 
 Engine: pdfplumber  (pure Python, no JVM, no Ghostscript)
