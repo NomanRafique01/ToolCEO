@@ -18,6 +18,7 @@ import {
   resetZoneContent,
   showDownload,
   showError,
+  syncToolbarAddButton,
 } from '../shared/progress.js';
 import { getArchiveFileIconSvg, getArchiveFormatLabel } from '../shared/archiveIcon.js';
 
@@ -183,6 +184,7 @@ function _renderThumbStrip() {
 
   // Wire drag-to-reorder
   _initDragReorder(strip, color);
+  syncToolbarAddButton(strip, toolbar.querySelector('#dam-toolbar-add'), _queue.length);
 }
 
 // ─── CARD BUILDER ──────────────────────────────────────────────────────────────

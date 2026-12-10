@@ -19,6 +19,7 @@ import {
   resetZoneContent,
   showDownload,
   showError,
+  syncToolbarAddButton,
 } from '../../../shared/progress.js';
 import { getOfflinePdfInfo } from '../../../shared/pdfRenderer.js';
 
@@ -181,6 +182,7 @@ function _renderThumbStrip() {
 
   // Wire drag-and-drop reorder on the new strip
   _initDragReorder(strip, color);
+  syncToolbarAddButton(strip, toolbar.querySelector('#dz-merge-toolbar-add'), _queue.length);
 }
 
 // ─── SINGLE CARD BUILDER ──────────────────────────────────────────────────────
