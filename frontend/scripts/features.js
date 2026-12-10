@@ -144,12 +144,16 @@ async function _handleAction(action, grid) {
 
   if (action === 'install') {
     const approved = await showConfirmModal({
-      title: 'Install Phone Transfer',
-      message: 'ToolCEO needs administrator approval to add two scoped Windows Firewall rules for Phone Transfer.',
-      detail: 'Access is strictly limited to devices on your local network. Windows will show its standard administrator prompt next.',
-      confirmLabel: 'Continue to Windows prompt',
+      title: 'Set Up Phone Transfer',
+      message: 'Allow your phone to connect to ToolCEO over your local Wi-Fi.',
+      detail: 'Windows will ask for permission once to enable a private local connection. Only devices on your own Wi-Fi network can connect.',
+      confirmLabel: 'Allow & Install',
       cancelLabel: 'Not now',
       accentColor: PHONE_ACCENT,
+      icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M8 1.5 2.5 3.7v4.1c0 3.1 2.3 5.5 5.5 6.7 3.2-1.2 5.5-3.6 5.5-6.7V3.7L8 1.5Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
+        <path d="M5.5 8 7.2 9.7l3.5-3.6" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>`,
     });
     if (!approved) return;
     _lastError = '';

@@ -13,6 +13,12 @@ function _esc(s) {
     .replace(/"/g, '&quot;');
 }
 
+const DEFAULT_ICON = `<svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+  <path d="M8 2L14.5 13H1.5L8 2Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+  <line x1="8" y1="6.5" x2="8" y2="9.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+  <circle cx="8" cy="11.5" r="0.7" fill="currentColor"/>
+</svg>`;
+
 export function showConfirmModal({
   title = 'Confirm',
   message = '',
@@ -20,6 +26,7 @@ export function showConfirmModal({
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   accentColor = '#00E5C0',
+  icon = DEFAULT_ICON,
 } = {}) {
   return new Promise((resolve) => {
     const existing = document.getElementById('tc-confirm-overlay');
@@ -33,11 +40,7 @@ export function showConfirmModal({
       <div class="tc-confirm-modal" role="dialog" aria-modal="true" aria-label="${_esc(title)}">
         <div class="tc-confirm-header">
           <span class="tc-confirm-title">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-              <path d="M8 2L14.5 13H1.5L8 2Z" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
-              <line x1="8" y1="6.5" x2="8" y2="9.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-              <circle cx="8" cy="11.5" r="0.7" fill="currentColor"/>
-            </svg>
+            ${icon}
             ${_esc(title)}
           </span>
           <button type="button" class="tc-confirm-close" title="Close">&times;</button>
