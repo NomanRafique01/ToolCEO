@@ -1278,12 +1278,32 @@ function enableLongScreenshotShield() {
   destroyLongScreenshotShield();
   longScreenshotShieldActive = true;
 
-  const shieldHtml = '<!doctype html><html><head><meta charset="utf-8"><style>' +
-    'html,body{margin:0;width:100%;height:100%;overflow:hidden;' +
+  const shieldHtml = '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<style>' +
+    '*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;' +
     'background:rgba(8,12,16,0.06);' +
     'box-shadow:inset 0 0 0 5px #00C4A7, inset 0 0 18px rgba(0,196,167,0.28);' +
-    'cursor:not-allowed;user-select:none;}' +
-    '</style></head><body></body></html>';
+    'cursor:not-allowed;user-select:none;font-family:"Segoe UI",system-ui,sans-serif}' +
+    '.mode-card{position:fixed;left:50%;top:22px;transform:translateX(-50%);' +
+    'width:max-content;max-width:calc(100vw - 32px);padding:10px 15px;' +
+    'display:flex;align-items:center;gap:10px;text-align:left;' +
+    'color:#f8fafc;background:linear-gradient(145deg,rgba(15,27,31,.84),rgba(13,20,24,.74));' +
+    'border:1px solid rgba(0,196,167,.42);border-radius:14px;' +
+    'box-shadow:0 8px 24px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.12);' +
+    'backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}' +
+    '.mode-icon{width:30px;height:30px;flex:0 0 30px;display:grid;place-items:center;' +
+    'color:#5eead4;background:rgba(0,196,167,.12);border:1px solid rgba(94,234,212,.28);border-radius:13px}' +
+    '.mode-icon svg{width:16px;height:16px}.mode-copy{min-width:0}' +
+    '.mode-title{margin:0;font-size:13px;font-weight:650;letter-spacing:.01em;line-height:1.25}' +
+    '.mode-help{margin:2px 0 0;color:rgba(226,232,240,.68);font-size:11px;line-height:1.3}' +
+    '@media(max-width:480px){.mode-card{top:14px;padding:9px 12px;gap:8px}.mode-title{font-size:12px}.mode-help{font-size:10px}}' +
+    '</style></head><body><main class="mode-card" role="status" aria-live="polite">' +
+    '<div class="mode-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none">' +
+    '<rect x="5" y="10" width="14" height="11" rx="2.5" stroke="currentColor" stroke-width="1.7"/>' +
+    '<path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>' +
+    '</svg></div><div class="mode-copy"><h1 class="mode-title">Long Shot Mode is active</h1>' +
+    '<p class="mode-help">Close the Long Shot window to exit.</p></div>' +
+    '</main></body></html>';
   const shieldUrl = `data:text/html;charset=utf-8,${encodeURIComponent(shieldHtml)}`;
 
   const displays = screen.getAllDisplays();
