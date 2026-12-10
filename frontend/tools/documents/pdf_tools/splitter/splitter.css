@@ -263,11 +263,19 @@ body.has-split-viewer .features-strip {
   display: none !important;
 }
 
+/* Open viewer: top edge flush with the header bottom (see layout.css) */
+body.has-split-viewer .split-viewer {
+  margin-top: 0;
+  border-top: none;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}
+
 .split-viewer {
   display: none;
   flex-direction: column;
   width: 100%;
-  min-height: calc(100vh - 160px);
+  min-height: calc(100vh - var(--header-height, 96px));
   max-height: none;
   background: linear-gradient(180deg, var(--bg-surface, #0F2D29) 0%, var(--bg-primary, #0A1F1C) 100%);
   border: 1px solid color-mix(in srgb, var(--split-color, #E8924A) 30%, var(--border, #1A3D38));

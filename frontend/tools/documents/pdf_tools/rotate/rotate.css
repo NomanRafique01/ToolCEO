@@ -28,7 +28,7 @@
   display: none;
   flex-direction: column;
   width: 100%;
-  min-height: calc(100vh - 160px);
+  min-height: calc(100vh - var(--header-height, 96px));
   max-height: none;
   background: linear-gradient(180deg, var(--bg-surface, #0F2D29) 0%, var(--bg-primary, #0A1F1C) 100%);
   border: 1px solid color-mix(in srgb, var(--rotate-color) 30%, var(--border, #1A3D38));
@@ -38,6 +38,14 @@
   transform: translateY(8px);
   transition: opacity 300ms ease, transform 300ms ease;
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+}
+
+/* Open viewer: top edge flush with the header bottom (see layout.css) */
+body.has-rotate-viewer .rotate-viewer {
+  margin-top: 0;
+  border-top: none;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
 }
 
 .rotate-viewer.rotate-viewer--visible {

@@ -10,7 +10,7 @@
   display: none;
   flex-direction: column;
   width: 100%;
-  min-height: calc(100vh - 160px);
+  min-height: calc(100vh - var(--header-height, 96px));
   background: linear-gradient(180deg, var(--bg-surface, #0F2D29) 0%, var(--bg-primary, #0A1F1C) 100%);
   border: 1px solid color-mix(in srgb, #F472B6 28%, var(--border, #1A3D38));
   border-radius: 12px;
@@ -22,6 +22,14 @@
   --extractor-color: #F472B6;
   --extractor-bg: rgba(244, 114, 182, 0.11);
   --extractor-bg-strong: rgba(244, 114, 182, 0.2);
+}
+
+/* Open viewer: top edge flush with the header bottom (see layout.css) */
+body.has-extractor-viewer .extractor-viewer {
+  margin-top: 0;
+  border-top: none;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
 }
 
 .extractor-viewer.extractor-viewer--visible {
