@@ -234,28 +234,14 @@ body.has-wm-viewer .features-strip {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: center;
   gap: 12px;
   padding: 24px 20px;
   background: var(--wm-surface-0);
   border-right: 1px solid var(--wm-border);
-  overflow: auto;
-  min-height: calc(100vh - 222px);
+  overflow: hidden;
   flex: 1;
-}
-
-.wm-preview-col::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
-}
-
-.wm-preview-col::-webkit-scrollbar-track {
-  background: rgba(0, 0, 0, 0.22);
-}
-
-.wm-preview-col::-webkit-scrollbar-thumb {
-  background: rgba(0, 196, 167, 0.36);
-  border-radius: 99px;
+  min-height: 0;
 }
 
 .wm-frame-container {
@@ -386,7 +372,13 @@ body.has-wm-viewer .features-strip {
   margin: 0 auto 14px;
   color: var(--wm-text-muted);
   flex-shrink: 0;
-  text-shadow: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.wm-preview-header svg {
+  color: var(--wm-accent);
 }
 
 .wm-preview-header span {
@@ -983,6 +975,7 @@ body.has-wm-viewer .features-strip {
     border-right: none;
     border-bottom: 1px solid var(--wm-border);
     min-height: 360px;
+    justify-content: center;
   }
 
   .wm-hd-img {
