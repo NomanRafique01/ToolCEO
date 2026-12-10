@@ -23,6 +23,13 @@ function _escape(value) {
   })[char]);
 }
 
+function _featuresIcon() {
+  return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M11 3.5 13.1 9.1 18.7 11.2 13.1 13.3 11 18.9 8.9 13.3 3.3 11.2 8.9 9.1 11 3.5Z"/>
+    <path d="M19 3.5v3M17.5 5h3M18.5 17v2.5M17.25 18.25h2.5"/>
+  </svg>`;
+}
+
 function _phoneIcon() {
   return `<svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
     <rect x="6.2" y="2.1" width="11.6" height="19.8" rx="2.8" />
@@ -195,7 +202,7 @@ export async function renderFeatures(container, activateNav) {
       <button class="fmt-back-btn" title="Back to Dashboard" aria-label="Back to Dashboard">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M10 3 5 8l5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
-      <div class="fmt-category-icon phone-feature-page-icon" aria-hidden="true">${_phoneIcon()}</div>
+      <div class="fmt-category-icon phone-feature-page-icon" aria-hidden="true">${_featuresIcon()}</div>
       <div class="feature-page-heading"><span class="explore-title">Features</span><span class="feature-page-subtitle">Optional tools you can add when you need them</span></div>
     </div>
     <div class="feature-grid mod-grid" id="optional-feature-grid"><div class="mod-loading">Loading features…</div></div>`;
