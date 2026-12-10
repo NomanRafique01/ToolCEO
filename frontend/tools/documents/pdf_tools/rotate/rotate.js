@@ -10,6 +10,7 @@ import { getActiveTool, setBgJob, getBgJob, syncBgJobBar, clearBgJob } from '../
 import { showProgress, updateProgress, showDownloadBlobCard, showError, resetZoneContent } from '../../../shared/progress.js';
 import { buildConversionMeta } from '../../../../scripts/historyTracker.js';
 import { ensurePdfJs, loadPdfDocument } from '../../../shared/pdfRenderer.js';
+import { closePdfPagePreview, openPdfPagePreview } from '../../../shared/pdfPagePreview.js';
 
 const BACKEND = 'http://127.0.0.1:8765';
 const THUMBNAIL_SCALE = 1.5; // High definition scale for crisp page previews
@@ -332,6 +333,7 @@ function _closeViewer(container) {
   if (!cardView || !viewer) return;
 
   document.body.classList.remove('has-rotate-viewer');
+  closePdfPagePreview();
   _renderToken += 1;
   _selectedFile = null;
   _pdfDoc = null;
@@ -409,12 +411,18 @@ function _buildPageCards(viewer, pageCount) {
   for (let i = 0; i < pageCount; i += 1) {
     const pageNumber = i + 1;
     const card = document.createElement('div');
-    card.className = 'rotate-page-card';
+    card.className = 'rotate-page-card pdf-page-card';
+    card.style.setProperty('--pdf-preview-color', '#00E5C0');
     card.dataset.pageIndex = String(i);
     card.setAttribute('role', 'listitem');
     card.innerHTML = `
       <div class="rotate-thumb-stage">
         <div class="rotate-thumb-skeleton" aria-hidden="true"></div>
+        <button class="pdf-page-expand" type="button" aria-label="Open page ${pageNumber} preview" title="Open clear page preview">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+            <path d="M7 3H3v4M13 3h4v4M17 13v4h-4M7 17H3v-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
         <div class="rotate-deleted-overlay">
           <svg width="22" height="22" viewBox="0 0 16 16" fill="none">
             <path d="M2 4h12M5.333 4V2.667a1.333 1.333 0 0 1 1.334-1.334h2.666a1.333 1.333 0 0 1 1.334 1.334V4m2 0v9.333a1.333 1.333 0 0 1-1.334 1.333H4.667a1.333 1.333 0 0 1-1.334-1.333V4h9.334z" stroke="#FF4D4D" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
@@ -435,10 +443,23 @@ function _buildPageCards(viewer, pageCount) {
 
     const [leftBtn, rightBtn] = card.querySelectorAll('.rotate-rot-btn');
     const deleteBtn = card.querySelector('.rotate-delete-btn');
+    const expandBtn = card.querySelector('.pdf-page-expand');
 
     leftBtn.addEventListener('click', () => _rotatePage(i, -90, viewer));
     rightBtn.addEventListener('click', () => _rotatePage(i, 90, viewer));
     deleteBtn.addEventListener('click', () => _toggleDeletePage(i, viewer));
+    expandBtn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const source = card.querySelector('.rotate-thumb-stage canvas');
+      if (!source) return;
+      openPdfPagePreview({
+        source,
+        pageNumber,
+        color: '#00E5C0',
+        rotation: _rotations[i] || 0,
+        opener: expandBtn,
+      });
+    });
 
     grid.appendChild(card);
   }
