@@ -69,7 +69,7 @@ function _renderCard(grid, status) {
 
   grid.innerHTML = `
     <article class="mod-card phone-feature-card" style="--mod-color:${PHONE_ACCENT};--mod-bg:rgba(56,189,248,.13)" aria-labelledby="phone-feature-title">
-      <div class="phone-feature-topline">
+      <div class="mod-card-header">
         <div class="mod-card-icon phone-feature-icon">${_phoneIcon()}</div>
       </div>
       <h2 class="mod-card-name" id="phone-feature-title">Phone Transfer</h2>
@@ -80,10 +80,6 @@ function _renderCard(grid, status) {
         <li>Upload directly to the active ToolCEO tool</li>
         <li>Firewall access stays limited to your local network</li>
       </ul>
-      <div class="phone-feature-approval">
-        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.5 2.5 3.7v4.1c0 3.1 2.3 5.5 5.5 6.7 3.2-1.2 5.5-3.6 5.5-6.7V3.7L8 1.5Z" stroke="currentColor" stroke-width="1.25"/><path d="M5.5 8 7.2 9.7l3.5-3.6" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span>Administrator approval is requested only when you install the feature.</span>
-      </div>
       <div class="mod-card-actions phone-feature-actions">${buttons}</div>
     </article>`;
 

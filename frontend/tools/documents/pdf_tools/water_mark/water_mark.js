@@ -235,7 +235,7 @@ function _getSwapParts(container) {
     (
       !viewer.querySelector('.wm-preview-col') ||
       !viewer.querySelector('#wm-add-sign-btn') ||
-      viewer.dataset.wmVer !== '6'
+      viewer.dataset.wmVer !== '8'
     )
   ) {
     viewer.remove();
@@ -246,7 +246,7 @@ function _getSwapParts(container) {
     viewer = document.createElement('div');
     viewer.id = 'wm-viewer';
     viewer.className = 'wm-viewer';
-    viewer.dataset.wmVer = '6';
+    viewer.dataset.wmVer = '8';
     viewer.innerHTML = _buildViewerHTML();
     swap.appendChild(viewer);
 
@@ -262,26 +262,23 @@ function _buildViewerHTML() {
     <div class="wm-topbar">
       <div class="wm-topbar-left">
         <button class="wm-back-btn" type="button" title="Back to PDF tools">
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
-            <path d="M10 3L5 8l5 5" stroke="currentColor" stroke-width="2"
-              stroke-linecap="round" stroke-linejoin="round"/>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 18l-6-6 6-6"/>
           </svg>
           Back
         </button>
-        <div class="wm-file-meta">
-          <span class="wm-file-name">No PDF selected</span>
-        </div>
-      </div>
-      <div class="wm-topbar-actions">
-        <div class="wm-filename-wrap" title="Output filename">
+        <div class="wm-filename-wrap" title="Output PDF filename">
           <input class="wm-filename-input" id="wm-filename-input" type="text"
                  placeholder="Output filename" maxlength="120" spellcheck="false" />
           <span class="wm-filename-ext">.pdf</span>
         </div>
+      </div>
+      <div class="wm-topbar-actions">
         <button class="wm-apply-btn" type="button" id="wm-apply-btn">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-            <rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor" stroke-width="2"/>
-            <text x="7" y="17" font-size="10" font-weight="800" fill="currentColor" font-family="sans-serif">W</text>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+            <polyline points="17 21 17 13 7 13 7 21"/>
+            <polyline points="7 3 7 8 15 8"/>
           </svg>
           Apply &amp; Save
         </button>
@@ -293,27 +290,22 @@ function _buildViewerHTML() {
 
       <!-- LEFT: HD PAGE PREVIEW -->
       <div class="wm-preview-col">
-        <div class="wm-preview-header">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-            <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
-          </svg>
-          Preview &nbsp;·&nbsp; Drag Text or Sign to Position
-        </div>
-
-        <div class="wm-frame-glow">
-          <div class="wm-frame-container" id="wm-frame-container">
-            <img class="wm-hd-img" id="wm-hd-img" src="" alt="HD PDF Page 1" />
-            <div class="wm-draggable-label" id="wm-draggable-label"
-                 style="left:50%;top:50%;"></div>
-            <div class="wm-position-badge" id="wm-pos-badge">50% · 50%</div>
-          </div>
+        <div class="wm-frame-container" id="wm-frame-container">
+          <img class="wm-hd-img" id="wm-hd-img" src="" alt="PDF Page 1 Preview" />
+          <div class="wm-draggable-label" id="wm-draggable-label"
+               style="left:50%;top:50%;"></div>
         </div>
 
         <div class="wm-drag-hint">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M12 12v.01"/>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="5 9 2 12 5 15"/>
+            <polyline points="9 5 12 2 15 5"/>
+            <polyline points="15 19 12 22 9 19"/>
+            <polyline points="19 9 22 12 19 15"/>
+            <line x1="2" y1="12" x2="22" y2="12"/>
+            <line x1="12" y1="2" x2="12" y2="22"/>
           </svg>
-          Click &amp; drag the text or signature to set position
+          Drag watermark or signature on the page to position
         </div>
       </div>
 
@@ -323,11 +315,15 @@ function _buildViewerHTML() {
 
           <div class="wm-section">
             <div class="wm-section-title">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M4 7h16M4 12h10M4 17h6"/></svg>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="4" y1="6" x2="20" y2="6"/>
+                <line x1="4" y1="12" x2="14" y2="12"/>
+                <line x1="4" y1="18" x2="18" y2="18"/>
+              </svg>
               Watermark Text
             </div>
             <input type="text" class="wm-text-input" id="wm-text" value=""
-                   placeholder="Type watermark text…" maxlength="80" spellcheck="false" />
+                   placeholder="Type watermark text..." maxlength="80" spellcheck="false" />
             <div class="wm-presets-row">
               <button class="wm-preset-badge" data-text="CONFIDENTIAL">CONFIDENTIAL</button>
               <button class="wm-preset-badge" data-text="DRAFT">DRAFT</button>
@@ -338,11 +334,13 @@ function _buildViewerHTML() {
             </div>
           </div>
 
-          <div class="wm-divider"></div>
-
           <div class="wm-section">
             <div class="wm-section-title">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M4 20h4M12 4v16M4 4h16M16 20h4M9 12h6"/></svg>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="4 7 4 4 20 4 20 7"/>
+                <line x1="9" y1="20" x2="15" y2="20"/>
+                <line x1="12" y1="4" x2="12" y2="20"/>
+              </svg>
               Typography
             </div>
             <div class="wm-grid-2">
@@ -364,11 +362,11 @@ function _buildViewerHTML() {
             </div>
           </div>
 
-          <div class="wm-divider"></div>
-
           <div class="wm-section">
             <div class="wm-section-title">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 1 0 20"/><path d="M2 12h20"/></svg>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
+              </svg>
               Color
             </div>
             <div class="wm-swatches" id="wm-swatches">
@@ -383,11 +381,13 @@ function _buildViewerHTML() {
             </div>
           </div>
 
-          <div class="wm-divider"></div>
-
           <div class="wm-section">
             <div class="wm-section-title">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2l3 9H3l3-9h6z"/><path d="M12 22v-6M12 22c-3 0-5-1-5-4M12 22c3 0 5-1 5-4"/></svg>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="12 2 2 7 12 12 22 7 12 2"/>
+                <polyline points="2 17 12 22 22 17"/>
+                <polyline points="2 12 12 17 22 12"/>
+              </svg>
               Opacity &amp; Spacing
             </div>
             <div class="wm-grid-2">
@@ -408,24 +408,25 @@ function _buildViewerHTML() {
             </div>
           </div>
 
-          <div class="wm-divider"></div>
-
           <div class="wm-section">
             <div class="wm-section-title">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/><circle cx="12" cy="12" r="4"/></svg>
-              Add Sign
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20h9"/>
+                <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+              </svg>
+              Signature
             </div>
             <div class="wm-add-sign-card">
               <button type="button" class="wm-add-sign-btn" id="wm-add-sign-btn">
                 <span class="wm-add-sign-icon">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M12 20h9"/>
-                    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+                    <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
                   </svg>
                 </span>
                 <span>
-                  <strong>Add Sign</strong>
-                  <small>Draw a signature and drag it onto the page</small>
+                  <strong>Draw Signature</strong>
+                  <small>Create a signature and drag it onto the page</small>
                 </span>
               </button>
               <div class="wm-sign-status" id="wm-sign-status">No signature added</div>
@@ -449,10 +450,10 @@ function _buildViewerHTML() {
         <div class="wm-sign-dialog-head">
           <div>
             <h3 id="wm-sign-title">Design Signature</h3>
-            <p>Create a clean transparent signature for this PDF.</p>
+            <p>Draw with your mouse or type a name to insert onto the PDF.</p>
           </div>
           <button type="button" class="wm-sign-close" data-close-sign aria-label="Close signature designer">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M18 6 6 18M6 6l12 12"/>
             </svg>
           </button>
@@ -460,14 +461,23 @@ function _buildViewerHTML() {
         <div class="wm-sign-tools">
           <label class="wm-sign-tool">
             <span>Name helper</span>
-            <input type="text" class="wm-text-input" id="wm-sign-name" placeholder="Type name, then draw or insert" maxlength="48" spellcheck="false" />
+            <input type="text" class="wm-text-input" id="wm-sign-name" placeholder="Type name, then insert or draw" maxlength="48" spellcheck="false" />
           </label>
-          <label class="wm-sign-tool wm-sign-tool--compact">
+          <div class="wm-sign-tool wm-sign-tool--ink">
             <span>Ink</span>
-            <input type="color" id="wm-sign-color" value="#000000" />
-          </label>
+            <div class="wm-sign-ink-row" id="wm-sign-ink-row">
+              <button type="button" class="wm-sign-ink-dot active" data-ink="#000000" style="background:#000000" title="Black ink" aria-label="Black ink"></button>
+              <button type="button" class="wm-sign-ink-dot" data-ink="#1D4ED8" style="background:#1D4ED8" title="Blue ink" aria-label="Blue ink"></button>
+              <button type="button" class="wm-sign-ink-dot" data-ink="#334155" style="background:#334155" title="Slate ink" aria-label="Slate ink"></button>
+              <button type="button" class="wm-sign-ink-dot" data-ink="#B91C1C" style="background:#B91C1C" title="Crimson ink" aria-label="Crimson ink"></button>
+              <label class="wm-sign-ink-custom" title="Custom ink color">
+                <input type="color" id="wm-sign-color" value="#000000" aria-label="Custom ink color" />
+                <span class="wm-sign-ink-custom-swatch" id="wm-sign-color-preview" style="background:#000000"></span>
+              </label>
+            </div>
+          </div>
           <label class="wm-sign-tool">
-            <span>Stroke <b id="wm-sign-stroke-val">3px</b></span>
+            <span>Stroke <b class="wm-sign-stroke-val" id="wm-sign-stroke-val">3px</b></span>
             <input type="range" class="wm-slider" id="wm-sign-stroke" min="1" max="9" value="3" />
           </label>
         </div>
@@ -658,6 +668,12 @@ function _wireViewerEvents(viewer) {
     _refreshLabel();
   });
 
+  viewer.querySelectorAll('#wm-text, #wm-filename-input, #wm-sign-name').forEach((inp) => {
+    inp.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') e.stopPropagation();
+    });
+  });
+
   viewer.querySelectorAll('.wm-preset-badge').forEach((btn) => {
     btn.addEventListener('click', () => {
       _opts.mode = 'text';
@@ -756,6 +772,8 @@ function _wireSignatureModal(viewer, refreshLabel) {
 
   const ctx = canvas.getContext('2d');
   const colorInput = viewer.querySelector('#wm-sign-color');
+  const colorPreview = viewer.querySelector('#wm-sign-color-preview');
+  const inkDots = viewer.querySelectorAll('.wm-sign-ink-dot');
   const strokeInput = viewer.querySelector('#wm-sign-stroke');
   const strokeVal = viewer.querySelector('#wm-sign-stroke-val');
   const nameInput = viewer.querySelector('#wm-sign-name');
@@ -813,6 +831,25 @@ function _wireSignatureModal(viewer, refreshLabel) {
 
   openBtn.addEventListener('click', openModal);
   modal.querySelectorAll('[data-close-sign]').forEach((el) => el.addEventListener('click', closeModal));
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modal.classList.contains('wm-sign-modal--open')) {
+      closeModal();
+    }
+  });
+
+  function _syncInkUI(hex) {
+    if (colorInput) colorInput.value = hex;
+    if (colorPreview) colorPreview.style.background = hex;
+    inkDots.forEach((dot) => {
+      dot.classList.toggle('active', dot.dataset.ink.toLowerCase() === hex.toLowerCase());
+    });
+  }
+
+  inkDots.forEach((dot) => {
+    dot.addEventListener('click', () => _syncInkUI(dot.dataset.ink));
+  });
+
+  colorInput?.addEventListener('input', () => _syncInkUI(colorInput.value));
   canvas.addEventListener('mousedown', begin);
   canvas.addEventListener('mousemove', move);
   window.addEventListener('mouseup', end);

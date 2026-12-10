@@ -1,6 +1,6 @@
 ﻿/* ─────────────────────────────────────────────────────────────
    tools/documents/pdf_convertor/pdf_excel/pdf_excel.css
-   Styles for the PDF → Excel Converter tool:
+   Styles for the PDF → XLSX Converter tool:
      - Thumbnail inside the drop zone
      - Settings panel (filename + submit)
    Mirrors pdf_word.css exactly — only class names differ.
@@ -9,7 +9,7 @@
 /* ─── CSS CUSTOM PROPERTY DEFAULTS ────────────────────────────────────────── */
 
 :root {
-  --pe-color: #34D399;   /* green — matches the PDF → Excel card */
+  --pe-color: #34D399;   /* green — matches the PDF → XLSX card */
 }
 
 /* ─── DROP ZONE: HAS-PDF-EXCEL-THUMB STATE ──────────────────────────────────── */

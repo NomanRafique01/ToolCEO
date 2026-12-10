@@ -1,7 +1,7 @@
 /**
  * tools/documents/pdf_convertor/pdf_excel/pdf_excel.js
  *
- * PDF → Excel Converter — single-file flow.
+ * PDF → XLSX Converter — single-file flow.
  * Mirrors pdf_word.js exactly — identical UX, same progress/download/error
  * system.  Only class names, endpoint paths, and file extension differ.
  *

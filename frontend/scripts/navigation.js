@@ -264,7 +264,7 @@ export function initNavigation() {
 
     const id = (tool.id || '').toLowerCase();
     if (
-      ['merge', 'split', 'compress', 'encrypt', 'rotate', 'extractor', 'watermark', 'editor', 'images-pdf'].includes(id) ||
+      ['merge', 'split', 'compress', 'encrypt', 'rotate', 'extractor', 'watermark', 'editor', 'add-pages', 'images-pdf'].includes(id) ||
       id.startsWith('pdf-') || id.startsWith('docx-') || id.startsWith('xlsx-') ||
       id.startsWith('pptx-') || id.startsWith('txt-') || id.startsWith('odt-') || id.startsWith('csv-')
     ) {
