@@ -296,10 +296,12 @@ function _buildViewerHTML() {
           </svg>
           <span id="wm-active-label">Watermark Preview</span>
         </div>
-        <div class="wm-frame-container" id="wm-frame-container">
-          <img class="wm-hd-img" id="wm-hd-img" src="" alt="PDF Page 1 Preview" />
-          <div class="wm-draggable-label" id="wm-draggable-label"
-               style="left:50%;top:50%;"></div>
+        <div class="wm-canvas-scroll" id="wm-canvas-scroll">
+          <div class="wm-frame-container" id="wm-frame-container">
+            <img class="wm-hd-img" id="wm-hd-img" src="" alt="PDF Page 1 Preview" />
+            <div class="wm-draggable-label" id="wm-draggable-label"
+                 style="left:50%;top:50%;"></div>
+          </div>
         </div>
 
         <div class="wm-drag-hint">
