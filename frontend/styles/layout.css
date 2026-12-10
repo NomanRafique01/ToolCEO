@@ -100,3 +100,35 @@
 #main-content::-webkit-scrollbar       { width: 6px; }
 #main-content::-webkit-scrollbar-track { background: transparent; }
 #main-content::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+/* ─── PAGE-GRID VIEWERS: TOP FLUSH WITH HEADER BOTTOM ────── */
+/* When any PDF page-grid viewer (extractor, editor, rotate,
+   splitter, watermark) is open, the viewer's top edge must meet
+   the header bottom exactly on every screen size and DPI.
+   #main-content is fixed at top: var(--header-height), so with
+   the offsets below removed the touch point is dynamic by
+   construction — including when the notification banner shifts
+   the header offset. */
+body.has-extractor-viewer #main-content,
+body.has-editor-viewer    #main-content,
+body.has-rotate-viewer    #main-content,
+body.has-split-viewer     #main-content,
+body.has-wm-viewer        #main-content {
+  padding-top: 0 !important;
+}
+
+body.has-extractor-viewer .explore-section,
+body.has-editor-viewer    .explore-section,
+body.has-rotate-viewer    .explore-section,
+body.has-split-viewer     .explore-section,
+body.has-wm-viewer        .explore-section {
+  margin-top: 0 !important;
+}
+
+body.has-extractor-viewer .explore-header,
+body.has-editor-viewer    .explore-header,
+body.has-rotate-viewer    .explore-header,
+body.has-split-viewer     .explore-header,
+body.has-wm-viewer        .explore-header {
+  display: none !important;
+}

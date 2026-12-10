@@ -38,7 +38,7 @@ body.has-wm-viewer .features-strip {
   display: none;
   flex-direction: column;
   width: 100%;
-  min-height: calc(100vh - 160px);
+  min-height: calc(100vh - var(--header-height, 96px));
   background:
     linear-gradient(165deg,
       rgba(56, 189, 248, 0.18) 0%,
@@ -62,6 +62,14 @@ body.has-wm-viewer .features-strip {
   display: flex;
   opacity: 1;
   transform: translateY(0);
+}
+
+/* Open viewer: top edge flush with the header bottom (see layout.css) */
+body.has-wm-viewer .wm-viewer {
+  margin-top: 0;
+  border-top: none;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
 }
 
 /* ─── TOP BAR ─── */

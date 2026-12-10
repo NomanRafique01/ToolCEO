@@ -203,7 +203,7 @@ body.has-editor-viewer .features-strip {
 .editor-viewer.editor-viewer--canvas-mode .ed-page-editor {
   display: flex;
   flex-direction: column;
-  min-height: calc(100vh - 160px);
+  min-height: calc(100vh - var(--header-height, 96px));
 }
 
 .ed-topbar {
