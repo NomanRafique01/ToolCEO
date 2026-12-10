@@ -23,11 +23,6 @@
   opacity: 1;
 }
 
-.editor-page-card .pdf-page-expand {
-  right: auto;
-  left: 10px;
-}
-
 .pdf-page-expand:hover {
   border-color: var(--pdf-preview-color, #00E5C0);
   background: color-mix(in srgb, var(--pdf-preview-color, #00E5C0) 15%, var(--bg-card, #112C28));

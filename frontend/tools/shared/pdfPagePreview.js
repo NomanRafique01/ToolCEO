@@ -14,7 +14,14 @@ function _handlePreviewKeydown(event) {
   if (event.key === 'Escape') closePdfPagePreview();
 }
 
-function _copyPageCanvas(source, rotation) {
+async function _copyPageCanvas(source, rotation) {
+  if (source instanceof HTMLImageElement && !source.complete) {
+    try {
+      await source.decode();
+    } catch {
+      return null;
+    }
+  }
   const width = source instanceof HTMLCanvasElement ? source.width : source.naturalWidth;
   const height = source instanceof HTMLCanvasElement ? source.height : source.naturalHeight;
   if (!width || !height) return null;
@@ -33,9 +40,9 @@ function _copyPageCanvas(source, rotation) {
   return canvas;
 }
 
-export function openPdfPagePreview({ source, pageNumber, color, rotation = 0, opener }) {
+export async function openPdfPagePreview({ source, pageNumber, color, rotation = 0, opener }) {
   closePdfPagePreview();
-  const canvas = source && _copyPageCanvas(source, rotation);
+  const canvas = source && await _copyPageCanvas(source, rotation);
   if (!canvas) return false;
 
   const preview = document.createElement('div');
@@ -55,8 +62,9 @@ export function openPdfPagePreview({ source, pageNumber, color, rotation = 0, op
     </div>
     <div class="pdf-page-preview-caption">Page ${pageNumber}</div>`;
   preview.querySelector('.pdf-page-preview-sheet').appendChild(canvas);
+  preview.querySelector('.pdf-page-preview-close').addEventListener('click', closePdfPagePreview);
   preview.addEventListener('click', (event) => {
-    if (event.target === preview || event.target.closest('.pdf-page-preview-close')) closePdfPagePreview();
+    if (event.target === preview) closePdfPagePreview();
   });
 
   const previousOverflow = document.body.style.overflow;
