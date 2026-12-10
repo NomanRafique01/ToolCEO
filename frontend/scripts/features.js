@@ -59,7 +59,7 @@ function _renderCard(grid, status) {
     buttons = `<button class="mod-card-btn mod-card-btn--install-now" data-feature-action="install">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m-5-5 5 5 5-5M5 20h14"/></svg>
       Install Feature
-    </button><button class="mod-card-btn mod-card-btn--cancel feature-redownload-btn" data-feature-action="download">Download again</button>`;
+    </button>`;
   } else {
     buttons = `<button class="mod-card-btn mod-card-btn--download" data-feature-action="download">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13m-5-5 5 5 5-5M5 20h14"/></svg>
