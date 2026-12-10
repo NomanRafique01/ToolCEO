@@ -106,6 +106,8 @@ body.has-editor-viewer .features-strip {
 }
 
 .editor-viewer .editor-page-card .extractor-selected-overlay {
+  left: 10px;
+  right: auto;
   color: #041B18;
   background: var(--ed-color);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);

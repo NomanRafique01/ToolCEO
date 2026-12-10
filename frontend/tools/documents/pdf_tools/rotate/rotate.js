@@ -448,17 +448,21 @@ function _buildPageCards(viewer, pageCount) {
     leftBtn.addEventListener('click', () => _rotatePage(i, -90, viewer));
     rightBtn.addEventListener('click', () => _rotatePage(i, 90, viewer));
     deleteBtn.addEventListener('click', () => _toggleDeletePage(i, viewer));
-    expandBtn.addEventListener('click', (event) => {
+    expandBtn.addEventListener('click', async (event) => {
       event.stopPropagation();
       const source = card.querySelector('.rotate-thumb-stage canvas');
-      if (!source) return;
-      openPdfPagePreview({
+      if (!source) {
+        pushNotification({ type: 'info', message: `Page ${pageNumber} preview is still loading.` });
+        return;
+      }
+      const opened = await openPdfPagePreview({
         source,
         pageNumber,
         color: '#00E5C0',
         rotation: _rotations[i] || 0,
         opener: expandBtn,
       });
+      if (!opened) pushNotification({ type: 'warning', message: `Could not open page ${pageNumber} preview.` });
     });
 
     grid.appendChild(card);

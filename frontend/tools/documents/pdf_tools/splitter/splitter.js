@@ -675,8 +675,9 @@ function _openSplitPagePreview(card, pageNumber, viewer) {
   canvas.height = sourceCanvas.height;
   canvas.getContext('2d', { alpha: false }).drawImage(sourceCanvas, 0, 0);
   preview.addEventListener('click', (event) => {
-    if (event.target === preview || event.target.closest('.split-page-preview-close')) _closeSplitPagePreview();
+    if (event.target === preview) _closeSplitPagePreview();
   });
+  preview.querySelector('.split-page-preview-close').addEventListener('click', _closeSplitPagePreview);
   document.body.appendChild(preview);
   document.addEventListener('keydown', _onSplitPreviewKeydown);
   preview.querySelector('.split-page-preview-close').focus();

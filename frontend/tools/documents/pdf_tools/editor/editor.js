@@ -572,16 +572,20 @@ function _buildPageCards(viewer, pages) {
       <div class="extractor-page-number">Page ${pageNumber}</div>`;
 
     card.addEventListener('click', () => _openPageEditor(pageNumber, viewer));
-    card.querySelector('.pdf-page-expand').addEventListener('click', (event) => {
+    card.querySelector('.pdf-page-expand').addEventListener('click', async (event) => {
       event.stopPropagation();
       const source = card.querySelector('.extractor-thumb-stage img, .extractor-thumb-stage canvas');
-      if (!source) return;
-      openPdfPagePreview({
+      if (!source) {
+        pushNotification({ type: 'info', message: `Page ${pageNumber} preview is still loading.` });
+        return;
+      }
+      const opened = await openPdfPagePreview({
         source,
         pageNumber,
         color: EDITOR_COLOR,
         opener: card.querySelector('.pdf-page-expand'),
       });
+      if (!opened) pushNotification({ type: 'warning', message: `Could not open page ${pageNumber} preview.` });
     });
     grid.appendChild(card);
   });
