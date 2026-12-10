@@ -9,7 +9,7 @@ import os
 import shutil
 from pathlib import Path
 
-def build_exe(script_name, exe_name, icon_path=None):
+def build_exe(script_name, exe_name, icon_path=None, add_data=None):
     """Build a single executable with PyInstaller"""
     print(f"\n{'='*60}")
     print(f"Building {exe_name}...")
@@ -26,6 +26,10 @@ def build_exe(script_name, exe_name, icon_path=None):
     
     if icon_path and Path(icon_path).exists():
         cmd.extend(["--icon", icon_path])
+    
+    if add_data:
+        for src, dest in add_data:
+            cmd.extend(["--add-data", f"{src};{dest}"])
     
     cmd.append(script_name)
     
@@ -51,7 +55,18 @@ def main():
     if not icon_path.exists():
         icon_path = None
     
-    host_exe = build_exe("host.py", "PhoneTransferHost.exe", icon_path)
+    # Prepare data files for host (mobile frontend assets + app icon)
+    project_root = script_dir.parent.parent
+    frontend_mobile = project_root / "frontend" / "mobile"
+    app_icon = project_root / "assets" / "icon.png"
+    
+    host_data = []
+    if frontend_mobile.exists():
+        host_data.append((str(frontend_mobile), "frontend/mobile"))
+    if app_icon.exists():
+        host_data.append((str(app_icon), "assets"))
+    
+    host_exe = build_exe("host.py", "PhoneTransferHost.exe", icon_path, add_data=host_data)
     helper_exe = build_exe("firewall_helper.py", "PhoneTransferFirewallHelper.exe", icon_path)
     
     print(f"\n{'='*60}")

@@ -31,7 +31,7 @@ const { spawn, execFile, execFileSync } = require('child_process');
 const APP_USER_MODEL_ID = 'com.nythris.toolceo';
 const PHONE_TRANSFER_DOWNLOAD_URL = 'https://github.com/NomanRafique01/ToolCEO_Modules/releases/download/v1.0.0/phone-transfer-feature-v2.0.2-win-x64.zip';
 const PHONE_TRANSFER_ARCHIVE_NAME = 'phone-transfer-feature-v2.0.2-win-x64.zip';
-const PHONE_TRANSFER_ARCHIVE_SHA256 = '913131644c5f88a2a283c24a0155026d91d0400eb72615ebe1adaf193172d1c7';
+const PHONE_TRANSFER_ARCHIVE_SHA256 = 'cab79f48a664753dfba7b29f8369e1875b64628e5550b7ef0336449606a100c2';
 
 // ─── CONSTANTS ─────────────────────────────────────────────────────────────────
 
