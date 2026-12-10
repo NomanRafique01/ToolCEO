@@ -114,7 +114,7 @@ Both rules:
 ```
 %APPDATA%\toolceo\features\phone-transfer\
 ├── PhoneTransferHost.exe           (Gateway server)
-├── PhoneTransferFirewallHelper.exe (Elevated firewall setup)
+├── ToolCEO Phone Transfer Setup.exe (Elevated local network setup)
 ├── frontend\mobile\
 │   ├── mobile_upload.css           (Mobile page styles)
 │   └── mobile_upload.js            (Mobile page logic)

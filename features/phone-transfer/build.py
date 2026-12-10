@@ -1,6 +1,6 @@
 """
 Build script for Phone Transfer feature executables.
-Creates PhoneTransferHost.exe and PhoneTransferFirewallHelper.exe
+Creates PhoneTransferHost.exe and ToolCEO Phone Transfer Setup.exe
 """
 
 import subprocess
@@ -67,7 +67,7 @@ def main():
         host_data.append((str(app_icon), "assets"))
     
     host_exe = build_exe("host.py", "PhoneTransferHost.exe", icon_path, add_data=host_data)
-    helper_exe = build_exe("firewall_helper.py", "PhoneTransferFirewallHelper.exe", icon_path)
+    helper_exe = build_exe("firewall_helper.py", "ToolCEO Phone Transfer Setup.exe", icon_path)
     
     print(f"\n{'='*60}")
     print("Build completed successfully!")
