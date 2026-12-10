@@ -251,18 +251,19 @@ body.has-wm-viewer .features-strip {
   overflow: hidden;
   user-select: none;
   display: inline-block;
-  width: fit-content;
-  max-width: min(620px, 100%);
+  width: 595px;
+  height: 842px;
+  max-width: 100%;
+  max-height: calc(100vh - var(--header-height, 88px) - 180px);
   line-height: 0;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
 }
 
 .wm-hd-img {
   display: block;
-  width: auto;
-  height: auto;
-  max-width: min(620px, 100%);
-  max-height: calc(100vh - var(--header-height, 88px) - 180px);
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
   pointer-events: none;
   border-radius: 7px;
 }
