@@ -16,6 +16,7 @@ import {
 } from '../../../shared/progress.js';
 import { ensurePdfJs, loadPdfDocument, getOfflinePdfInfo } from '../../../shared/pdfRenderer.js';
 import { showConfirmModal } from '../../../shared/confirmModal.js';
+import { closePdfPagePreview, openPdfPagePreview } from '../../../shared/pdfPagePreview.js';
 import {
   Canvas as FabricCanvas,
   Circle,
@@ -273,15 +274,20 @@ function _buildViewerHTML() {
             <span class="extractor-page-count">0 pages</span>
           </div>
         </div>
-        <div class="editor-header-title">
-          <span class="editor-select-kicker">Edit PDF</span>
-          <h3>Select a page to edit</h3>
-          <span class="editor-select-note">Choose any page below</span>
-        </div>
         <div class="editor-header-actions">
           <button class="wm-apply-btn ed-save-pdf-btn" type="button" data-editor-save>
             Save PDF
           </button>
+        </div>
+      </div>
+      <div class="editor-search-row">
+        <div class="editor-search-wrap">
+          <svg class="editor-search-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+            <circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.3"/>
+            <path d="M11 11L14 14" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+          </svg>
+          <input class="editor-search-input" type="text" inputmode="numeric" placeholder="Go to page (e.g. 5)..." aria-label="Go to page" />
+          <button class="editor-search-btn" type="button" title="Find page">Find</button>
         </div>
       </div>
     </div>
@@ -382,6 +388,62 @@ function _getSwapParts(container) {
     viewer.querySelectorAll('[data-editor-save]').forEach((btn) => {
       btn.addEventListener('click', () => _saveEditedPdf(viewer));
     });
+
+    const searchInput = viewer.querySelector('.editor-search-input');
+    const searchBtn = viewer.querySelector('.editor-search-btn');
+    const performSearch = (doScroll = true) => {
+      const grid = viewer.querySelector('.editor-page-grid');
+      const cards = viewer.querySelectorAll('.editor-page-card');
+      const value = searchInput?.value.trim() || '';
+
+      if (!value) {
+        cards.forEach((card) => card.classList.remove('extractor-card-highlight'));
+        return;
+      }
+
+      const match = value.match(/\d+/);
+      if (!match) {
+        cards.forEach((card) => card.classList.remove('extractor-card-highlight'));
+        return;
+      }
+
+      const targetPage = Number.parseInt(match[0], 10);
+      let targetCard = null;
+      cards.forEach((card) => {
+        const isTarget = Number.parseInt(card.dataset.pageIndex, 10) === targetPage - 1;
+        card.classList.toggle('extractor-card-highlight', isTarget);
+        if (isTarget) targetCard = card;
+      });
+
+      if (targetCard && doScroll) {
+        const cardRect = targetCard.getBoundingClientRect();
+        const topbar = viewer.querySelector('.editor-grid-topbar');
+        const topbarHeight = topbar ? topbar.offsetHeight : 80;
+        const mainContent = document.getElementById('main-content') || document.documentElement;
+        const mainRect = mainContent.getBoundingClientRect();
+        const targetScroll = mainContent.scrollTop + (cardRect.top - mainRect.top) - topbarHeight - 16;
+        mainContent.scrollTo({ top: Math.max(0, targetScroll), behavior: 'smooth' });
+      } else if (!targetCard && doScroll && cards.length > 0) {
+        pushNotification({
+          type: 'warning',
+          message: 'Page Not Found',
+          detail: `Page ${targetPage} is out of range (Total: ${cards.length} pages).`,
+        });
+      }
+    };
+
+    searchInput?.addEventListener('input', () => performSearch());
+    searchInput?.addEventListener('change', () => performSearch());
+    searchInput?.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        performSearch();
+      }
+    });
+    searchBtn?.addEventListener('click', (event) => {
+      event.preventDefault();
+      performSearch();
+    });
     _wirePageEditor(viewer);
   }
 
@@ -402,6 +464,12 @@ function _showViewer(container, color) {
   setTimeout(() => {
     cardView.classList.add('extractor-hidden');
     viewer.classList.add('extractor-viewer--visible');
+
+    const mainContent = document.getElementById('main-content');
+    if (mainContent) {
+      const viewerTop = viewer.getBoundingClientRect().top + mainContent.scrollTop - 70;
+      mainContent.scrollTo({ top: Math.max(0, viewerTop), behavior: 'smooth' });
+    }
   }, 300);
 }
 
@@ -410,6 +478,7 @@ function _closeViewer(container) {
   if (!cardView || !viewer) return;
 
   document.body.classList.remove('has-extractor-viewer', 'has-editor-viewer');
+  closePdfPagePreview();
   viewer.classList.remove('extractor-viewer--visible', 'editor-viewer--canvas-mode');
   cardView.classList.remove('extractor-hidden');
   requestAnimationFrame(() => {
@@ -478,7 +547,8 @@ function _buildPageCards(viewer, pages) {
     const pageNumber = page.page_number;
     const dataUri = _gridThumbForPage(page);
     const card = document.createElement('div');
-    card.className = 'extractor-page-card editor-page-card';
+    card.className = 'extractor-page-card editor-page-card pdf-page-card';
+    card.style.setProperty('--pdf-preview-color', EDITOR_COLOR);
     card.dataset.pageIndex = String(pageNumber - 1);
     card.setAttribute('role', 'listitem');
     card.innerHTML = `
@@ -486,6 +556,11 @@ function _buildPageCards(viewer, pages) {
         ${dataUri
           ? `<img src="${dataUri}" alt="Page ${pageNumber} preview" draggable="false" />`
           : '<div class="extractor-thumb-skeleton" aria-hidden="true"></div>'}
+        <button class="pdf-page-expand" type="button" aria-label="Open page ${pageNumber} preview" title="Open clear page preview">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+            <path d="M7 3H3v4M13 3h4v4M17 13v4h-4M7 17H3v-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
         <span class="ed-edited-badge"${page.editedDataUri ? '' : ' hidden'}>Edited</span>
         <div class="extractor-selected-overlay">
           <svg width="22" height="22" viewBox="0 0 16 16" fill="none">
@@ -497,6 +572,17 @@ function _buildPageCards(viewer, pages) {
       <div class="extractor-page-number">Page ${pageNumber}</div>`;
 
     card.addEventListener('click', () => _openPageEditor(pageNumber, viewer));
+    card.querySelector('.pdf-page-expand').addEventListener('click', (event) => {
+      event.stopPropagation();
+      const source = card.querySelector('.extractor-thumb-stage img, .extractor-thumb-stage canvas');
+      if (!source) return;
+      openPdfPagePreview({
+        source,
+        pageNumber,
+        color: EDITOR_COLOR,
+        opener: card.querySelector('.pdf-page-expand'),
+      });
+    });
     grid.appendChild(card);
   });
 }
@@ -691,16 +777,6 @@ async function _loadPdfIntoViewer(container, file) {
   activeViewer.querySelector('.extractor-page-count').textContent =
     `${_pageCount} page${_pageCount === 1 ? '' : 's'} ready to edit`;
   _buildPageCards(activeViewer, _pages);
-
-  // Wait for the viewer transition (300 ms) + two animation frames so the
-  // full page-card grid has been laid out before we scroll to it.
-  setTimeout(() => {
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        _scrollToViewer(activeViewer);
-      });
-    });
-  }, 320);
 
   _pdfLoadPromise = (_pdfDoc ? Promise.resolve(_pdfDoc) : loadPdfDocument(file))
     .then((doc) => {
