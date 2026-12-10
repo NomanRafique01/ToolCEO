@@ -57,8 +57,11 @@ const args = [
   '--collect-all', 'pycdlib',
   '--hidden-import', 'main',
   '--hidden-import', 'routers',
+  '--hidden-import', 'routers.mobile_upload',
   '--hidden-import', 'tools',
   '--hidden-import', 'asyncio.proactor_events',
+  '--add-data', `${path.join(rootDir, 'frontend', 'mobile')}${path.delimiter}frontend/mobile`,
+  '--add-data', `${path.join(rootDir, 'assets', 'icon.png')}${path.delimiter}assets`,
   'main_backend.py',
 ];
 
