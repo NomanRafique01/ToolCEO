@@ -31,7 +31,7 @@ const { spawn, execFile, execFileSync } = require('child_process');
 const APP_USER_MODEL_ID = 'com.nythris.toolceo';
 const PHONE_TRANSFER_DOWNLOAD_URL = 'https://github.com/NomanRafique01/ToolCEO_Modules/releases/download/v1.0.0/phone-transfer-feature-v2.0.2-win-x64.zip';
 const PHONE_TRANSFER_ARCHIVE_NAME = 'phone-transfer-feature-v2.0.2-win-x64.zip';
-const PHONE_TRANSFER_ARCHIVE_SHA256 = 'cab79f48a664753dfba7b29f8369e1875b64628e5550b7ef0336449606a100c2';
+const PHONE_TRANSFER_ARCHIVE_SHA256 = '43d49ff44efe24ad56be838cbac9d1d0a167ff69c32a71b183791da0b603739f';
 
 // ─── CONSTANTS ─────────────────────────────────────────────────────────────────
 
@@ -3772,6 +3772,9 @@ app.whenReady().then(async () => {
     if (_activeInstall) {
       return { ok: false, reason: 'busy', activeModuleId: _activeInstall.moduleId };
     }
+    if (phoneTransferDownload) {
+      return { ok: false, reason: 'busy', activeFeatureId: 'phone-transfer' };
+    }
 
     if (!net.isOnline() || !(await _checkInternetConnection(downloadUrl))) {
       _notify('You are currently offline', 'No internet connection.');
@@ -4125,6 +4128,9 @@ app.whenReady().then(async () => {
     }
     if (_activeInstall) {
       return { ok: false, reason: 'busy', activeModuleId: _activeInstall.moduleId };
+    }
+    if (phoneTransferDownload) {
+      return { ok: false, reason: 'busy', activeFeatureId: 'phone-transfer' };
     }
 
     const zipPath = _resolveModuleZip(moduleId);
