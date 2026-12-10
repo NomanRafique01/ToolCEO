@@ -1,59 +1,90 @@
 /**
  * customTools.js
- * Renders the Custom Tools category into the explore-section container.
- * Called by navigation.js when the user clicks "Custom Tools".
+ * Registry and renderer for the Custom Tools category.
  */
 
 import { setBreadcrumb } from './navigation.js';
 import { setActiveTool } from './toolstate.js';
-import { isFavourite }   from './favourites.js';
+import { isFavourite } from './favourites.js';
 
 let _navigateToModule = null;
-let _lastActivateNav  = null;
+let _lastActivateNav = null;
 export function setNavigateToModule(fn) { _navigateToModule = fn; }
 
-// ── Tool definitions ──────────────────────────────────────────────────────────
-// Add new custom tools here. Each entry matches the shape expected by
-// dropzone.js / toolstate.js so the full drop-zone morph UX works.
+const CUSTOM_COLOR = '#9CA3AF';
+const CUSTOM_BG = 'rgba(156,163,175,0.14)';
 
 export const SLICE_CUTTER_TOOL = {
-  id:       'slice-cutter',
-  label:    'Slice Cutter',
-  family:   'custom',
-  color:    '#C49A6C',
-  bg:       'rgba(196,154,108,0.14)',
+  id: 'slice-cutter',
+  label: 'Slice Cutter',
+  family: 'custom',
+  color: '#C49A6C',
+  bg: 'rgba(196,154,108,0.14)',
   mainText: 'Drop an image to start slicing',
-  subText:  'or click to browse',
-  tag:      'Custom',
+  subText: 'or click to browse',
+  tag: 'Custom',
   icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
     <rect x="2" y="2" width="12" height="12" rx="1.4" stroke="currentColor" stroke-width="1.3"/>
     <line x1="6.5" y1="2" x2="6.5" y2="14" stroke="currentColor" stroke-width="1.1" stroke-dasharray="2 1.5"/>
     <line x1="2" y1="8" x2="14" y2="8" stroke="currentColor" stroke-width="1.1" stroke-dasharray="2 1.5"/>
   </svg>`,
-  desc:     'Precision slice & cut utility',
-  ext:      null,
+  desc: 'Precision slice & cut utility',
+  ext: null,
 };
 
-const CUSTOM_TOOLS = [SLICE_CUTTER_TOOL];
+export const LONG_SCREEN_SHOT_TOOL = {
+  id: 'long-screen-shot',
+  label: 'Long Screen Shot',
+  family: 'custom',
+  color: CUSTOM_COLOR,
+  bg: CUSTOM_BG,
+  mainText: 'Start Long Screen Shot',
+  subText: 'Capture the screen, then scroll to continue',
+  tag: 'Custom',
+  icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+    <rect x="2" y="1.5" width="12" height="9" rx="1.4" stroke="currentColor" stroke-width="1.3"/>
+    <path d="M5 14.5h6M8 10.5v4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+    <path d="M8 3.5v4M6.5 6l1.5 1.5L9.5 6" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+  </svg>`,
+  desc: 'Capture a full scrolling screen',
+  ext: null,
+  captureMode: 'desktop',
+};
+
+const CUSTOM_TOOLS = [SLICE_CUTTER_TOOL, LONG_SCREEN_SHOT_TOOL];
 
 export function getAllCustomTools() {
   return CUSTOM_TOOLS;
+}
+
+function _cardHTML(tool) {
+  const fav = isFavourite(tool.id);
+  const starTitle = fav ? 'Remove from Favourites' : 'Add to Favourites';
+  return `
+    <div class="fmt-card" data-id="${tool.id}" data-family="${tool.family}"
+         style="--fmt-color:${tool.color};--fmt-bg:${tool.bg}"
+         tabindex="0" role="button" aria-label="${tool.label} — ${tool.desc}">
+      <div class="fmt-card-top">
+        <div class="fmt-icon-box">${tool.icon}</div>
+        <span class="fmt-arrow">›</span>
+      </div>
+      <div class="fmt-label">${tool.label}</div>
+      <div class="fmt-desc">${tool.desc}</div>
+      <div class="fmt-tag" style="color:${tool.color};font-family:var(--font-mono);font-size:var(--fs-subtitle);margin-top:6px;">Custom</div>
+      <button class="card-fav-btn${fav ? ' is-favourite' : ''}" type="button" title="${starTitle}" aria-label="${starTitle}" data-fav-id="${tool.id}">${fav ? '★' : '☆'}</button>
+    </div>`;
 }
 
 export function renderCustomTools(container, activateNav) {
   if (typeof activateNav === 'function') _lastActivateNav = activateNav;
   const navFn = activateNav || _lastActivateNav || (() => {});
   setBreadcrumb(['Dashboard', 'Custom Tools']);
-  const fav = isFavourite('slice-cutter');
-  const starCls = fav ? ' is-favourite' : '';
-  const starCh = fav ? '★' : '☆';
-  const starTitle = fav ? 'Remove from Favourites' : 'Add to Favourites';
+
   container.innerHTML = `
     <div class="explore-header">
       <button class="fmt-back-btn" title="Back to all tools">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-          <path d="M10 3L5 8l5 5" stroke="currentColor" stroke-width="1.6"
-            stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M10 3L5 8l5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
         </svg>
       </button>
       <div class="fmt-category-icon" style="background:rgba(196,154,108,0.15);color:#C49A6C">
@@ -68,58 +99,35 @@ export function renderCustomTools(container, activateNav) {
       </div>
       <span class="explore-title">Custom Tools</span>
     </div>
-
-    <div class="fmt-grid">
-      <div class="fmt-card"
-           data-id="slice-cutter"
-           data-family="custom"
-           style="--fmt-color:#C49A6C;--fmt-bg:rgba(196,154,108,0.14)"
-           tabindex="0"
-           role="button"
-           aria-label="Slice Cutter — Precision slice &amp; cut utility">
-        <div class="fmt-card-top">
-          <div class="fmt-icon-box">
-            <svg width="22" height="22" viewBox="0 0 16 16" fill="none">
-              <rect x="2" y="2" width="12" height="12" rx="1.4" stroke="currentColor" stroke-width="1.3"/>
-              <line x1="6.5" y1="2" x2="6.5" y2="14" stroke="currentColor" stroke-width="1.1" stroke-dasharray="2 1.5"/>
-              <line x1="2" y1="8" x2="14" y2="8" stroke="currentColor" stroke-width="1.1" stroke-dasharray="2 1.5"/>
-            </svg>
-          </div>
-          <span class="fmt-arrow">›</span>
-        </div>
-        <div class="fmt-label">Slice Cutter</div>
-        <div class="fmt-desc">Precision slice &amp; cut utility</div>
-        <div class="fmt-tag" style="color:#C49A6C;font-family:var(--font-mono);font-size:var(--fs-subtitle);margin-top:6px;">Custom</div>
-        <button class="card-fav-btn${starCls}" type="button" title="${starTitle}" aria-label="${starTitle}" data-fav-id="slice-cutter">${starCh}</button>
-      </div>
-    </div>
+    <div class="fmt-grid">${CUSTOM_TOOLS.map(_cardHTML).join('')}</div>
   `;
 
-  // Back button → restore the Explore Tools grid
-  container.querySelector('.fmt-back-btn').addEventListener('click', () => {
-    navFn('Dashboard');
-  });
+  container.querySelector('.fmt-back-btn').addEventListener('click', () => navFn('Dashboard'));
 
-  // Card click → activate tool (which morphs the drop-zone via toolstate)
-  const card = container.querySelector('.fmt-card[data-id="slice-cutter"]');
-  if (card) {
+  container.querySelectorAll('.fmt-card[data-id]').forEach((card) => {
+    const tool = CUSTOM_TOOLS.find((item) => item.id === card.dataset.id);
+    if (!tool) return;
+
     const activate = () => {
-      container.querySelectorAll('.fmt-card').forEach((c) => c.classList.remove('selected'));
+      container.querySelectorAll('.fmt-card').forEach((item) => item.classList.remove('selected'));
       card.classList.add('selected');
-      setActiveTool(SLICE_CUTTER_TOOL);
-
-      // Scroll main-content to top so the user sees the drop-zone immediately
+      setActiveTool(tool);
       const mainContent = document.getElementById('main-content');
       if (mainContent) mainContent.scrollTo({ top: 0, behavior: 'smooth' });
     };
-    card.addEventListener('click', (e) => {
-      if (e.target.closest('.card-fav-btn')) return;
+
+    card.addEventListener('click', (event) => {
+      if (event.target.closest('.card-fav-btn')) return;
       activate();
     });
-    card.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); }
+    card.addEventListener('keydown', (event) => {
+      if (event.target.closest('.card-fav-btn')) return;
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        activate();
+      }
     });
-  }
+  });
 }
 
 export function restoreCustomToolsCard(selectedToolId = 'slice-cutter') {
