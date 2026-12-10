@@ -155,17 +155,6 @@
   transition: width 180ms ease;
 }
 
-.feature-error {
-  padding: 8px 10px;
-  border: 1px solid rgba(251,113,133,.22);
-  border-radius: 8px;
-  color: #FDA4AF;
-  background: rgba(244,63,94,.08);
-  font-size: var(--fs-caption);
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-}
-
 @media (max-width: 520px) {
   .feature-page-header { align-items: flex-start; }
   .phone-feature-card { min-height: 0; }
