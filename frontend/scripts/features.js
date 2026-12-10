@@ -82,7 +82,7 @@ function _renderCard(grid, status) {
         <div class="mod-card-icon phone-feature-icon">${_phoneIcon()}</div>
       </div>
       <h2 class="mod-card-name" id="phone-feature-title">Phone Transfer</h2>
-      <div class="mod-card-size">~18 MB <span>·</span> Windows x64 <span>·</span> v2.0.2</div>
+      <div class="mod-card-size">~18 MB</div>
       <p class="phone-feature-description">Send photos and files from your phone directly into the ToolCEO tool you’re using.</p>
       <ul class="mod-card-unlocks phone-feature-details">
         <li>Pair with a QR code on the same local network</li>
