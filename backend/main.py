@@ -82,6 +82,7 @@ from tools.images.webp_convertor.router import router as webp_convertor_router
 # SVG Convertor — 4 targets: png, jpg, webp, pdf
 from tools.images.svg_convertor.router import router as svg_convertor_router
 from tools.archives.router import router as archives_router
+from routers.mobile_upload import router as mobile_upload_router
 from tools.custom_tools.router import router as custom_tools_router
 from tools.custom_tools.slice_cutter import router as slice_cutter_router
 
@@ -129,7 +130,7 @@ def root():
 
 @app.get("/health")
 def health():
-    return {"status": "ok"}
+    return {"status": "ok", "mobile_transfer_api": True}
 
 
 app.include_router(encrypt_router, prefix="/api")
@@ -192,6 +193,9 @@ app.include_router(webp_convertor_router, prefix="/api")
 app.include_router(svg_convertor_router, prefix="/api")
 # Archive creation — local 7-Zip Media Module engine
 app.include_router(archives_router, prefix="/api")
+# Phone Transfer API and mobile upload page. The desktop backend stays loopback-only;
+# the optional Phone Transfer gateway exposes only these routes to the LAN.
+app.include_router(mobile_upload_router)
 # Custom Tools — user-defined utilities & workflows
 app.include_router(custom_tools_router, prefix="/api")
 # Slice Cutter — session-based image crop tool
