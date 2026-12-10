@@ -459,25 +459,9 @@ function _renderMergePanel() {
   panel.className = 'merge-queue-panel';
   panel.style.setProperty('--merge-color', color);
 
-  const totalPages = _queue.reduce((s, it) => s + it.pageCount, 0);
   const canMerge   = _queue.length >= 2;
 
   panel.innerHTML = `
-    <div class="mqp-header">
-      <span class="mqp-summary-badge">
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <rect x="1" y="3" width="6" height="8" rx="1.2" stroke="${color}" stroke-width="1.3"/>
-          <rect x="9" y="3" width="6" height="8" rx="1.2" stroke="${color}" stroke-width="1.3"/>
-          <path d="M7 7h2" stroke="${color}" stroke-width="1.2" stroke-linecap="round"/>
-        </svg>
-        <span class="mqp-summary-text">
-          <strong>${_queue.length}</strong> file${_queue.length !== 1 ? 's' : ''}
-          &nbsp;·&nbsp;
-          <strong>${totalPages}</strong> page${totalPages !== 1 ? 's' : ''} total
-        </span>
-      </span>
-    </div>
-
     ${!canMerge ? `
     <div class="mqp-hint" id="mqp-hint">
       <span style="color:#F87171">Add at least one more PDF to merge.</span>

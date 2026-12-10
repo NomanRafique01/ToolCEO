@@ -280,27 +280,6 @@
   opacity: 0.5;
 }
 
-/* ── Header row: summary badge + clear button ── */
-
-.mqp-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-}
-
-.mqp-summary-badge {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 13px;
-  color: var(--text-muted);
-}
-
-.mqp-summary-text strong {
-  color: var(--text-primary);
-}
-
 .mqp-clear-btn {
   background: none;
   border: 1px solid var(--border);
