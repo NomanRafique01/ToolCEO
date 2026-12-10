@@ -149,7 +149,7 @@ contextBridge.exposeInMainWorld('toolceo', {
 
 // ─── Module management API ────────────────────────────────────────────────────
 contextBridge.exposeInMainWorld('electronAPI', {
-  appVersion: process.env.npm_package_version || require('../package.json').version,
+  appVersion: process.env.npm_package_version || ipcRenderer.sendSync('get-app-version'),
 
   // Status read/write
   readModulesJson:  ()                    => ipcRenderer.invoke('read-modules-json'),
@@ -241,6 +241,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openExternal:        (url)      => ipcRenderer.invoke('shell:openExternal', url),
   getFileIcon:         (filePath) => ipcRenderer.invoke('shell:getFileIcon', filePath),
   selectDirectory:     (options) => ipcRenderer.invoke('select-directory-dialog', options),
+
+  // ── Long Screen Shot status events ──────────────────────────────────────────
+  onLongScreenshotStatus: (cb) => {
+    const handler = (_e, payload) => cb(payload);
+    ipcRenderer.on('long-screenshot:status', handler);
+    return () => ipcRenderer.removeListener('long-screenshot:status', handler);
+  },
 });
 
 contextBridge.exposeInMainWorld('toolceoConfig', {
