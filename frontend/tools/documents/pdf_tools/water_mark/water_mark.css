@@ -234,29 +234,47 @@ body.has-wm-viewer .features-strip {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 12px;
-  padding: clamp(16px, 2vw, 28px);
+  padding: 24px 20px;
   background: var(--wm-surface-0);
   border-right: 1px solid var(--wm-border);
   overflow: auto;
-  min-height: 0;
+  min-height: calc(100vh - 222px);
+  flex: 1;
+}
+
+.wm-preview-col::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.wm-preview-col::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.wm-preview-col::-webkit-scrollbar-thumb {
+  background: rgba(0, 196, 167, 0.36);
+  border-radius: 99px;
 }
 
 .wm-frame-container {
   position: relative;
   background: #FFFFFF;
   border: 1px solid var(--wm-border);
-  border-radius: 8px;
+  border-radius: 4px;
   overflow: hidden;
   user-select: none;
-  display: inline-block;
   width: 595px;
   height: 842px;
-  max-width: 100%;
-  max-height: calc(100vh - var(--header-height, 88px) - 180px);
+  margin: 0 auto;
   line-height: 0;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 0 0 1px rgba(0, 196, 167, 0.25),
+              0 4px 16px rgba(0, 0, 0, 0.35),
+              0 16px 48px rgba(0, 0, 0, 0.45);
+  flex-shrink: 0;
+  image-rendering: -webkit-optimize-contrast;
+  image-rendering: crisp-edges;
 }
 
 .wm-hd-img {
@@ -265,7 +283,7 @@ body.has-wm-viewer .features-strip {
   height: 100%;
   object-fit: contain;
   pointer-events: none;
-  border-radius: 7px;
+  border-radius: 3px;
 }
 
 .wm-draggable-label {
@@ -362,6 +380,30 @@ body.has-wm-viewer .features-strip {
   cursor: grabbing;
 }
 
+.wm-preview-header {
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto 14px;
+  color: var(--wm-text-muted);
+  flex-shrink: 0;
+  text-shadow: none;
+}
+
+.wm-preview-header span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 3px 10px;
+  border: 1px solid var(--wm-border);
+  border-radius: 6px;
+  background: var(--wm-surface-3);
+  color: var(--wm-text);
+  font-size: var(--fs-subtitle, 12px);
+  font-weight: var(--fw-medium, 500);
+  text-transform: none;
+  box-shadow: none;
+}
+
 .wm-drag-hint {
   font-size: var(--fs-subtitle, 12px);
   color: var(--wm-text-muted);
@@ -369,6 +411,7 @@ body.has-wm-viewer .features-strip {
   align-items: center;
   gap: 6px;
   line-height: var(--lh-subtitle, 1.4);
+  margin-top: 12px;
 }
 
 /* ─── RIGHT — CONTROLS PANEL ─── */
