@@ -1,8 +1,18 @@
-const { spawn, execFileSync } = require('child_process');
+const { spawn, execFileSync, execSync } = require('child_process');
 const electron = require('electron');
 const path = require('path');
 const fs = require('fs');
 
+// Run Phone Transfer cleanup script first
+console.log('\n🧹 Running pre-start cleanup...\n');
+try {
+  execSync('node scripts/cleanup-phone-transfer.js', {
+    stdio: 'inherit',
+    windowsHide: false,
+  });
+} catch (err) {
+  console.warn('⚠ Cleanup script had warnings, continuing...\n');
+}
 
 const env = { ...process.env };
 delete env.ELECTRON_RUN_AS_NODE;

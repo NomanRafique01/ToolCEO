@@ -22,11 +22,16 @@ const path      = require('path');
 const fs        = require('fs');
 const os        = require('os');
 const https     = require('https');
+const http      = require('http');
+const crypto    = require('crypto');
 const AdmZip    = require('adm-zip');
 const historyDb = require('./database');
 const { spawn, execFile, execFileSync } = require('child_process');
 
 const APP_USER_MODEL_ID = 'com.nythris.toolceo';
+const PHONE_TRANSFER_DOWNLOAD_URL = 'https://github.com/NomanRafique01/ToolCEO_Modules/releases/download/v1.0.0/phone-transfer-feature-v2.0.2-win-x64.zip';
+const PHONE_TRANSFER_ARCHIVE_NAME = 'phone-transfer-feature-v2.0.2-win-x64.zip';
+const PHONE_TRANSFER_ARCHIVE_SHA256 = 'fc76b4f53c7d097bf40ba536ab937aec3ea25eefaf614179cc69efb484ad636d';
 
 // ─── CONSTANTS ─────────────────────────────────────────────────────────────────
 
@@ -70,6 +75,10 @@ let longScreenshotWaitAborted = false;
 let longScreenshotScrollProc = null;
 let longScreenshotScrollReadyPromise = null;
 let backendProcess = null;
+let phoneTransferProcess = null;
+let phoneTransferDownload = null;
+let _allowWindowClose = false;
+let _closeHandshakePending = false;
 
 /** .tceo path queued before the window was ready (cold-start or second-instance). */
 let _pendingVaultFile = null;
@@ -831,6 +840,7 @@ function startBackend() {
   checkAlreadyRunning().then((alreadyUp) => {
     if (alreadyUp) {
       console.log(`[backend] Backend already running on port ${BACKEND_PORT} — skipping spawn.`);
+      startPhoneTransferHost();
       return;
     }
     _spawnBackend();
@@ -856,6 +866,7 @@ function _spawnBackend() {
   const env = {
     ...process.env,
     TOOLCEO_PORT: String(BACKEND_PORT),
+    TOOLCEO_MOBILE_PORT: String(PHONE_TRANSFER_PORT),
     TOOLCEO_ENGINES_PATH: enginesDir,
     TOOLCEO_USER_ENGINES_PATH: userEnginesDir,
   };
@@ -929,10 +940,297 @@ function _spawnBackend() {
 
   backendProcess.on('exit', (code) => {
     console.log('[backend] Backend exited with code:', code);
+    stopPhoneTransferHost();
   });
+  waitForBackend(`${BACKEND_URL}/health`, 60, 500, startPhoneTransferHost);
+}
+
+const PHONE_TRANSFER_PORT = 8766;
+function _phoneTransferPaths() {
+  const dir = path.join(app.getPath('userData'), 'features', 'phone-transfer');
+  return { dir, state: path.join(dir, 'install-state.json'), host: path.join(dir, 'PhoneTransferHost.exe'), helper: path.join(dir, 'PhoneTransferFirewallHelper.exe') };
+}
+
+function _getPhoneTransferNetworkInterfaces() {
+  const excluded = /vethernet|virtualbox|vmware|hyper-v|wsl|docker|hamachi|tailscale|loopback|vpn|wireguard|wintun|tap|tun|zerotier|proton|nord|express|cisco|forti|openvpn|globalprotect|pangp|palo|zscaler|checkpoint|pulse/i;
+  const candidates = [];
+  for (const [name, addresses] of Object.entries(os.networkInterfaces())) {
+    if (excluded.test(name)) continue;
+    for (const iface of addresses || []) {
+      if ((iface.family !== 'IPv4' && iface.family !== 4) || iface.internal
+          || iface.address.startsWith('169.254.')) continue;
+      const priority = /wi-?fi|wireless|wlan/i.test(name) ? 0
+        : /ethernet|\beth\b|local area|usb/i.test(name) ? 1 : 2;
+      candidates.push({ name, address: iface.address, priority });
+    }
+  }
+  const seen = new Set();
+  return candidates
+    .sort((a, b) => a.priority - b.priority || a.name.localeCompare(b.name))
+    .filter((candidate) => !seen.has(candidate.address) && seen.add(candidate.address))
+    .map(({ name, address }) => ({ name, address }));
+}
+
+function _phoneTransferArchivePath() {
+  return path.join(app.getPath('userData'), 'features', 'downloads', PHONE_TRANSFER_ARCHIVE_NAME);
+}
+
+function _validatePhoneTransferArchive(archivePath) {
+  if (!IS_WIN || process.arch !== 'x64') throw new Error('Phone Transfer is available for Windows x64 only.');
+  const packageHash = crypto.createHash('sha256').update(fs.readFileSync(archivePath)).digest('hex');
+  if (packageHash !== PHONE_TRANSFER_ARCHIVE_SHA256) throw new Error('The downloaded feature package failed its SHA-256 integrity check.');
+  const archive = new AdmZip(archivePath);
+  const manifestEntry = archive.getEntry('feature.json');
+  if (!manifestEntry) throw new Error('The feature package has no manifest.');
+  const manifest = JSON.parse(manifestEntry.getData().toString('utf8'));
+  if (manifest.featureId !== 'phone-transfer' || manifest.featureVersion !== '2.0.2'
+      || !Array.isArray(manifest.appCompatibility) || !manifest.appCompatibility.includes(app.getVersion())
+      || manifest.architecture !== 'x64') {
+    throw new Error('This Phone Transfer package is not compatible with this ToolCEO version.');
+  }
+  if (!manifest.files || typeof manifest.files !== 'object') throw new Error('The feature package manifest is invalid.');
+
+  const required = [
+    'PhoneTransferHost.exe', 'PhoneTransferFirewallHelper.exe', 'README.md',
+    'frontend/mobile/mobile_upload.css', 'frontend/mobile/mobile_upload.js', 'assets/icon.png',
+  ];
+  const normalizedEntries = new Map(archive.getEntries().filter((entry) => !entry.isDirectory)
+    .map((entry) => [entry.entryName.replace(/\\/g, '/'), entry]));
+  for (const name of required) {
+    if (!Object.prototype.hasOwnProperty.call(manifest.files, name)) throw new Error(`The package manifest is missing ${name}.`);
+  }
+
+  for (const [name, expectedHash] of Object.entries(manifest.files)) {
+    const normalized = name.replace(/\\/g, '/');
+    if (!normalized || normalized.startsWith('/') || normalized.split('/').includes('..')) {
+      throw new Error('The feature package contains an unsafe file path.');
+    }
+    const entry = normalizedEntries.get(normalized);
+    if (!entry) throw new Error(`The feature package is missing ${normalized}.`);
+    const actualHash = crypto.createHash('sha256').update(entry.getData()).digest('hex');
+    if (actualHash !== String(expectedHash).toLowerCase()) throw new Error(`Package integrity check failed for ${normalized}.`);
+  }
+  return { archive, manifest, entries: normalizedEntries };
+}
+
+function getPhoneTransferFeatureStatus() {
+  let downloaded = false;
+  try {
+    const archivePath = _phoneTransferArchivePath();
+    if (fs.existsSync(archivePath) && fs.statSync(archivePath).size > 0) downloaded = true;
+  } catch (_) {}
+  return {
+    featureVersion: '2.0.2',
+    installed: isPhoneTransferInstalled(),
+    downloaded,
+    downloading: Boolean(phoneTransferDownload),
+    progress: phoneTransferDownload?.progress || null,
+  };
+}
+
+async function downloadPhoneTransferFeature() {
+  if (phoneTransferDownload) return { ok: false, reason: 'busy' };
+  if (_activeDownload || _activeInstall) return { ok: false, reason: 'busy' };
+  if (!net.isOnline() || !(await _checkInternetConnection(PHONE_TRANSFER_DOWNLOAD_URL))) {
+    return { ok: false, reason: 'offline', error: 'No internet connection.' };
+  }
+
+  const archivePath = _phoneTransferArchivePath();
+  const tempPath = `${archivePath}.part`;
+  fs.mkdirSync(path.dirname(archivePath), { recursive: true });
+  try {
+    if (fs.existsSync(archivePath)) {
+      try {
+        _validatePhoneTransferArchive(archivePath);
+        return { ok: true, alreadyDownloaded: true };
+      } catch (_) { await _safeUnlink(archivePath); }
+    }
+  } catch (_) {}
+
+  const task = { req: null, res: null, output: null, cancelled: false, progress: { received: 0, total: 0, percent: 0 } };
+  phoneTransferDownload = task;
+  try {
+    const { res, req } = await _httpsGetFollow(PHONE_TRANSFER_DOWNLOAD_URL, { 'User-Agent': 'ToolCEO/2.0.2' });
+    task.req = req;
+    task.res = res;
+    if (task.cancelled) throw new Error('Download cancelled.');
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      res.resume();
+      throw new Error(`GitHub returned HTTP ${res.statusCode}.`);
+    }
+    task.progress.total = parseInt(res.headers['content-length'] || '0', 10) || 0;
+    const output = fs.createWriteStream(tempPath);
+    task.output = output;
+    res.on('data', (chunk) => {
+      task.progress.received += chunk.length;
+      task.progress.percent = task.progress.total
+        ? Math.min(100, Math.floor(task.progress.received / task.progress.total * 100)) : 0;
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('phone-transfer:download-progress', { ...task.progress });
+    });
+    await new Promise((resolve, reject) => {
+      res.once('error', reject);
+      output.once('error', reject);
+      output.once('finish', resolve);
+      res.pipe(output);
+    });
+    if (task.cancelled) throw new Error('Download cancelled.');
+    _validatePhoneTransferArchive(tempPath);
+    await fs.promises.rename(tempPath, archivePath);
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('phone-transfer:download-progress', { ...task.progress, percent: 100, complete: true });
+    return { ok: true };
+  } catch (err) {
+    await _safeUnlink(tempPath);
+    return { ok: false, reason: task.cancelled ? 'cancelled' : 'failed', error: err.message };
+  } finally {
+    phoneTransferDownload = null;
+  }
+}
+
+async function installPhoneTransferFeature() {
+  try {
+  if (!fs.existsSync(_phoneTransferArchivePath())) return { ok: false, error: 'Download the Phone Transfer feature first.' };
+  let validated;
+  try { validated = _validatePhoneTransferArchive(_phoneTransferArchivePath()); }
+  catch (err) { return { ok: false, error: err.message }; }
+
+  const files = _phoneTransferPaths();
+  fs.mkdirSync(files.dir, { recursive: true });
+  for (const name of Object.keys(validated.manifest.files)) {
+    const normalized = name.replace(/\\/g, '/');
+    const destination = path.resolve(files.dir, normalized);
+    if (!destination.startsWith(files.dir + path.sep)) return { ok: false, error: 'The package contains an unsafe destination path.' };
+    const entry = validated.entries.get(normalized);
+    if (!entry) return { ok: false, error: `The package is missing ${normalized}.` };
+    const expectedHash = String(validated.manifest.files[name]).toLowerCase();
+    try {
+      if (fs.existsSync(destination)) {
+        const existingHash = crypto.createHash('sha256').update(fs.readFileSync(destination)).digest('hex');
+        if (existingHash === expectedHash) continue;
+        if (path.resolve(destination) === path.resolve(files.host)) stopPhoneTransferHostForReplacement();
+      }
+    } catch (err) {
+      if (err.code !== 'EBUSY' && err.code !== 'EPERM' && err.code !== 'EACCES') throw err;
+      if (path.resolve(destination) === path.resolve(files.host)) stopPhoneTransferHostForReplacement();
+    }
+    fs.mkdirSync(path.dirname(destination), { recursive: true });
+    try {
+      fs.writeFileSync(destination, entry.getData());
+    } catch (err) {
+      if (path.resolve(destination) === path.resolve(files.host) && ['EBUSY', 'EPERM', 'EACCES'].includes(err.code)) {
+        stopPhoneTransferHostForReplacement();
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        try { fs.writeFileSync(destination, entry.getData()); }
+        catch (_) { return { ok: false, error: 'The Phone Transfer gateway is still in use. Close ToolCEO completely, then reopen it and retry the installation.' }; }
+      } else {
+        throw err;
+      }
+    }
+  }
+  fs.writeFileSync(path.join(files.dir, 'feature.json'), validated.archive.getEntry('feature.json').getData());
+  return runElevatedPhoneTransferHelper('install');
+  } catch (err) {
+    return { ok: false, error: err.message || 'Phone Transfer installation failed.' };
+  }
+}
+
+function isPhoneTransferInstalled() {
+  if (!IS_WIN) return false;
+  try {
+    const files = _phoneTransferPaths();
+    const state = JSON.parse(fs.readFileSync(files.state, 'utf8'));
+    return state.featureId === 'phone-transfer' && state.featureVersion === '2.0.2'
+      && state.installed === true && state.firewallConfigured === true
+      && path.resolve(state.host || '') === path.resolve(files.host) && fs.existsSync(files.host);
+  } catch (_) { return false; }
+}
+
+function startPhoneTransferHost() {
+  if (phoneTransferProcess || !isPhoneTransferInstalled()) return;
+  stopPhoneTransferHostForReplacement();
+  const files = _phoneTransferPaths();
+  phoneTransferProcess = spawn(files.host, ['--port', String(PHONE_TRANSFER_PORT), '--core-port', String(BACKEND_PORT)], {
+    stdio: 'ignore', windowsHide: true,
+  });
+  phoneTransferProcess.on('error', (err) => console.error('[phone-transfer] Gateway failed to start:', err.message));
+  phoneTransferProcess.on('exit', () => { phoneTransferProcess = null; });
+}
+
+async function ensurePhoneTransferGateway(sessionId) {
+  if (!/^[A-Za-z0-9_-]{1,80}$/.test(String(sessionId || ''))) {
+    return { ok: false, error: 'Phone Transfer session is invalid.' };
+  }
+  if (!isPhoneTransferInstalled()) return { ok: false, error: 'Phone Transfer is not installed or its firewall approval is missing.' };
+  if (!phoneTransferProcess || phoneTransferProcess.killed) startPhoneTransferHost();
+  const target = `http://127.0.0.1:${PHONE_TRANSFER_PORT}/mobile-upload?session=${encodeURIComponent(sessionId)}`;
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const ready = await new Promise((resolve) => {
+      const req = http.get(target, (res) => {
+        res.resume();
+        resolve(res.statusCode === 200);
+      });
+      req.setTimeout(750, () => { req.destroy(); resolve(false); });
+      req.on('error', () => resolve(false));
+    });
+    if (ready) return { ok: true };
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  return { ok: false, error: 'The Phone Transfer gateway did not start. Close and reopen ToolCEO, then try again.' };
+}
+
+function stopPhoneTransferHost() {
+  if (!phoneTransferProcess || phoneTransferProcess.killed) return;
+  try {
+    if (IS_WIN && phoneTransferProcess.pid) execFileSync('taskkill', ['/pid', String(phoneTransferProcess.pid), '/f', '/t'], { stdio: 'ignore', windowsHide: true });
+    else phoneTransferProcess.kill('SIGTERM');
+  } catch (_) {}
+  phoneTransferProcess = null;
+}
+
+function stopPhoneTransferHostForReplacement() {
+  stopPhoneTransferHost();
+  if (!IS_WIN) return;
+  const target = _phoneTransferPaths().host.replace(/'/g, "''");
+  const script = "$target = '" + target + "'; Get-Process -Name 'PhoneTransferHost' -ErrorAction SilentlyContinue | Where-Object { $_.Path -and [System.IO.Path]::GetFullPath($_.Path) -ieq $target } | Stop-Process -Force -ErrorAction SilentlyContinue";
+  try {
+    execFileSync('powershell.exe', ['-NoProfile', '-Command', script], { stdio: 'ignore', windowsHide: true });
+  } catch (_) {}
+}
+
+function runElevatedPhoneTransferHelper(action = 'install') {
+  if (!IS_WIN) return Promise.resolve({ ok: false, error: 'Phone Transfer firewall setup is available on Windows only.' });
+  const helper = _phoneTransferPaths().helper;
+  if (!fs.existsSync(helper)) return Promise.resolve({ ok: false, error: 'Install the Phone Transfer feature package first.' });
+  const escaped = helper.replace(/'/g, "''");
+  // Use -WindowStyle Hidden to prevent PowerShell window from showing
+  const command = `$ErrorActionPreference = 'Stop'; try { $p = Start-Process -FilePath '${escaped}' -ArgumentList '${action}' -Verb RunAs -Wait -PassThru -WindowStyle Hidden; exit $p.ExitCode } catch { exit 1 }`;
+  return new Promise((resolve) => execFile('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', command], { windowsHide: true }, (err) => {
+    if (err) {
+      if (action === 'install' && isPhoneTransferInstalled()) startPhoneTransferHost();
+      return resolve({ ok: false, error: 'Windows administrator approval was canceled or the firewall setup did not complete.' });
+    }
+    const files = _phoneTransferPaths();
+    try {
+      if (action === 'install') {
+        fs.mkdirSync(files.dir, { recursive: true });
+        fs.writeFileSync(files.state, JSON.stringify({
+          featureId: 'phone-transfer', featureVersion: '2.0.2', installed: true,
+          firewallConfigured: true, port: PHONE_TRANSFER_PORT,
+          profiles: ['private', 'public'], host: files.host, updatedAtUtc: new Date().toISOString(),
+        }, null, 2));
+        startPhoneTransferHost();
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('phone-transfer:installed-state-changed', true);
+      } else {
+        stopPhoneTransferHost();
+        try { fs.unlinkSync(files.state); } catch (_) {}
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('phone-transfer:installed-state-changed', false);
+      }
+      resolve({ ok: true });
+    } catch (stateError) { resolve({ ok: false, error: stateError.message }); }
+  }));
 }
 
 function stopBackend() {
+  stopPhoneTransferHost();
   if (backendProcess && !backendProcess.killed) {
     try {
       if (IS_WIN && backendProcess.pid) {
@@ -1054,7 +1352,26 @@ function createWindow() {
 
   mainWindow.on('close', (e) => {
     // After an explicit confirm, or once the renderer is gone, let it close.
-    if (_exitConfirmed || !mainWindow || mainWindow.isDestroyed()) return;
+    if (_allowWindowClose || !mainWindow || mainWindow.isDestroyed()) return;
+
+    if (_exitConfirmed) {
+      e.preventDefault();
+      if (_closeHandshakePending) return;
+      _closeHandshakePending = true;
+      const finishClose = () => {
+        if (_allowWindowClose) return;
+        _allowWindowClose = true;
+        _closeHandshakePending = false;
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.close();
+      };
+      ipcMain.once('app-close-session-complete', finishClose);
+      try { mainWindow.webContents.send('app-closing'); } catch (_) {}
+      setTimeout(() => {
+        ipcMain.removeListener('app-close-session-complete', finishClose);
+        finishClose();
+      }, 900);
+      return;
+    }
 
     // Renderer not ready yet (still loading / crashed) — nothing to confirm.
     if (mainWindow.webContents.isLoading()) return;
@@ -1080,6 +1397,8 @@ function createWindow() {
 
   mainWindow.on('closed', () => {
     mainWindow = null;
+    _allowWindowClose = false;
+    _closeHandshakePending = false;
     dismissDesktopOverlays();
   });
 }
@@ -2820,6 +3139,47 @@ app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
 app.commandLine.appendSwitch('disable-http-cache');
 
 app.whenReady().then(async () => {
+  try { require('qrcode'); } catch (_) {}
+  ipcMain.handle('generate-qr-code', async (_event, text, options = {}) => {
+    try {
+      const QRCode = require('qrcode');
+      const dataUrl = await QRCode.toDataURL(text, {
+        width: options.width || 256,
+        margin: options.margin !== undefined ? options.margin : 2,
+        color: { dark: options.dark || '#000000', light: options.light || '#ffffff' },
+      });
+      return { ok: true, dataUrl };
+    } catch (err) { return { ok: false, error: err.message }; }
+  });
+  ipcMain.handle('get-network-ip', () => {
+    return _getPhoneTransferNetworkInterfaces()[0]?.address || '127.0.0.1';
+  });
+  ipcMain.handle('get-network-ips', () => _getPhoneTransferNetworkInterfaces());
+  ipcMain.handle('phone-transfer:is-installed', () => isPhoneTransferInstalled());
+  ipcMain.handle('phone-transfer:check-gateway', (_event, sessionId) => ensurePhoneTransferGateway(sessionId));
+  ipcMain.handle('phone-transfer:get-status', () => getPhoneTransferFeatureStatus());
+  ipcMain.handle('phone-transfer:download', () => downloadPhoneTransferFeature());
+  ipcMain.handle('phone-transfer:cancel-download', () => {
+    if (!phoneTransferDownload) return { ok: false, reason: 'not-active' };
+    phoneTransferDownload.cancelled = true;
+    try { phoneTransferDownload.req?.destroy(new Error('Download cancelled.')); } catch (_) {}
+    try { phoneTransferDownload.res?.destroy(new Error('Download cancelled.')); } catch (_) {}
+    try { phoneTransferDownload.output?.destroy(new Error('Download cancelled.')); } catch (_) {}
+    return { ok: true };
+  });
+  ipcMain.handle('phone-transfer:install', () => installPhoneTransferFeature());
+  ipcMain.handle('phone-transfer:request-firewall', () => runElevatedPhoneTransferHelper('install'));
+  ipcMain.handle('phone-transfer:remove-firewall', () => runElevatedPhoneTransferHelper('remove'));
+  ipcMain.handle('phone-transfer:uninstall', async () => {
+    if (isPhoneTransferInstalled()) {
+      const result = await runElevatedPhoneTransferHelper('remove');
+      if (!result.ok) return result;
+    } else stopPhoneTransferHost();
+    try { fs.rmSync(_phoneTransferPaths().dir, { recursive: true, force: true }); }
+    catch (err) { return { ok: false, error: err.message }; }
+    return { ok: true, status: getPhoneTransferFeatureStatus() };
+  });
+
   ipcMain.on('get-app-version', (event) => {
     event.returnValue = app.getVersion();
   });
@@ -4150,16 +4510,19 @@ app.whenReady().then(async () => {
 
 // Stop backend on every possible close event
 app.on('window-all-closed', () => {
+  stopPhoneTransferHost();
   stopBackend();
   if (process.platform !== 'darwin') app.quit();
 });
 app.on('before-quit', () => {
+  stopPhoneTransferHost();
   stopBackend();
   try {
     historyDb.closeDatabase();
   } catch (_) {}
 });
 app.on('will-quit', () => {
+  stopPhoneTransferHost();
   stopBackend();
   try {
     historyDb.closeDatabase();
