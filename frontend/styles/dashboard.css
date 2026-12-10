@@ -360,6 +360,36 @@
   outline-offset: 2px;
 }
 
+.long-screenshot-start-btn {
+  margin-top: clamp(26px, 3.8vh, 44px);
+  margin-bottom: clamp(4px, 0.6vh, 8px);
+  padding: clamp(9px, 1.15vh, 13px) clamp(18px, 1.8vw, 26px);
+  gap: clamp(6px, 0.7vw, 10px);
+  font-size: clamp(12px, 0.95vw, 14px);
+  border-radius: clamp(8px, 0.8vw, 11px);
+  background: rgba(156, 163, 175, 0.14);
+  border: 1px solid rgba(156, 163, 175, 0.34);
+  color: #e5e7eb;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+}
+
+.long-screenshot-start-btn:hover:not(:disabled) {
+  background: rgba(156, 163, 175, 0.24);
+  border-color: rgba(209, 213, 219, 0.56);
+  color: #ffffff;
+  transform: translateY(-1.5px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28), 0 0 0 3px rgba(156, 163, 175, 0.1);
+}
+
+.long-screenshot-start-btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.97);
+}
+
+.long-screenshot-start-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .dz-paste-kbd {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
