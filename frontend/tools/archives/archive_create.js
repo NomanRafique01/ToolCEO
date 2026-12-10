@@ -256,8 +256,7 @@ function renderQueue() {
       card.classList.remove('dz-archive-card--drag-over');
       const target = Number(card.dataset.index);
       if (dragged >= 0 && dragged !== target) {
-        const [item] = _queue.splice(dragged, 1);
-        _queue.splice(target, 0, item);
+        [_queue[dragged], _queue[target]] = [_queue[target], _queue[dragged]];
         renderQueue();
         renderPanel();
       }

@@ -409,20 +409,18 @@ function _initDragReorder(strip, color) {
         return;
       }
 
-      // Reorder _queue
-      const moved = _queue.splice(_dragSrcIdx, 1)[0];
-      _queue.splice(targetIdx, 0, moved);
+      // Swap _queue positions without shifting other items
+      [_queue[_dragSrcIdx], _queue[targetIdx]] = [_queue[targetIdx], _queue[_dragSrcIdx]];
 
-      // Reorder the DOM card nodes in-place without destroying/recreating anything
+      // Swap the DOM card nodes in-place without destroying/recreating anything
       const cards = Array.from(strip.querySelectorAll('.dz-merge-card'));
       const srcCard = cards[_dragSrcIdx];
       const tgtCard = cards[targetIdx];
       if (srcCard && tgtCard) {
-        if (_dragSrcIdx < targetIdx) {
-          tgtCard.after(srcCard);
-        } else {
-          tgtCard.before(srcCard);
-        }
+        const placeholder = document.createTextNode('');
+        srcCard.before(placeholder);
+        tgtCard.before(srcCard);
+        placeholder.replaceWith(tgtCard);
         strip.querySelectorAll('.dz-merge-card').forEach((c, idx) => {
           c.dataset.idx = String(idx);
           const ord = c.querySelector('.dz-merge-ordinal');
