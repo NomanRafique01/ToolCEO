@@ -39,7 +39,7 @@ if (!builderArgs.some((arg) => arg.includes('directories.output'))) {
   builderArgs.push(`--config.directories.output=dist/${appVersion}`);
 }
 
-// Ensure NSIS streams extracted filenames above the progress bar and runs
+// Ensure NSIS suppresses per-file extraction flicker while running
 // customCheckAppRunning even when elevated via UAC_RunElevated (perMachine: false).
 const installSectionPath = path.join(
   __dirname,
@@ -53,14 +53,54 @@ const installSectionPath = path.join(
 if (fs.existsSync(installSectionPath)) {
   let tpl = fs.readFileSync(installSectionPath, 'utf8');
   const updated = tpl
-    .replace('SetDetailsPrint none', 'SetDetailsPrint textonly')
+    .replace('SetDetailsPrint textonly', 'SetDetailsPrint none')
     .replace(
       /!else\r?\n\s*\$\{ifNot\}\s+\$\{UAC_IsInnerInstance\}\r?\n\s*!insertmacro CHECK_APP_RUNNING\r?\n\s*\$\{endif\}\r?\n!endif/,
       '!else\n  !insertmacro CHECK_APP_RUNNING\n!endif'
     );
   if (updated !== tpl) {
     fs.writeFileSync(installSectionPath, updated, 'utf8');
-    console.log('[build] Enabled NSIS status text streaming & elevated app check in installSection.nsh');
+    console.log('[build] Configured clean NSIS status streaming & elevated app check in installSection.nsh');
+  }
+}
+
+// Replace single-dump File /r "${APP_BUILD_DIR}\*.*" with clean, non-blinking
+// stage-by-stage extraction milestones in include/installer.nsh.
+const includeInstallerPath = path.join(
+  __dirname,
+  '..',
+  'node_modules',
+  'app-builder-lib',
+  'templates',
+  'nsis',
+  'include',
+  'installer.nsh'
+);
+if (fs.existsSync(includeInstallerPath)) {
+  let incTpl = fs.readFileSync(includeInstallerPath, 'utf8');
+  const rawExtract = '    File /r "${APP_BUILD_DIR}\\*.*"';
+  const stagedExtract = [
+    '    SetDetailsPrint textonly',
+    '    DetailPrint "Installing ToolCEO core application..."',
+    '    SetDetailsPrint none',
+    '    SetOutPath "$INSTDIR"',
+    '    File /r /x "resources" "${APP_BUILD_DIR}\\*.*"',
+    '    SetDetailsPrint textonly',
+    '    DetailPrint "Installing application resources..."',
+    '    SetDetailsPrint none',
+    '    SetOutPath "$INSTDIR\\resources"',
+    '    File /r /x "engines" "${APP_BUILD_DIR}\\resources\\*.*"',
+    '    SetDetailsPrint textonly',
+    '    DetailPrint "Installing offline conversion engine..."',
+    '    SetDetailsPrint none',
+    '    SetOutPath "$INSTDIR\\resources\\engines"',
+    '    File /r "${APP_BUILD_DIR}\\resources\\engines\\*.*"',
+    '    SetOutPath "$INSTDIR"',
+  ].join('\n');
+  if (incTpl.includes(rawExtract)) {
+    incTpl = incTpl.replace(rawExtract, stagedExtract);
+    fs.writeFileSync(includeInstallerPath, incTpl, 'utf8');
+    console.log('[build] Enabled staged non-blinking file extraction in include/installer.nsh');
   }
 }
 
