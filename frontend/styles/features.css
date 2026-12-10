@@ -126,8 +126,6 @@
 }
 
 .phone-feature-actions .mod-card-btn { max-width: 100%; }
-.feature-redownload-btn { color: var(--text-muted); border-color: var(--border); background: transparent; }
-.feature-redownload-btn:hover { color: var(--text-primary); border-color: var(--text-muted); background: rgba(255,255,255,.04); }
 .feature-remove-btn { margin-left: auto; }
 
 .feature-progress {
