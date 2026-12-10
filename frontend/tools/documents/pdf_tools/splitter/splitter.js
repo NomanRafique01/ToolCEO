@@ -33,6 +33,7 @@ let _splitPageCount  = 0;
 let _splitBaseName   = '';   // original filename (no extension) for download naming
 let _pdfDoc          = null;
 let _renderToken     = 0;
+let _scanToken       = 0;
 let _activeContainer = null;
 let _parts           = [{ start: null, end: null }];
 let _activePartIndex = 0;
@@ -61,6 +62,7 @@ function _escHtml(str) {
 
 /** Remove the split info panel, page grid viewer, and thumbnail if they exist. */
 export function removeSplitPanel() {
+  _scanToken += 1;
   const existing = document.getElementById('split-info-panel');
   if (existing) existing.remove();
   // Remove thumbnail from drop zone too
@@ -97,8 +99,6 @@ function _showSplitPanel(totalPages, color) {
   panel.className = 'split-info-panel';
   panel.style.setProperty('--split-color', color);
 
-  const defaultChunk = autoChunkSize(totalPages);
-
   panel.innerHTML = `
     <div class="sip-header">
       <span class="sip-pages-badge">
@@ -116,17 +116,13 @@ function _showSplitPanel(totalPages, color) {
       </div>
     </div>
     <div class="sip-range-row">
-      <span class="sip-range-label">Page range <span class="sip-optional">(optional)</span></span>
+      <span class="sip-range-label">Page range <span class="sip-required">(required)</span></span>
       <div class="sip-inputs">
-        <input class="sip-input" id="sip-from" type="number" min="1" max="${totalPages}" placeholder="From" />
+        <input class="sip-input" id="sip-from" type="number" min="1" max="${totalPages}" placeholder="From" required aria-label="First page" />
         <span class="sip-sep">–</span>
-        <input class="sip-input" id="sip-to"   type="number" min="1" max="${totalPages}" placeholder="To" />
+        <input class="sip-input" id="sip-to"   type="number" min="1" max="${totalPages}" placeholder="To" required aria-label="Last page" />
       </div>
       <button class="sip-split-btn" id="sip-split-btn">Split PDF</button>
-    </div>
-    <div class="sip-auto-hint" id="sip-auto-hint">
-      Auto-split: <strong>${defaultChunk} pages</strong> per chunk
-      (${Math.ceil(totalPages / defaultChunk)} parts) — enter a range above to override
     </div>`;
 
   heroCard.appendChild(panel);
@@ -153,15 +149,8 @@ function _showSplitPanel(totalPages, color) {
     }
   });
 
-  // Toggle hint visibility when range inputs change
   const fromEl = panel.querySelector('#sip-from');
   const toEl   = panel.querySelector('#sip-to');
-  const hint   = panel.querySelector('#sip-auto-hint');
-  const _toggleHint = () => {
-    if (hint) hint.style.display = (fromEl.value.trim() || toEl.value.trim()) ? 'none' : '';
-  };
-  fromEl.addEventListener('input', _toggleHint);
-  toEl.addEventListener('input', _toggleHint);
 
   // "Split PDF" button submits
   panel.querySelector('#sip-split-btn').addEventListener('click', () => {
@@ -169,14 +158,14 @@ function _showSplitPanel(totalPages, color) {
     const fromVal = fromEl.value.trim();
     const toVal   = toEl.value.trim();
 
-    // Validate range if provided
-    if (fromVal || toVal) {
-      const s = parseInt(fromVal || '1', 10);
-      const e = parseInt(toVal   || String(_splitPageCount), 10);
-      if (s < 1 || e > _splitPageCount || s > e) {
-        _flashRangeError(panel, `Enter a valid range between 1 and ${_splitPageCount}.`);
-        return;
-      }
+    const s = Number(fromVal);
+    const e = Number(toVal);
+    if (!fromVal || !toVal || !Number.isInteger(s) || !Number.isInteger(e) || s < 1 || e > _splitPageCount || s > e) {
+      pushNotification({
+        type: 'warning',
+        message: 'Please select a page range to split.',
+      });
+      return;
     }
 
     _submitSplitFile(_splitFile, fromVal, toVal);
@@ -298,7 +287,19 @@ function _getSwapParts(container) {
       }
       const fromEl = document.getElementById('sip-from');
       const toEl = document.getElementById('sip-to');
-      _submitSplitFile(_splitFile, fromEl?.value.trim() || '', toEl?.value.trim() || '');
+      const fromVal = fromEl?.value.trim() || '';
+      const toVal = toEl?.value.trim() || '';
+      const start = Number(fromVal);
+      const end = Number(toVal);
+      if (!fromVal || !toVal || !Number.isInteger(start) || !Number.isInteger(end) || start < 1 || end > _splitPageCount || start > end) {
+        pushNotification({
+          type: 'warning',
+          message: 'Page range required',
+          detail: `Enter a valid start and end page between 1 and ${_splitPageCount}, or select a complete range in the grid.`,
+        });
+        return;
+      }
+      _submitSplitFile(_splitFile, fromVal, toVal);
     });
 
     // Find Page logic (exact match with rotate.js)
@@ -386,7 +387,7 @@ function _getSwapParts(container) {
   return { swap, cardView, viewer };
 }
 
-function _showSplitViewer(container, color) {
+function _showSplitViewer(container, color, onVisible) {
   const { cardView, viewer } = _getSwapParts(container);
   if (!cardView || !viewer) return;
 
@@ -403,6 +404,7 @@ function _showSplitViewer(container, color) {
       const viewerTop = viewer.getBoundingClientRect().top + mainContent.scrollTop - 70;
       mainContent.scrollTo({ top: Math.max(0, viewerTop), behavior: 'smooth' });
     }
+    onVisible?.();
   }, 300);
 }
 
@@ -414,6 +416,7 @@ function _closeSplitViewer() {
   const viewer = swap?.querySelector('#split-viewer') || document.getElementById('split-viewer');
 
   document.body.classList.remove('has-split-viewer');
+  _closeSplitPagePreview();
   _renderToken += 1;
 
   if (viewer) viewer.classList.remove('split-viewer--visible');
@@ -566,18 +569,6 @@ function _refreshGridSelection(viewer) {
     }
   });
 
-  // Sync hint in bottom #split-info-panel if present
-  const hint = document.getElementById('sip-auto-hint');
-  const validParts = _getValidParts();
-  if (hint && _splitPageCount > 0) {
-    if (validParts.length > 0) {
-      const summary = validParts.map((p, i) => `Part ${i + 1}: p.${p.start}–${p.end}`).join(' · ');
-      hint.innerHTML = `Selected parts: <strong>${_escHtml(summary)}</strong>`;
-    } else {
-      const defaultChunk = autoChunkSize(_splitPageCount);
-      hint.innerHTML = `Auto-split: <strong>${defaultChunk} pages</strong> per chunk (${Math.ceil(_splitPageCount / defaultChunk)} parts) — enter a range above to override`;
-    }
-  }
 }
 
 function _handleSplitCardClick(pageNum, viewer) {
@@ -588,7 +579,17 @@ function _handleSplitCardClick(pageNum, viewer) {
     _activePartIndex = _parts.length - 1;
   }
 
-  if (part.start === null || (part.start !== null && part.end !== null)) {
+  if (part.start === pageNum && part.end === null) {
+    // Clicking the pending start again cancels that selection.
+    part.start = null;
+  } else if (part.start !== null && part.end === pageNum) {
+    // Clicking the selected end again leaves the start ready for a new end.
+    part.end = null;
+  } else if (part.start !== null && part.end !== null && part.start === pageNum) {
+    // Clearing a completed range's start clears the whole range.
+    part.start = null;
+    part.end = null;
+  } else if (part.start === null || part.end !== null) {
     part.start = pageNum;
     part.end = null;
   } else {
@@ -615,6 +616,11 @@ function _buildSplitPageCards(viewer, pageCount) {
       <div class="split-thumb-stage">
         <div class="split-card-badges"></div>
         <div class="split-thumb-skeleton" aria-hidden="true"></div>
+        <button class="split-page-expand" type="button" aria-label="Open page ${pageNumber} preview" title="Open clear page preview">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+            <path d="M7 3H3v4M13 3h4v4M17 13v4h-4M7 17H3v-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
       </div>
       <div class="split-page-footer">
         <span class="split-page-number">Page ${pageNumber}</span>
@@ -622,8 +628,58 @@ function _buildSplitPageCards(viewer, pageCount) {
       </div>`;
 
     card.addEventListener('click', () => _handleSplitCardClick(pageNumber, viewer));
+    card.querySelector('.split-page-expand').addEventListener('click', (event) => {
+      event.stopPropagation();
+      _openSplitPagePreview(card, pageNumber, viewer);
+    });
     grid.appendChild(card);
   }
+}
+
+function _closeSplitPagePreview() {
+  document.getElementById('split-page-preview')?.remove();
+  document.removeEventListener('keydown', _onSplitPreviewKeydown);
+}
+
+function _onSplitPreviewKeydown(event) {
+  if (event.key === 'Escape') _closeSplitPagePreview();
+}
+
+function _openSplitPagePreview(card, pageNumber, viewer) {
+  const sourceCanvas = card.querySelector('.split-thumb-stage canvas');
+  if (!sourceCanvas) {
+    pushNotification({ type: 'info', message: `Page ${pageNumber} preview is still loading.` });
+    return;
+  }
+
+  _closeSplitPagePreview();
+  const preview = document.createElement('div');
+  preview.id = 'split-page-preview';
+  preview.className = 'split-page-preview';
+  preview.setAttribute('role', 'dialog');
+  preview.setAttribute('aria-modal', 'true');
+  preview.setAttribute('aria-label', `Page ${pageNumber} preview`);
+  preview.style.setProperty('--split-color', viewer.style.getPropertyValue('--split-color') || '#E8924A');
+  preview.innerHTML = `
+    <div class="split-page-preview-frame">
+      <button class="split-page-preview-close" type="button" aria-label="Close page preview" title="Close preview">
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+          <path d="m5.5 5.5 9 9m0-9-9 9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </button>
+      <div class="split-page-preview-sheet"><canvas></canvas></div>
+    </div>
+    <div class="split-page-preview-caption">Page ${pageNumber}</div>`;
+  const canvas = preview.querySelector('canvas');
+  canvas.width = sourceCanvas.width;
+  canvas.height = sourceCanvas.height;
+  canvas.getContext('2d', { alpha: false }).drawImage(sourceCanvas, 0, 0);
+  preview.addEventListener('click', (event) => {
+    if (event.target === preview || event.target.closest('.split-page-preview-close')) _closeSplitPagePreview();
+  });
+  document.body.appendChild(preview);
+  document.addEventListener('keydown', _onSplitPreviewKeydown);
+  preview.querySelector('.split-page-preview-close').focus();
 }
 
 async function _renderSplitPage(pdfDoc, pageNumber, viewer, token) {
@@ -651,12 +707,12 @@ async function _renderSplitPage(pdfDoc, pageNumber, viewer, token) {
 
 async function _renderSplitThumbnailsQueue(viewer, token) {
   const pdfDoc = _pdfDoc;
-  if (!pdfDoc) return;
+  if (!pdfDoc) return false;
   const numPages = pdfDoc.numPages;
 
   const BATCH_SIZE = 4;
   for (let i = 1; i <= numPages; i += BATCH_SIZE) {
-    if (token !== _renderToken) return;
+    if (token !== _renderToken) return false;
     const batch = [];
     for (let p = i; p < i + BATCH_SIZE && p <= numPages; p += 1) {
       batch.push(
@@ -675,9 +731,20 @@ async function _renderSplitThumbnailsQueue(viewer, token) {
     }
     await Promise.all(batch);
   }
+  return token === _renderToken;
 }
 
-async function _openSplitViewer(file, color) {
+function _scrollSplitViewerIntoView(viewer) {
+  const mainContent = document.getElementById('main-content');
+  if (!mainContent || !viewer) return;
+
+  requestAnimationFrame(() => {
+    const viewerTop = viewer.getBoundingClientRect().top + mainContent.scrollTop - 70;
+    mainContent.scrollTo({ top: Math.max(0, viewerTop), behavior: 'smooth' });
+  });
+}
+
+async function _openSplitViewer(file, color, onVisible) {
   const targetContainer = document.getElementById('explore-section') || document.body;
   const { viewer } = _getSwapParts(targetContainer);
   if (!viewer) return;
@@ -686,7 +753,7 @@ async function _openSplitViewer(file, color) {
   _renderToken += 1;
   const token = _renderToken;
 
-  _showSplitViewer(targetContainer, color);
+  _showSplitViewer(targetContainer, color, onVisible);
   viewer.querySelector('.split-file-name').textContent = file.name;
 
   const searchInput = viewer.querySelector('.split-search-input');
@@ -695,7 +762,9 @@ async function _openSplitViewer(file, color) {
   if (_pdfDoc && _splitFile === file) {
     _buildSplitPageCards(viewer, _pdfDoc.numPages);
     _refreshPartsUI(viewer);
-    _renderSplitThumbnailsQueue(viewer, token);
+    if (await _renderSplitThumbnailsQueue(viewer, token)) {
+      _scrollSplitViewerIntoView(viewer);
+    }
     return;
   }
 
@@ -709,27 +778,19 @@ async function _openSplitViewer(file, color) {
     _pdfDoc = pdfDoc;
     _buildSplitPageCards(viewer, pdfDoc.numPages);
     _refreshPartsUI(viewer);
-    _renderSplitThumbnailsQueue(viewer, token);
+    if (await _renderSplitThumbnailsQueue(viewer, token)) {
+      _scrollSplitViewerIntoView(viewer);
+    }
   } catch (err) {
     viewer.querySelector('.split-grid').innerHTML = '<div class="split-empty-state">Could not preview this PDF.</div>';
+    if (token === _renderToken) _scrollSplitViewerIntoView(viewer);
+    if (token === _renderToken) onVisible?.();
     pushNotification({
       type: 'error',
       message: 'Could not read PDF',
       detail: err.message || 'Preview failed.',
     });
   }
-}
-
-function _flashRangeError(panel, msg) {
-  let errEl = panel.querySelector('.sip-range-error');
-  if (!errEl) {
-    errEl = document.createElement('span');
-    errEl.className = 'sip-range-error';
-    panel.querySelector('.sip-range-row').appendChild(errEl);
-  }
-  errEl.textContent = msg;
-  clearTimeout(errEl._t);
-  errEl._t = setTimeout(() => errEl.remove(), 3000);
 }
 
 // ─── PDF THUMBNAIL ────────────────────────────────────────────────────────────
@@ -802,6 +863,7 @@ export async function handleSplitFilePicked(file) {
   const zone  = document.getElementById('drop-zone');
 
   removeSplitPanel();
+  const scanToken = ++_scanToken;
   showScanProgress(zone, color);
 
   // Fire page-count + thumbnail renders in parallel — same file, two FormData objects
@@ -829,31 +891,36 @@ export async function handleSplitFilePicked(file) {
   } catch (err) {
     pageCount = null;
   }
+  if (scanToken !== _scanToken) return;
 
   if (!pageCount) {
     try {
       const offlineInfo = await getOfflinePdfInfo(file, 0.5);
+      if (scanToken !== _scanToken) return;
       pageCount = offlineInfo.pageCount || 1;
       thumbnailDataUri = offlineInfo.thumbnail || null;
     } catch (offlineErr) {
+      if (scanToken !== _scanToken) return;
       showError(zone, `Could not read PDF: ${offlineErr.message}`, tool?.id);
       return;
     }
   }
-
-  // Reset zone to tool-selected idle state (remove scan bar)
-  resetZoneContent(zone);
 
   // Store file for later submission
   _splitFile      = file;
   _splitPageCount = pageCount;
   _splitBaseName  = file.name.replace(/\.[^.]+$/, '');
 
-  // Show the real first-page thumbnail (or fallback icon if render failed)
-  _showPdfThumbnail(zone, file, color, thumbnailDataUri);
-
   _showSplitPanel(pageCount, color);
-  _openSplitViewer(file, color);
+  let scanCleared = false;
+  const clearScan = () => {
+    if (scanCleared || scanToken !== _scanToken) return;
+    scanCleared = true;
+    resetZoneContent(zone);
+    _showPdfThumbnail(zone, file, color, thumbnailDataUri);
+  };
+  await _openSplitViewer(file, color, clearScan);
+  clearScan();
 }
 
 // ─── SPLIT SUBMIT ─────────────────────────────────────────────────────────────

@@ -18,7 +18,7 @@
   gap: 12px;
 
   /* Slide-in animation — starts hidden */
-  opacity: 0;
+  opacity: 0.82;
   transform: translateY(10px);
   transition: opacity 220ms ease, transform 220ms ease;
 }
@@ -85,9 +85,10 @@
   white-space: nowrap;
 }
 
-.sip-optional {
-  color: var(--text-muted);
+.sip-required {
+  color: var(--split-color, #FB923C);
   font-size: 11px;
+  font-weight: 600;
 }
 
 .sip-inputs {
@@ -136,29 +137,6 @@
 
 .sip-split-btn:hover {
   filter: brightness(1.12);
-}
-
-.sip-range-error {
-  font-size: 12px;
-  color: #F87171;
-  margin-top: 4px;
-  display: block;
-  width: 100%;
-}
-
-/* ── Auto-split hint ── */
-
-.sip-auto-hint {
-  font-size: 12px;
-  color: var(--text-muted);
-  padding: 8px 12px;
-  background: color-mix(in srgb, var(--split-color, #FB923C) 9%, transparent);
-  border-radius: 7px;
-  border: 1px solid color-mix(in srgb, var(--split-color, #FB923C) 18%, transparent);
-}
-
-.sip-auto-hint strong {
-  color: var(--split-color, #FB923C);
 }
 
 /* ─── PDF THUMBNAIL (inside drop zone) ──────────────────────────────────── */
@@ -584,28 +562,14 @@ body.has-split-viewer .features-strip {
 /* ── Grid ── */
 .split-grid {
   position: relative;
-  flex: 1;
+  flex: 0 0 auto;
   min-height: 0;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  grid-auto-rows: minmax(280px, auto);
+  grid-auto-rows: minmax(420px, auto);
   gap: 16px;
   padding: 20px;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--split-color, #E8924A) 60%, transparent) rgba(0, 0, 0, 0.3);
-}
-
-.split-grid::-webkit-scrollbar { width: 8px; }
-.split-grid::-webkit-scrollbar-track { background: rgba(0, 0, 0, 0.25); border-radius: 4px; }
-.split-grid::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--split-color, #E8924A) 50%, transparent);
-  border-radius: 4px;
-  border: 1px solid rgba(0, 0, 0, 0.2);
-}
-.split-grid::-webkit-scrollbar-thumb:hover {
-  background: var(--split-color, #E8924A);
-  box-shadow: 0 0 10px var(--split-color, #E8924A);
+  overflow: visible;
 }
 
 .split-page-card {
@@ -616,7 +580,7 @@ body.has-split-viewer .features-strip {
   border-radius: 10px;
   padding: 14px;
   display: grid;
-  grid-template-rows: minmax(220px, 1fr) auto;
+  grid-template-rows: minmax(360px, 1fr) auto;
   gap: 10px;
   cursor: pointer;
   user-select: none;
@@ -652,7 +616,7 @@ body.has-split-viewer .features-strip {
 
 .split-thumb-stage {
   position: relative;
-  min-height: 220px;
+  min-height: 360px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -664,13 +628,140 @@ body.has-split-viewer .features-strip {
 
 .split-thumb-stage canvas {
   max-width: 92%;
-  max-height: 240px;
+  max-height: 360px;
   width: auto;
   height: auto;
   display: block;
   border-radius: 4px;
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
   image-rendering: -webkit-optimize-contrast;
+}
+
+.split-page-expand {
+  position: absolute;
+  z-index: 3;
+  top: 10px;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--split-color, #E8924A) 55%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg-card, #112C28) 82%, transparent);
+  color: var(--split-color, #E8924A);
+  opacity: 0;
+  cursor: zoom-in;
+  backdrop-filter: blur(8px);
+  transition: opacity 140ms ease, background 140ms ease, border-color 140ms ease;
+}
+
+.split-page-card:hover .split-page-expand,
+.split-page-expand:focus-visible {
+  opacity: 1;
+}
+
+.split-page-expand:hover {
+  opacity: 1;
+  border-color: var(--split-color, #E8924A);
+  background: color-mix(in srgb, var(--split-color, #E8924A) 15%, var(--bg-card, #112C28));
+}
+
+.split-page-preview {
+  position: fixed;
+  z-index: 10000;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 48px 56px 28px;
+  background: rgba(4, 15, 13, 0.28);
+  backdrop-filter: blur(3px);
+  animation: splitPreviewIn 150ms ease-out;
+}
+
+.split-page-preview-frame {
+  position: relative;
+  max-width: min(92vw, 1120px);
+  max-height: calc(100vh - 112px);
+}
+
+.split-page-preview-sheet {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: min(92vw, 1120px);
+  max-height: calc(100vh - 112px);
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--split-color, #E8924A) 72%, transparent);
+  border-radius: 3px;
+  background: transparent;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.24);
+}
+
+.split-page-preview-sheet canvas {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: min(92vw, 1120px);
+  max-height: calc(100vh - 114px);
+  object-fit: contain;
+  background: transparent;
+}
+
+.split-page-preview-close {
+  position: absolute;
+  z-index: 2;
+  top: -13px;
+  right: -13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 1.5px solid color-mix(in srgb, var(--split-color, #E8924A) 55%, var(--border, #1A3D38));
+  border-radius: 50%;
+  background: var(--bg-surface, #0F2D29);
+  color: var(--split-color, #E8924A);
+  cursor: pointer;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.32);
+  transition: background 140ms ease, border-color 140ms ease, transform 140ms ease;
+}
+
+.split-page-preview-close:hover,
+.split-page-preview-close:focus-visible {
+  border-color: var(--split-color, #E8924A);
+  background: color-mix(in srgb, var(--split-color, #E8924A) 15%, var(--bg-surface, #0F2D29));
+  transform: scale(1.06);
+}
+
+.split-page-preview-caption {
+  color: var(--text-primary, #E8F0EE);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
+}
+
+@keyframes splitPreviewIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (hover: none) {
+  .split-page-expand { opacity: 1; }
+}
+
+@media (max-width: 600px) {
+  .split-page-preview { padding: 54px 12px 20px; }
+  .split-page-preview-frame { max-width: 96vw; }
+  .split-page-preview-sheet,
+  .split-page-preview-sheet canvas { max-width: 96vw; }
 }
 
 .split-thumb-skeleton {
