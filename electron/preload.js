@@ -13,6 +13,25 @@ contextBridge.exposeInMainWorld('toolceo', {
   // ── File saving ──────────────────────────────────────────────────────────────
   invoke: (channel, ...args) => ipcRenderer.invoke(channel, ...args),
 
+  generateQrCode: (text, options) => ipcRenderer.invoke('generate-qr-code', text, options),
+  getNetworkIp: () => ipcRenderer.invoke('get-network-ip'),
+  getNetworkIps: () => ipcRenderer.invoke('get-network-ips'),
+  isPhoneTransferInstalled: () => ipcRenderer.invoke('phone-transfer:is-installed'),
+  requestFirewallAccess: () => ipcRenderer.invoke('phone-transfer:request-firewall'),
+  removePhoneTransferFirewall: () => ipcRenderer.invoke('phone-transfer:remove-firewall'),
+  onAppClosing: (callback) => {
+    const handler = () => callback();
+    ipcRenderer.on('app-closing', handler);
+    return () => ipcRenderer.removeListener('app-closing', handler);
+  },
+  acknowledgeAppClose: () => ipcRenderer.send('app-close-session-complete'),
+  checkPhoneTransferGateway: (sessionId) => ipcRenderer.invoke('phone-transfer:check-gateway', sessionId),
+  onPhoneTransferInstalledChanged: (callback) => {
+    const handler = (_event, installed) => callback(Boolean(installed));
+    ipcRenderer.on('phone-transfer:installed-state-changed', handler);
+    return () => ipcRenderer.removeListener('phone-transfer:installed-state-changed', handler);
+  },
+
   saveToDownloads: (filename, base64Data) =>
     ipcRenderer.invoke('save-to-downloads', filename, base64Data),
 
@@ -176,6 +195,18 @@ contextBridge.exposeInMainWorld('electronAPI', {
   readModulesJson:  ()                    => ipcRenderer.invoke('read-modules-json'),
   writeModulesJson: (moduleId, status)    => ipcRenderer.invoke('write-modules-json', moduleId, status),
   getBuildInfo:     ()                    => ipcRenderer.invoke('get-build-info'),
+
+  // Optional Phone Transfer feature lifecycle
+  getPhoneTransferFeatureStatus: ()       => ipcRenderer.invoke('phone-transfer:get-status'),
+  downloadPhoneTransferFeature:  ()       => ipcRenderer.invoke('phone-transfer:download'),
+  cancelPhoneTransferDownload:   ()       => ipcRenderer.invoke('phone-transfer:cancel-download'),
+  installPhoneTransferFeature:   ()       => ipcRenderer.invoke('phone-transfer:install'),
+  uninstallPhoneTransferFeature: ()       => ipcRenderer.invoke('phone-transfer:uninstall'),
+  onPhoneTransferDownloadProgress: (cb) => {
+    const handler = (_e, payload) => cb(payload);
+    ipcRenderer.on('phone-transfer:download-progress', handler);
+    return () => ipcRenderer.removeListener('phone-transfer:download-progress', handler);
+  },
 
   // Download lifecycle
   startModuleDownload:      ({ moduleId, downloadUrl }) => ipcRenderer.invoke('start-module-download', { moduleId, downloadUrl }),

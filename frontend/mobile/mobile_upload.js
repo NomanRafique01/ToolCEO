@@ -129,13 +129,20 @@
       }
     }
 
+    const hasImageSupport = detectImageSupport(theme);
+
     const mainEl = document.getElementById('drop-main-text');
     if (mainEl) {
-      mainEl.textContent = theme.mainText || 'Select files to send';
+      mainEl.textContent = hasImageSupport ? 'Tap to select images' : 'Tap to select files';
     }
 
+    const formatLabel = theme.format_label || _themeData.format_label;
     const subEl = document.getElementById('drop-sub-text');
-    if (subEl) subEl.textContent = theme.subText || 'Browse files from your phone';
+    if (subEl) {
+      subEl.textContent = (formatLabel && formatLabel !== 'files')
+        ? formatLabel
+        : 'Browse from your phone';
+    }
 
     if (isSafeIcon(theme.icon)) {
       const headerBox = document.getElementById('tool-icon-box');
@@ -157,15 +164,9 @@
     }
 
 
-    const formatLabel = theme.format_label || _themeData.format_label;
     const hintEl = document.getElementById('drop-format-hint');
     if (hintEl) {
-      if (formatLabel && formatLabel !== 'files') {
-        hintEl.innerHTML = `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg> Accepts: <strong>${formatLabel}</strong>`;
-        hintEl.style.display = 'inline-flex';
-      } else {
-        hintEl.style.display = 'none';
-      }
+      hintEl.style.display = 'none';
     }
 
     const galleryInput = document.getElementById('file-input-gallery');
@@ -173,7 +174,6 @@
       galleryInput.accept = theme.accept_attr;
     }
 
-    const hasImageSupport = detectImageSupport(theme);
     const cameraBtn = document.getElementById('take-photo-btn');
     const galleryBtn = document.getElementById('choose-gallery-btn');
     const galleryLabel = document.getElementById('choose-gallery-label');

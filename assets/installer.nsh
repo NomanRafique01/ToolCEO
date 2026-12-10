@@ -208,11 +208,10 @@ Function ReadyPageCreate
   nsExec::Exec 'taskkill /F /IM "main_backend.exe" /T'
   nsExec::Exec 'taskkill /F /IM "ToolCEO.exe" /T'
 
-  # Keep details list hidden and print clean stage-level status updates
+  # Re-enable text-only status streaming after electron-builder's installSection.nsh sets SetDetailsPrint none
   SetDetailsView hide
   SetDetailsPrint textonly
   DetailPrint "Preparing to install ToolCEO..."
-  SetDetailsPrint none
 !macroend
 
 !macro _PurgeAppShortcuts
@@ -242,6 +241,7 @@ Function ReadyPageCreate
 !macroend
 
 !macro _RefreshShellIconCache
+  nsExec::Exec 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command "Get-ChildItem \"$$env:LOCALAPPDATA\Packages\Microsoft.Windows.Search_*\LocalState\AppIconCache\",\"$$env:LOCALAPPDATA\Packages\Microsoft.Windows.Cortana_*\LocalState\AppIconCache\" -Recurse -ErrorAction SilentlyContinue | Where-Object { -not $$_.PSIsContainer -and ($$_.Name -like \"*toolceo*\" -or $$_.Name -like \"*nythris*\") } | Remove-Item -Force -ErrorAction SilentlyContinue"'
   System::Call 'shell32.dll::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   nsExec::Exec 'ie4uinit.exe -show'
 !macroend
@@ -249,8 +249,7 @@ Function ReadyPageCreate
 !macro customInstall
   SetDetailsView hide
   SetDetailsPrint textonly
-  DetailPrint "Configuring Windows Firewall..."
-  SetDetailsPrint none
+  DetailPrint "Configuring firewall and shortcuts..."
 
   # Pre-authorize ToolCEO's offline local backend with Windows Firewall if selected.
   ${If} $TaskFirewallRule == "1"
@@ -260,20 +259,19 @@ Function ReadyPageCreate
 
   # Purge any old/stale shortcuts and pins from previous installs (current and all users)
   !insertmacro _PurgeAppShortcuts
-  ${If} $installMode == "all"
-    SetShellVarContext all
-  ${Else}
-    SetShellVarContext current
+
+  # Use a unique per-install icon filename so Windows IconCache never serves an old cached icon
+  Delete "$INSTDIR\app_icon_*.ico"
+  System::Call 'kernel32::GetTickCount() i .r1'
+  ${If} ${FileExists} "$INSTDIR\icon.ico"
+    CopyFiles /SILENT "$INSTDIR\icon.ico" "$INSTDIR\app_icon_${VERSION}_$1.ico"
+  ${EndIf}
+  StrCpy $0 "$INSTDIR\${APP_FILENAME}.exe"
+  ${If} ${FileExists} "$INSTDIR\app_icon_${VERSION}_$1.ico"
+    StrCpy $0 "$INSTDIR\app_icon_${VERSION}_$1.ico"
   ${EndIf}
 
-  # Use the main executable's embedded icon so Windows Search / Start Menu always resolves it reliably
-  Delete "$INSTDIR\app_icon_*.ico"
-  StrCpy $0 "$INSTDIR\${APP_FILENAME}.exe"
-
   # Create fresh Start Menu shortcut with matching AppUserModelId and uncached icon
-  SetDetailsPrint textonly
-  DetailPrint "Creating application shortcuts..."
-  SetDetailsPrint none
   SetOutPath "$INSTDIR"
   ${If} $TaskStartMenuShortcut == "1"
     CreateShortCut "$SMPROGRAMS\${SHORTCUT_NAME}.lnk" "$INSTDIR\${APP_FILENAME}.exe" "" "$0" 0 SW_SHOWNORMAL "" "${APP_DESCRIPTION}"
@@ -304,9 +302,6 @@ Function ReadyPageCreate
   !ifdef UNINSTALL_REGISTRY_KEY
     WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" "InstallLocation" "$INSTDIR"
     WriteRegStr SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" "DisplayIcon" "$0,0"
-    WriteRegDWORD SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" "NoModify" 1
-    WriteRegDWORD SHELL_CONTEXT "${UNINSTALL_REGISTRY_KEY}" "NoRepair" 1
-    System::Call 'user32::SendMessageTimeoutW(p 0xffff, i 0x001A, p 0, w "Software\Microsoft\Windows\CurrentVersion\Uninstall", i 0x0002, i 2000, *p .r1)'
   !endif
 
   # Register Windows Explorer right-click context menu for .pdf, .ppt, and .pptx files at the TOP
@@ -373,9 +368,6 @@ Function ReadyPageCreate
   ${EndIf}
 
   # Refresh Windows Shell and Windows Search icon caches so old icons never linger
-  SetDetailsPrint textonly
-  DetailPrint "Finalizing installation..."
-  SetDetailsPrint none
   !insertmacro _RefreshShellIconCache
 !macroend
 
@@ -415,7 +407,6 @@ Function ReadyPageCreate
   Var /GLOBAL unTotalFiles
   Var /GLOBAL unDeletedFiles
   Var /GLOBAL unLastPrintTick
-  Var /GLOBAL unLastTextTick
   Var /GLOBAL unProgressBar
 
   Function un.CountFiles
@@ -473,6 +464,9 @@ Function ReadyPageCreate
         IntOp $4 $3 - $unLastPrintTick
         ${If} $4 >= 50
           StrCpy $unLastPrintTick $3
+          SetDetailsPrint textonly
+          DetailPrint "Removing: $2"
+          SetDetailsPrint none
 
           ${If} $unProgressBar != 0
             IntOp $4 $unDeletedFiles * 90
@@ -480,14 +474,6 @@ Function ReadyPageCreate
             IntOp $4 $4 + 5
             SendMessage $unProgressBar 1026 $4 0
           ${EndIf}
-        ${EndIf}
-
-        IntOp $4 $3 - $unLastTextTick
-        ${If} $4 >= 350
-          StrCpy $unLastTextTick $3
-          SetDetailsPrint textonly
-          DetailPrint "Removing: $2"
-          SetDetailsPrint none
         ${EndIf}
       next:
         FindNext $1 $2
@@ -537,7 +523,6 @@ Function ReadyPageCreate
       StrCpy $unTotalFiles 0
       StrCpy $unDeletedFiles 0
       StrCpy $unLastPrintTick 0
-      StrCpy $unLastTextTick 0
 
       SetDetailsPrint textonly
       DetailPrint "Scanning installed files..."
