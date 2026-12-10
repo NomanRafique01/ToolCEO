@@ -28,6 +28,7 @@ import {
   resetZoneContent,
   showDownload,
   showError,
+  syncToolbarAddButton,
 } from '../../../shared/progress.js';
 
 const BACKEND = 'http://127.0.0.1:8765';
@@ -211,6 +212,7 @@ function _renderThumbStrip() {
   if (_pdfMode === 'single') {
     _initDragReorder(strip, color);
   }
+  syncToolbarAddButton(strip, toolbar.querySelector('#dz-imgpdf-toolbar-add'), _queue.length);
 }
 
 // ─── SINGLE CARD ──────────────────────────────────────────────────────────────

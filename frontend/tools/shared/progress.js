@@ -713,3 +713,47 @@ export function showDownloadBlobCard(zone, blob, filename, color, onReset, toolI
     }
   });
 }
+
+const _toolbarAddMeta = new WeakMap();
+
+/**
+ * Show the header "+ Add" button only once 3 full grid rows of items are filled.
+ * Adapts dynamically to the strip's responsive CSS grid column count.
+ */
+export function syncToolbarAddButton(strip, addBtn, itemCount) {
+  if (!strip || !addBtn) return;
+
+  const update = () => {
+    if (!strip.isConnected || !addBtn.isConnected) return;
+    const cols = getComputedStyle(strip).gridTemplateColumns
+      .split(' ')
+      .filter((t) => t && t !== 'none')
+      .length;
+    if (cols === 0) {
+      addBtn.hidden = true;
+      addBtn.style.display = 'none';
+      requestAnimationFrame(update);
+      return;
+    }
+    const meta = _toolbarAddMeta.get(strip);
+    const count = meta ? meta.count : itemCount;
+    const show = count >= cols * 3;
+    addBtn.hidden = !show;
+    addBtn.style.display = show ? '' : 'none';
+  };
+
+  let meta = _toolbarAddMeta.get(strip);
+  if (!meta) {
+    meta = { count: itemCount, addBtn, ro: null };
+    if (typeof ResizeObserver === 'function') {
+      meta.ro = new ResizeObserver(update);
+      meta.ro.observe(strip);
+    }
+    _toolbarAddMeta.set(strip, meta);
+  } else {
+    meta.count = itemCount;
+    meta.addBtn = addBtn;
+  }
+
+  update();
+}
