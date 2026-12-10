@@ -14,9 +14,6 @@ body.has-editor-viewer .features-strip {
 
 .extractor-viewer.editor-viewer {
   margin-top: 0;
-  border-top: none;
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
   --extractor-color: #00E5C0;
   --extractor-bg: rgba(0, 229, 192, 0.1);
   --extractor-bg-strong: rgba(0, 229, 192, 0.18);
@@ -30,19 +27,70 @@ body.has-editor-viewer .features-strip {
   --ed-border-soft: rgba(0, 229, 192, 0.16);
   --ed-text: #F4FFFC;
   --ed-text-dim: rgba(177, 235, 228, 0.78);
-  border-color: color-mix(in srgb, var(--extractor-color) 28%, var(--border, #1A3D38));
+  border-color: color-mix(in srgb, var(--extractor-color) 30%, var(--border, #1A3D38));
   background:
     linear-gradient(165deg, rgba(12, 38, 35, 0.98) 0%, rgba(8, 26, 24, 0.98) 100%);
   box-shadow:
-    0 0 0 1px rgba(0, 229, 192, 0.08),
-    0 12px 40px rgba(0, 0, 0, 0.18),
-    inset 0 1px 0 rgba(168, 245, 230, 0.1);
+    0 0 0 1px color-mix(in srgb, var(--ed-color) 12%, transparent),
+    0 16px 40px rgba(0, 0, 0, 0.45);
 }
 
-.editor-viewer .extractor-thumb-stage img,
-.editor-viewer .extractor-thumb-stage canvas {
+.editor-viewer .editor-page-grid {
+  flex: 0 0 auto;
+  min-height: 0;
+  grid-auto-rows: minmax(420px, auto);
+  overflow: visible;
+}
+
+.editor-viewer .editor-page-card {
+  position: relative;
+  min-width: 0;
+  padding: 14px;
+  display: grid;
+  grid-template-rows: minmax(360px, 1fr) auto;
+  gap: 10px;
+  background: var(--bg-card, #112C28);
+  border: 1px solid color-mix(in srgb, var(--ed-color) 16%, var(--border, #1A3D38));
+  border-radius: 10px;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease, background 160ms ease;
+}
+
+.editor-viewer .editor-page-card:hover {
+  border-color: var(--ed-color);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ed-color) 25%, transparent), 0 12px 32px rgba(0, 0, 0, 0.4);
+  transform: translateY(-2px);
+}
+
+.editor-viewer .editor-page-card.extractor-card-selected {
+  border: 2px solid var(--ed-color);
+  background: color-mix(in srgb, var(--ed-color) 10%, var(--bg-card, #112C28));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ed-color) 30%, transparent), 0 10px 26px rgba(0, 0, 0, 0.4);
+}
+
+.editor-viewer .editor-page-card.extractor-card-highlight {
+  border-color: var(--ed-color) !important;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ed-color) 45%, transparent), 0 12px 36px rgba(0, 0, 0, 0.55) !important;
+}
+
+.editor-viewer .editor-page-card .extractor-thumb-stage {
+  position: relative;
+  min-height: 360px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+}
+
+.editor-viewer .editor-page-card .extractor-thumb-stage img,
+.editor-viewer .editor-page-card .extractor-thumb-stage canvas {
   max-width: 92%;
-  max-height: 240px;
+  max-height: 360px;
   width: auto;
   height: auto;
   display: block;
@@ -51,65 +99,140 @@ body.has-editor-viewer .features-strip {
   image-rendering: -webkit-optimize-contrast;
 }
 
-.editor-viewer .extractor-thumb-skeleton {
+.editor-viewer .editor-page-card .extractor-thumb-skeleton {
   background:
-    linear-gradient(90deg, transparent, rgba(0, 229, 192, 0.12), transparent),
+    linear-gradient(90deg, transparent, color-mix(in srgb, var(--ed-color) 15%, transparent), transparent),
     rgba(255, 255, 255, 0.04);
 }
 
-.editor-page-card .extractor-thumb-stage {
-  position: relative;
+.editor-viewer .editor-page-card .extractor-selected-overlay {
+  color: #041B18;
+  background: var(--ed-color);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+.editor-viewer .editor-page-card .extractor-page-number {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+}
+
+.editor-viewer .ed-edited-badge {
+  color: #041B18;
+  background: var(--ed-color);
 }
 
 .editor-grid-topbar .extractor-topbar-row {
-  display: grid;
-  grid-template-columns: minmax(220px, 1fr) minmax(260px, auto) minmax(160px, 1fr);
+  display: flex;
   align-items: center;
+  justify-content: space-between;
+  gap: 16px;
 }
 
 .editor-viewer .editor-grid-topbar,
 .editor-viewer .extractor-topbar.editor-grid-topbar {
-  background: rgba(6, 20, 18, 0.96);
-  border-bottom-color: rgba(255, 255, 255, 0.08);
-  box-shadow: 0 1px 18px rgba(0, 0, 0, 0.18);
-}
-
-.editor-grid-topbar .extractor-topbar-left {
-  justify-self: start;
-}
-
-.editor-header-title {
-  min-width: 0;
-  justify-self: center;
-  text-align: center;
-}
-
-.editor-header-title h3 {
-  margin: 0;
-  color: var(--text-primary, #FFFFFF);
-  font-size: 24px;
-  line-height: 1.12;
+  background: rgba(15, 45, 41, 0.96);
+  border-bottom-color: color-mix(in srgb, var(--ed-color) 25%, var(--border, #1A3D38));
+  border-radius: 11px 11px 0 0;
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--ed-color) 8%, transparent);
 }
 
 .editor-header-actions {
-  justify-self: end;
+  margin-left: auto;
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 .editor-viewer .ed-save-pdf-btn {
   min-width: 116px;
-  border: none;
+  height: 34px;
+  padding: 0 13px;
+  border: 1px solid var(--ed-color);
+  border-radius: 8px;
   color: #041B18;
   font-weight: 600;
-  background: linear-gradient(135deg, #00E5C0 0%, #00CCA8 100%);
-  box-shadow: 0 4px 16px rgba(0, 229, 192, 0.24);
+  background: var(--ed-color);
+  box-shadow: none;
 }
 
 .editor-viewer .ed-save-pdf-btn:hover {
-  background: linear-gradient(135deg, #A8F5E6 0%, #00E5C0 100%);
-  box-shadow: 0 6px 22px rgba(0, 229, 192, 0.32);
+  background: var(--ed-color);
+  filter: brightness(1.1);
+  box-shadow: 0 0 14px color-mix(in srgb, var(--ed-color) 40%, transparent);
+}
+
+.editor-search-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+}
+
+.editor-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  max-width: 300px;
+  gap: 6px;
+}
+
+.editor-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px 0 32px;
+  background: var(--bg-card, #112C28);
+  border: 1px solid var(--border, #1A3D38);
+  border-radius: 8px;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.editor-search-icon {
+  position: absolute;
+  left: 10px;
+  color: var(--text-muted);
+  pointer-events: none;
+}
+
+.editor-search-input:focus {
+  border-color: var(--ed-color);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ed-color) 20%, transparent);
+}
+
+.editor-search-input::placeholder {
+  color: var(--text-muted);
+  opacity: 0.75;
+}
+
+.editor-search-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in srgb, var(--ed-color) 35%, transparent);
+  border-radius: 8px;
+  background: var(--ed-bg);
+  color: var(--ed-color);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease, box-shadow 150ms ease;
+}
+
+.editor-search-btn:hover {
+  border-color: var(--ed-color);
+  background: var(--ed-bg-strong);
 }
 
 .ed-edited-badge {
@@ -832,26 +955,21 @@ body.has-editor-viewer .features-strip {
     padding: 12px 14px;
   }
 
-  .editor-grid-topbar .extractor-topbar-row {
-    grid-template-columns: 1fr;
-    align-items: stretch;
-  }
-
-  .editor-header-title,
-  .editor-header-actions,
-  .editor-grid-topbar .extractor-topbar-left {
-    justify-self: stretch;
-  }
-
-  .editor-header-title {
-    text-align: left;
-  }
-
   .editor-header-actions .ed-save-pdf-btn {
     width: 100%;
   }
 
   .ed-canvas-scroll {
     padding: 16px;
+  }
+}
+
+@media (max-width: 860px) {
+  .editor-header-actions {
+    margin: 0;
+  }
+
+  .editor-search-wrap {
+    max-width: 100%;
   }
 }
