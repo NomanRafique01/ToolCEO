@@ -16,7 +16,7 @@ import {
 } from '../../../shared/progress.js';
 import { ensurePdfJs, loadPdfDocument, getOfflinePdfInfo } from '../../../shared/pdfRenderer.js';
 import { showConfirmModal } from '../../../shared/confirmModal.js';
-import { closePdfPagePreview, openPdfPagePreview } from '../../../shared/pdfPagePreview.js';
+import { closePdfPagePreview, openPdfPagePreview, isPreviewOpenFor } from '../../../shared/pdfPagePreview.js';
 import {
   Canvas as FabricCanvas,
   Circle,
@@ -478,7 +478,7 @@ function _closeViewer(container) {
   if (!cardView || !viewer) return;
 
   document.body.classList.remove('has-extractor-viewer', 'has-editor-viewer');
-  closePdfPagePreview();
+  closePdfPagePreview(true);
   viewer.classList.remove('extractor-viewer--visible', 'editor-viewer--canvas-mode');
   cardView.classList.remove('extractor-hidden');
   requestAnimationFrame(() => {
@@ -574,6 +574,12 @@ function _buildPageCards(viewer, pages) {
     card.addEventListener('click', () => _openPageEditor(pageNumber, viewer));
     card.querySelector('.pdf-page-expand').addEventListener('click', async (event) => {
       event.stopPropagation();
+      const expandBtn = card.querySelector('.pdf-page-expand');
+      // Toggle: if preview is already open for this button, close it
+      if (isPreviewOpenFor(expandBtn)) {
+        closePdfPagePreview();
+        return;
+      }
       const source = card.querySelector('.extractor-thumb-stage img, .extractor-thumb-stage canvas');
       if (!source) {
         pushNotification({ type: 'info', message: `Page ${pageNumber} preview is still loading.` });
@@ -583,7 +589,7 @@ function _buildPageCards(viewer, pages) {
         source,
         pageNumber,
         color: EDITOR_COLOR,
-        opener: card.querySelector('.pdf-page-expand'),
+        opener: expandBtn,
       });
       if (!opened) pushNotification({ type: 'warning', message: `Could not open page ${pageNumber} preview.` });
     });
