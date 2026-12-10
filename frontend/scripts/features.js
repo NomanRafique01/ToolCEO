@@ -46,10 +46,9 @@ function _renderCard(grid, status) {
       ${_installing ? 'Waiting for Windows approval…' : 'Removing feature…'}
     </button>`;
   } else if (downloading) {
-    const pct = Number.isFinite(_progress.percent) ? _progress.percent : 0;
     buttons = `<button class="mod-card-btn mod-card-btn--downloading" disabled>
       <svg class="mod-spinner" width="12" height="12" viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="2" stroke-dasharray="28" stroke-dashoffset="10"/></svg>
-      <span class="feature-dl-label">Downloading${pct ? ` ${pct}%` : '…'}</span>
+      <span class="feature-dl-label">Downloading…</span>
     </button><button class="mod-card-btn mod-card-btn--cancel" data-feature-action="cancel">Cancel</button>`;
   } else if (status.installed) {
     buttons = `<button class="mod-card-btn mod-card-btn--installed" disabled>
@@ -218,11 +217,6 @@ export async function renderFeatures(container, activateNav) {
 
   const unsubIpc = window.electronAPI?.onPhoneTransferDownloadProgress?.((progress) => {
     _progress = progress;
-    const button = grid.querySelector('[data-feature-action="cancel"]');
-    const labelEl = button?.previousElementSibling?.querySelector('.feature-dl-label');
-    if (labelEl && progress.percent) {
-      labelEl.textContent = `Downloading ${progress.percent}%`;
-    }
     if (progress.complete) _refresh(grid);
   });
   _unsubscribeProgress = () => {
