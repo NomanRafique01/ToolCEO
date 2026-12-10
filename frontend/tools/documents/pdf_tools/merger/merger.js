@@ -532,13 +532,8 @@ export async function handleMergeFilesPicked(files) {
   // All picked files were already in the queue — silently ignore.
   if (newPdfs.length === 0) return;
 
-  // First batch: show full scan ring overlay over the empty zone.
-  // Subsequent batches: queue already has items — skip the overlay entirely
-  // so the existing thumbnail strip stays visible while new files are scanned.
-  const isFirstBatch = _queue.length === 0;
-  if (isFirstBatch) {
-    showScanProgress(zone, color, `Scanning ${newPdfs.length} PDFs…`, tool?.id);
-  }
+  // Show scan ring overlay while scanning incoming PDFs (first batch or added batch).
+  showScanProgress(zone, color, `Scanning ${newPdfs.length} PDFs…`, tool?.id);
 
   // Process files in batches with live progress and timeouts so it never gets stuck
   const BATCH_SIZE = 3;
@@ -547,10 +542,8 @@ export async function handleMergeFilesPicked(files) {
   try {
     for (let i = 0; i < newPdfs.length; i += BATCH_SIZE) {
       const chunk = newPdfs.slice(i, i + BATCH_SIZE);
-      if (isFirstBatch) {
-        const label = zone ? zone.querySelector('.dz-progress-label') : null;
-        if (label) label.textContent = `Scanning ${processed + 1} of ${newPdfs.length}…`;
-      }
+      const label = zone ? zone.querySelector('.dz-progress-label') : null;
+      if (label) label.textContent = `Scanning ${processed + 1} of ${newPdfs.length}…`;
 
       await Promise.all(chunk.map(async (file) => {
         let pageCount = null;
@@ -598,10 +591,8 @@ export async function handleMergeFilesPicked(files) {
       }));
 
       processed += chunk.length;
-      if (isFirstBatch) {
-        const label = zone ? zone.querySelector('.dz-progress-label') : null;
-        if (label) label.textContent = `Scanning ${Math.min(processed, newPdfs.length)} of ${newPdfs.length}…`;
-      }
+      const doneLabel = zone ? zone.querySelector('.dz-progress-label') : null;
+      if (doneLabel) doneLabel.textContent = `Scanning ${Math.min(processed, newPdfs.length)} of ${newPdfs.length}…`;
 
       // Yield frame so animations and DOM updates remain silky smooth
       await new Promise((r) => setTimeout(r, 16));
@@ -609,10 +600,8 @@ export async function handleMergeFilesPicked(files) {
   } catch (err) {
     console.error('PDF scanning encountered an issue:', err);
   } finally {
-    // Only remove the scan-ring overlay if we actually showed one (first batch).
-    if (isFirstBatch) {
-      resetZoneContent(zone);
-    }
+    // Remove the scan-ring overlay before rebuilding the thumbnail strip.
+    resetZoneContent(zone);
 
     // Rebuild UI
     _renderThumbStrip();

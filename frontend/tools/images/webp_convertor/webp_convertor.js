@@ -22,6 +22,8 @@ import {
   resetZoneContent,
   showDownload,
   showError,
+  renderQueueToolbar,
+  syncToolbarAddButton,
 } from '../../shared/progress.js';
 
 const BACKEND         = 'http://127.0.0.1:8765';
@@ -86,6 +88,7 @@ export function removeWebpPanel() {
 
   const zone = document.getElementById('drop-zone');
   if (zone) {
+    zone.querySelector('.dz-queue-toolbar')?.remove();
     zone.querySelector('.dz-webp-thumb-strip')?.remove();
     zone.querySelector('.dz-webp-reorder-banner')?.remove();
     zone.classList.remove('dz-has-webp-thumbs');
@@ -105,6 +108,7 @@ function _renderStrip() {
   const tool  = getActiveTool();
   const color = tool ? (tool.color || _FALLBACK_COLOR) : _FALLBACK_COLOR;
 
+  zone.querySelector('.dz-queue-toolbar')?.remove();
   zone.querySelector('.dz-webp-thumb-strip')?.remove();
   zone.querySelector('.dz-webp-reorder-banner')?.remove();
 
@@ -117,6 +121,31 @@ function _renderStrip() {
 
   // Reorder banner — shown when webp-pdf + single + 2+ images
   const isPdfSingle = _toolId === 'webp-pdf' && _pdfMode === 'single' && _queue.length > 1;
+  const toolbarAddBtn = renderQueueToolbar(zone, {
+    color,
+    countText: `${_queue.length} ${_queue.length === 1 ? 'WEBP' : 'WEBPs'}`,
+    infoText: isPdfSingle ? 'Drag images to reorder PDF pages' : 'Ready to convert',
+    addId: 'dz-webp-toolbar-add',
+    addLabel: 'Add WEBP',
+    addTitle: 'Add more WEBP images',
+    clearId: 'dz-webp-toolbar-clear',
+    clearTitle: 'Clear all WEBP images',
+    onAdd: _openFilePicker,
+    onClear: () => {
+      removeWebpPanel();
+      const z = document.getElementById('drop-zone');
+      if (z) {
+        resetZoneContent(z);
+        import('../../../scripts/dropzone.js').then(({ _updateDropZoneForTool }) => {
+          const t = getActiveTool();
+          if (t && _updateDropZoneForTool) _updateDropZoneForTool(t);
+        }).catch(() => {});
+      }
+      import('../../../scripts/mobileTransferModal.js').then(({ notifyDesktopClearAll }) => {
+        notifyDesktopClearAll?.();
+      }).catch(() => {});
+    },
+  });
   if (isPdfSingle) {
     const banner = document.createElement('div');
     banner.className = 'dz-webp-reorder-banner';
@@ -160,6 +189,7 @@ function _renderStrip() {
   strip.appendChild(addBtn);
 
   zone.appendChild(strip);
+  syncToolbarAddButton(strip, toolbarAddBtn, _queue.length);
 
   // Enable drag-to-reorder in single PDF mode
   if (isPdfSingle) {
@@ -551,8 +581,7 @@ async function _addFiles(fileArray) {
   const tool = getActiveTool();
   const color = tool ? (tool.color || _FALLBACK_COLOR) : _FALLBACK_COLOR;
 
-  const isFirstBatch = _queue.length === 0;
-  if (isFirstBatch && zone) {
+  if (zone) {
     showScanProgress(zone, color, `Loading ${fresh.length} image${fresh.length !== 1 ? 's' : ''}…`);
   }
 
@@ -561,7 +590,7 @@ async function _addFiles(fileArray) {
   for (let i = 0; i < fresh.length; i += BATCH_SIZE) {
     const chunk = fresh.slice(i, i + BATCH_SIZE);
 
-    if (isFirstBatch && zone) {
+    if (zone) {
       const label = zone.querySelector('.dz-progress-label');
       if (label) label.textContent = `Loading ${processed} of ${fresh.length}…`;
     }
@@ -576,7 +605,7 @@ async function _addFiles(fileArray) {
     await new Promise((r) => setTimeout(r, 0));
   }
 
-  if (isFirstBatch && zone) {
+  if (zone) {
     resetZoneContent(zone);
   }
 

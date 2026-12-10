@@ -612,8 +612,7 @@ async function _addFiles(fileArray) {
   const newImages = imageFiles.filter((f) => !existing.has(_key(f)));
   if (newImages.length === 0) return;
 
-  const isFirstBatch = _queue.length === 0;
-  if (isFirstBatch && zone) {
+  if (zone) {
     showScanProgress(zone, color, `Loading ${newImages.length} image${newImages.length !== 1 ? 's' : ''}…`);
   }
 
@@ -621,7 +620,7 @@ async function _addFiles(fileArray) {
   for (let i = 0; i < newImages.length; i += BATCH_SIZE) {
     const chunk = newImages.slice(i, i + BATCH_SIZE);
 
-    if (isFirstBatch && zone) {
+    if (zone) {
       const currentCount = Math.min(i + chunk.length, newImages.length);
       const pct = Math.round((currentCount / newImages.length) * 100);
       updateProgress(zone, pct, color, tool ? tool.id : 'images-pdf');
@@ -636,7 +635,7 @@ async function _addFiles(fileArray) {
     }));
   }
 
-  if (isFirstBatch && zone) resetZoneContent(zone);
+  if (zone) resetZoneContent(zone);
 
   _renderThumbStrip();
   _renderQueuePanel();
