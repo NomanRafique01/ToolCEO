@@ -188,7 +188,13 @@ function _buildToolbarHTML() {
 
   return `
     <div class="ed-section">
-      <div class="ed-section-title">Draw</div>
+      <div class="ed-section-title">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 20h9"/>
+          <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+        </svg>
+        Draw
+      </div>
       <div class="ed-tool-row">
         <button type="button" class="ed-tool-btn active" data-tool="pen" title="Pen">${icon.pen}<span>Pen</span></button>
         <button type="button" class="ed-tool-btn" data-tool="highlighter" title="Highlighter">${icon.highlighter}<span>Highlighter</span></button>
@@ -201,7 +207,12 @@ function _buildToolbarHTML() {
     </div>
 
     <div class="ed-section">
-      <div class="ed-section-title">Color Picker</div>
+      <div class="ed-section-title">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
+        </svg>
+        Color
+      </div>
       <div class="ed-swatches">${colorSwatches}</div>
       <div class="ed-color-row">
         <div class="ed-current-color" id="ed-current-color" style="background:#000000"></div>
@@ -210,7 +221,14 @@ function _buildToolbarHTML() {
     </div>
 
     <div class="ed-section">
-      <div class="ed-section-title">Text</div>
+      <div class="ed-section-title">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="4 7 4 4 20 4 20 7"/>
+          <line x1="9" y1="20" x2="15" y2="20"/>
+          <line x1="12" y1="4" x2="12" y2="20"/>
+        </svg>
+        Text
+      </div>
       <button type="button" class="ed-wide-btn" data-tool="text" title="Add Text">${icon.text}<span>Add Text</span></button>
       
       <div class="ed-custom-select" id="ed-font-family-select">
@@ -238,7 +256,12 @@ function _buildToolbarHTML() {
     </div>
 
     <div class="ed-section">
-      <div class="ed-section-title">Shapes</div>
+      <div class="ed-section-title">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="3" width="18" height="18" rx="2"/>
+        </svg>
+        Shapes
+      </div>
       <div class="ed-tool-grid">
         <button type="button" class="ed-tool-btn" data-tool="rect" title="Rectangle">${icon.rect}<span>Rectangle</span></button>
         <button type="button" class="ed-tool-btn" data-tool="ellipse" title="Circle">${icon.ellipse}<span>Circle</span></button>
@@ -250,7 +273,14 @@ function _buildToolbarHTML() {
     </div>
 
     <div class="ed-section">
-      <div class="ed-section-title">Image</div>
+      <div class="ed-section-title">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="2"/>
+          <circle cx="9" cy="10" r="1.5"/>
+          <path d="m21 16-5-5-6 6-2-2-5 5"/>
+        </svg>
+        Image
+      </div>
       <button type="button" class="ed-wide-btn" id="ed-add-image" title="Add Image">${icon.image}<span>Add Image</span></button>
       <input type="file" id="ed-image-input" accept="image/png,image/jpeg,image/webp" hidden />
     </div>
@@ -321,11 +351,11 @@ function _buildViewerHTML() {
           </div>
         </div>
         <div class="wm-preview-col ed-canvas-col">
-          <div class="wm-preview-header ed-preview-header">
+          <div class="ed-preview-header">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
               <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
             </svg>
-            Preview &nbsp;&middot;&nbsp; <span id="ed-active-tool-label">Pen Tool Selected</span>
+            <span id="ed-active-tool-label">Pen Tool Selected</span>
           </div>
           <div class="ed-canvas-scroll" id="ed-canvas-scroll">
             <div class="ed-canvas-stage" id="ed-canvas-stage">
