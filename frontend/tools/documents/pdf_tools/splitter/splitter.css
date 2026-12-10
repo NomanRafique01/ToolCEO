@@ -669,6 +669,18 @@ body.has-split-viewer .features-strip {
   background: color-mix(in srgb, var(--split-color, #E8924A) 15%, var(--bg-card, #112C28));
 }
 
+/* Active state: button is showing X to close the open preview */
+.split-page-expand.pdf-page-expand--active {
+  opacity: 1 !important;
+  cursor: zoom-out;
+  border-color: var(--split-color, #E8924A);
+  background: color-mix(in srgb, var(--split-color, #E8924A) 18%, var(--bg-card, #112C28));
+}
+
+.split-page-expand.pdf-page-expand--active:hover {
+  background: color-mix(in srgb, var(--split-color, #E8924A) 28%, var(--bg-card, #112C28));
+}
+
 .split-page-preview {
   position: fixed;
   z-index: 10000;
@@ -731,6 +743,7 @@ body.has-split-viewer .features-strip {
   cursor: pointer;
   box-shadow: 0 3px 12px rgba(0, 0, 0, 0.32);
   transition: background 140ms ease, border-color 140ms ease, transform 140ms ease;
+  -webkit-app-region: no-drag;
 }
 
 .split-page-preview-close:hover,
@@ -748,9 +761,34 @@ body.has-split-viewer .features-strip {
   text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
 }
 
+.split-page-preview.is-closing {
+  pointer-events: none;
+  animation: splitPreviewOut 280ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.split-page-preview.is-closing .split-page-preview-frame {
+  animation: splitPreviewSheetOut 280ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
+.split-page-preview.is-closing .split-page-preview-close {
+  animation: splitPreviewCloseOut 220ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+}
+
 @keyframes splitPreviewIn {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+@keyframes splitPreviewOut {
+  to { opacity: 0; }
+}
+
+@keyframes splitPreviewSheetOut {
+  to { opacity: 0; transform: translateY(10px) scale(0.975); }
+}
+
+@keyframes splitPreviewCloseOut {
+  to { opacity: 0; transform: scale(0.7) rotate(90deg); }
 }
 
 @media (hover: none) {

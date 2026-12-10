@@ -37,6 +37,7 @@ let _scanToken       = 0;
 let _activeContainer = null;
 let _parts           = [{ start: null, end: null }];
 let _activePartIndex = 0;
+let _activeSplitPreviewOpener = null; // tracks which expand btn has the preview open
 
 // ─── HELPERS ──────────────────────────────────────────────────────────────────
 
@@ -603,6 +604,8 @@ function _handleSplitCardClick(pageNum, viewer) {
 }
 
 function _buildSplitPageCards(viewer, pageCount) {
+  // If a preview was open from a previous render, close it cleanly
+  _closeSplitPagePreview();
   const grid = viewer.querySelector('.split-grid');
   grid.innerHTML = '';
 
@@ -630,29 +633,100 @@ function _buildSplitPageCards(viewer, pageCount) {
     card.addEventListener('click', () => _handleSplitCardClick(pageNumber, viewer));
     card.querySelector('.split-page-expand').addEventListener('click', (event) => {
       event.stopPropagation();
-      _openSplitPagePreview(card, pageNumber, viewer);
+      const expandBtn = card.querySelector('.split-page-expand');
+      // Toggle: if preview is already open for this button, close it
+      if (_activeSplitPreviewOpener === expandBtn) {
+        _closeSplitPagePreview();
+        return;
+      }
+      _openSplitPagePreview(card, pageNumber, viewer, expandBtn);
     });
     grid.appendChild(card);
   }
 }
 
-function _closeSplitPagePreview() {
-  document.getElementById('split-page-preview')?.remove();
+function _setSplitExpandBtnState(btn, isClose) {
+  btn.setAttribute('aria-label', isClose ? 'Close page preview' : (btn.dataset.expandLabel || 'Open page preview'));
+  btn.setAttribute('title', isClose ? 'Close preview' : 'Open clear page preview');
+  btn.classList.toggle('pdf-page-expand--active', isClose);
+  btn.innerHTML = isClose
+    ? `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+        <path d="m5.5 5.5 9 9m0-9-9 9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+       </svg>`
+    : `<svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+        <path d="M7 3H3v4M13 3h4v4M17 13v4h-4M7 17H3v-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+       </svg>`;
+}
+
+const SPLIT_PREVIEW_CLOSE_MS = 280;
+let _splitPreviewClosing = false;
+let _splitPreviewTimer = 0;
+
+function _splitCloseImmediately(arg) {
+  return arg === true || (arg != null && typeof arg === 'object' && arg.immediate === true);
+}
+
+function _finishSplitPagePreview() {
+  clearTimeout(_splitPreviewTimer);
+  const preview = document.getElementById('split-page-preview');
+  preview?.removeEventListener('animationend', _onSplitPreviewAnimationEnd);
+  preview?.remove();
   document.removeEventListener('keydown', _onSplitPreviewKeydown);
+  if (_activeSplitPreviewOpener?.isConnected) {
+    _setSplitExpandBtnState(_activeSplitPreviewOpener, false);
+    _activeSplitPreviewOpener.focus({ preventScroll: true });
+  }
+  _activeSplitPreviewOpener = null;
+  _splitPreviewClosing = false;
+}
+
+function _onSplitPreviewAnimationEnd(event) {
+  if (event.target !== document.getElementById('split-page-preview') || event.animationName !== 'splitPreviewOut') return;
+  _finishSplitPagePreview();
+}
+
+function _closeSplitPagePreview(arg) {
+  const preview = document.getElementById('split-page-preview');
+  if (!preview) {
+    _activeSplitPreviewOpener = null;
+    _splitPreviewClosing = false;
+    return;
+  }
+  if (_splitCloseImmediately(arg) || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    _finishSplitPagePreview();
+    return;
+  }
+  if (_splitPreviewClosing) return;
+  _splitPreviewClosing = true;
+  preview.classList.add('is-closing');
+  preview.addEventListener('animationend', _onSplitPreviewAnimationEnd);
+  _splitPreviewTimer = setTimeout(_finishSplitPagePreview, SPLIT_PREVIEW_CLOSE_MS + 80);
+}
+
+function _splitPointInElement(event, element) {
+  const rect = element.getBoundingClientRect();
+  return event.clientX >= rect.left && event.clientX <= rect.right
+    && event.clientY >= rect.top && event.clientY <= rect.bottom;
+}
+
+function _splitEventHitsClose(event, preview) {
+  const button = preview.querySelector('.split-page-preview-close');
+  if (!button) return false;
+  return event.target === button || button.contains(event.target) || _splitPointInElement(event, button);
 }
 
 function _onSplitPreviewKeydown(event) {
   if (event.key === 'Escape') _closeSplitPagePreview();
 }
 
-function _openSplitPagePreview(card, pageNumber, viewer) {
+function _openSplitPagePreview(card, pageNumber, viewer, opener) {
   const sourceCanvas = card.querySelector('.split-thumb-stage canvas');
   if (!sourceCanvas) {
     pushNotification({ type: 'info', message: `Page ${pageNumber} preview is still loading.` });
     return;
   }
 
-  _closeSplitPagePreview();
+  _closeSplitPagePreview(true);
   const preview = document.createElement('div');
   preview.id = 'split-page-preview';
   preview.className = 'split-page-preview';
@@ -677,9 +751,23 @@ function _openSplitPagePreview(card, pageNumber, viewer) {
   preview.addEventListener('click', (event) => {
     if (event.target === preview) _closeSplitPagePreview();
   });
-  preview.querySelector('.split-page-preview-close').addEventListener('click', _closeSplitPagePreview);
+  // Capture the close control before the page canvas or other app layers can swallow it.
+  preview.addEventListener('pointerdown', (event) => {
+    if (!_splitEventHitsClose(event, preview)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    _closeSplitPagePreview();
+  }, true);
+  preview.querySelector('.split-page-preview-close').addEventListener('click', (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    _closeSplitPagePreview();
+  });
   document.body.appendChild(preview);
   document.addEventListener('keydown', _onSplitPreviewKeydown);
+  // Track opener and switch it to X (close) state
+  _activeSplitPreviewOpener = opener || null;
+  if (opener) _setSplitExpandBtnState(opener, true);
   preview.querySelector('.split-page-preview-close').focus();
 }
 

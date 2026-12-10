@@ -10,7 +10,7 @@ import { getActiveTool, setBgJob, getBgJob, syncBgJobBar, clearBgJob } from '../
 import { showProgress, updateProgress, showDownloadBlobCard, showError, resetZoneContent } from '../../../shared/progress.js';
 import { buildConversionMeta } from '../../../../scripts/historyTracker.js';
 import { ensurePdfJs, loadPdfDocument } from '../../../shared/pdfRenderer.js';
-import { closePdfPagePreview, openPdfPagePreview } from '../../../shared/pdfPagePreview.js';
+import { closePdfPagePreview, openPdfPagePreview, isPreviewOpenFor } from '../../../shared/pdfPagePreview.js';
 
 const BACKEND = 'http://127.0.0.1:8765';
 const THUMBNAIL_SCALE = 1.5; // High definition scale for crisp page previews
@@ -333,7 +333,7 @@ function _closeViewer(container) {
   if (!cardView || !viewer) return;
 
   document.body.classList.remove('has-rotate-viewer');
-  closePdfPagePreview();
+  closePdfPagePreview(true);
   _renderToken += 1;
   _selectedFile = null;
   _pdfDoc = null;
@@ -450,6 +450,11 @@ function _buildPageCards(viewer, pageCount) {
     deleteBtn.addEventListener('click', () => _toggleDeletePage(i, viewer));
     expandBtn.addEventListener('click', async (event) => {
       event.stopPropagation();
+      // Toggle: if preview is already open for this button, close it
+      if (isPreviewOpenFor(expandBtn)) {
+        closePdfPagePreview();
+        return;
+      }
       const source = card.querySelector('.rotate-thumb-stage canvas');
       if (!source) {
         pushNotification({ type: 'info', message: `Page ${pageNumber} preview is still loading.` });
