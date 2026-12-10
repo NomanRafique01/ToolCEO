@@ -16,6 +16,7 @@ let _active = false;        // true while download or install is running
 let _paused = false;        // true while paused (connection lost)
 let _currentModuleId = null;
 let _currentModuleName = null;
+let _currentKind = null; // 'module' | 'feature'
 let _currentPhase = 'downloading'; // 'downloading' | 'installing'
 let _cancelRequested = false;
 let _maxInstallPercent = 0;   // strictly monotonic tracker to prevent installation progress from moving backward
@@ -111,13 +112,24 @@ export function syncActiveDownload(activeDl) {
   }
 }
 
+function _notifyBusy() {
+  if (_currentKind === 'feature') {
+    pushNotification({
+      type: 'warning',
+      message: `${_currentModuleName || 'Phone Transfer'} is currently downloading. Please wait for it to finish.`,
+    });
+    return;
+  }
+  pushNotification({ type: 'warning', message: 'A module operation is already in progress.' });
+}
+
 /**
  * Step 1: Start download only.
  * mod — a module definition object from the MODULES array (id, name, downloadUrl).
  */
 export function startModuleDownload(mod) {
   if (_active) {
-    pushNotification({ type: 'warning', message: 'A module operation is already in progress.' });
+    _notifyBusy();
     return;
   }
   if (!window.electronAPI || !window.electronAPI.startModuleDownload) return;
@@ -134,6 +146,7 @@ export function startModuleDownload(mod) {
   _active = true;
   _paused = false;
   _currentPhase = 'downloading';
+  _currentKind = 'module';
   _currentModuleId = mod.id;
   _currentModuleName = mod.name || mod.id;
 
@@ -199,7 +212,7 @@ export function startModuleDownload(mod) {
  */
 export function startModuleInstall(mod) {
   if (_active) {
-    pushNotification({ type: 'warning', message: 'A module operation is already in progress.' });
+    _notifyBusy();
     return;
   }
   if (!window.electronAPI || !window.electronAPI.startModuleInstall) return;
@@ -216,6 +229,7 @@ export function startModuleInstall(mod) {
   _active = true;
   _paused = false;
   _currentPhase = 'installing';
+  _currentKind = 'module';
   _currentModuleId = mod.id;
   _currentModuleName = mod.name || mod.id;
   _displayInstallPercent = 0;
@@ -265,6 +279,89 @@ export function startModuleInstall(mod) {
 }
 
 /**
+ * Download an optional feature (e.g. Phone Transfer) using the shared #mod-dl-panel bar.
+ */
+export async function startFeatureDownload({ id = 'phone-transfer', name = 'Phone Transfer', size = '~18 MB' } = {}) {
+  if (_active) {
+    _notifyBusy();
+    return { ok: false, reason: 'busy' };
+  }
+  if (!window.electronAPI?.downloadPhoneTransferFeature) {
+    return { ok: false, reason: 'unavailable', error: 'Feature download is unavailable.' };
+  }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    pushNotification({
+      type: 'error',
+      message: 'You are currently offline. No internet connection.',
+    });
+    return { ok: false, reason: 'offline', error: 'No internet connection.' };
+  }
+
+  _cancelRequested = false;
+  _active = true;
+  _paused = false;
+  _currentPhase = 'downloading';
+  _currentKind = 'feature';
+  _currentModuleId = id;
+  _currentModuleName = name;
+
+  _showPanel(name, size, 'downloading');
+  window.dispatchEvent(new CustomEvent('feature-download-state-changed', { detail: { featureId: id, downloading: true } }));
+
+  try {
+    const result = await window.electronAPI.downloadPhoneTransferFeature();
+    if (_cancelRequested) {
+      return { ok: false, reason: 'cancelled' };
+    }
+
+    _hidePanel();
+    _active = false;
+    _paused = false;
+    _currentKind = null;
+    _currentModuleId = null;
+    _currentModuleName = null;
+
+    if (result?.ok) {
+      pushNotification({
+        type: 'success',
+        message: `${name} is downloaded and ready to install.`,
+        autoDismiss: true,
+      });
+    } else if (result?.reason === 'offline') {
+      pushNotification({
+        type: 'error',
+        message: 'You are currently offline. No internet connection.',
+      });
+    } else if (result?.reason === 'busy') {
+      pushNotification({
+        type: 'warning',
+        message: 'Another download or installation is already in progress.',
+      });
+    } else if (result?.reason !== 'cancelled') {
+      pushNotification({
+        type: 'error',
+        message: `Download failed: ${result?.error || result?.reason || 'Unknown error'}`,
+      });
+    }
+
+    window.dispatchEvent(new CustomEvent('feature-download-state-changed', { detail: { featureId: id, downloading: false, result } }));
+    return result || { ok: false, reason: 'failed' };
+  } catch (err) {
+    if (_cancelRequested) return { ok: false, reason: 'cancelled' };
+    _hidePanel();
+    _active = false;
+    _paused = false;
+    _currentKind = null;
+    _currentModuleId = null;
+    _currentModuleName = null;
+    const message = err?.message || 'Failed to start download';
+    pushNotification({ type: 'error', message: `Download error: ${message}` });
+    window.dispatchEvent(new CustomEvent('feature-download-state-changed', { detail: { featureId: id, downloading: false, error: message } }));
+    return { ok: false, reason: 'failed', error: message };
+  }
+}
+
+/**
  * Cancel the active operation (either download or install).
  */
 export function cancelActiveOperation(moduleId = null) {
@@ -273,6 +370,18 @@ export function cancelActiveOperation(moduleId = null) {
 
   _cancelRequested = true;
   if (_dragApi) _dragApi.resetPosition(); // Reset drag position so next panel appears at default location
+  if (_currentKind === 'feature') {
+    window.electronAPI?.cancelPhoneTransferDownload?.();
+    _hidePanel();
+    _active = false;
+    _paused = false;
+    _currentKind = null;
+    _currentModuleId = null;
+    _currentModuleName = null;
+    window.dispatchEvent(new CustomEvent('feature-download-state-changed', { detail: { featureId: targetId, downloading: false, cancelled: true } }));
+    pushNotification({ type: 'info', message: 'Download cancelled.', autoDismiss: true });
+    return;
+  }
   if (_currentPhase === 'installing') {
     if (window.electronAPI && window.electronAPI.cancelModuleInstall) {
       window.electronAPI.cancelModuleInstall();
@@ -532,6 +641,19 @@ export function initModuleDownloadPanel() {
       startModuleInstall({ id: completedModuleId, name: completedModuleName });
     }, 450);
   });
+
+  // Feature download progress (Phone Transfer)
+  if (window.electronAPI.onPhoneTransferDownloadProgress) {
+    window.electronAPI.onPhoneTransferDownloadProgress((progress = {}) => {
+      if (_cancelRequested || !_active || _currentKind !== 'feature') return;
+      _updateProgress({
+        percent: progress.percent || 0,
+        receivedBytes: progress.received || 0,
+        totalBytes: progress.total || 0,
+        phase: 'downloading',
+      });
+    });
+  }
 
   // Download cancelled
   if (window.electronAPI.onModuleDownloadCancelled) {
