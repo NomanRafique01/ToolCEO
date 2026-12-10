@@ -99,8 +99,10 @@ function detectStaticBands(prevCanvas, currCanvas, dockRect = null, workAreaRect
       break;
     }
   }
-  // Trim 2px above the taskbar/bottom edge to eliminate 1px window/taskbar border lines.
-  staticBottom = Math.min(Math.floor(height * 0.3), staticBottom + 2);
+  // Keep the work-area's bottom window/frame edge out of each appended viewport strip.
+  // The capture can include a several-pixel white separator even when it is not
+  // stable enough for the static-band scan to classify as a footer.
+  staticBottom = Math.min(Math.floor(height * 0.3), staticBottom + 8);
 
   // Ensure a usable scrolling band remains.
   if (height - staticTop - staticBottom < 140) {
@@ -267,30 +269,37 @@ function findScrollDelta(prevCanvas, currCanvas, dataA, dataB, bandTop, bandBott
     const minFine = Math.max(8, approxDelta - searchRadius);
     const maxFine = Math.min(bandHeight - 16, approxDelta + searchRadius);
 
-    const probeMinY = bandTop + maxFine + 4;
-    const probeMaxY = bandBottom - 4;
-    const probeRows = probeMaxY > probeMinY
-      ? pickHighContrastRows(dataA, width, probeMinY, probeMaxY, xStart, xEnd, 24)
-      : [];
-    if (probeRows.length < 4) continue;
+    const overlapTop = bandTop + maxFine + 4;
+    const overlapBottom = bandBottom - 4;
+    if (overlapBottom - overlapTop < 24) continue;
+    const rowCount = Math.min(64, overlapBottom - overlapTop);
+    const probeRows = Array.from({ length: rowCount }, (_, i) =>
+      Math.round(overlapTop + (i * (overlapBottom - overlapTop - 1)) / Math.max(1, rowCount - 1))
+    );
 
     for (let delta = minFine; delta <= maxFine; delta += 1) {
-      let diff = 0;
-      let samples = 0;
+      const rowScores = [];
       for (let r = 0; r < probeRows.length; r += 1) {
         const yA = probeRows[r];
         const yB = yA - delta;
         if (yB < bandTop || yB >= bandBottom) continue;
         const offA = yA * width * 4;
         const offB = yB * width * 4;
+        let rowDiff = 0;
+        let samples = 0;
         for (let x = xStart; x < xEnd; x += 3) {
           const iA = offA + x * 4;
           const iB = offB + x * 4;
-          diff += Math.abs(dataA[iA] - dataB[iB]) + Math.abs(dataA[iA + 1] - dataB[iB + 1]) + Math.abs(dataA[iA + 2] - dataB[iB + 2]);
+          rowDiff += Math.abs(dataA[iA] - dataB[iB]) + Math.abs(dataA[iA + 1] - dataB[iB + 1]) + Math.abs(dataA[iA + 2] - dataB[iB + 2]);
           samples += 3;
         }
+        rowScores.push(rowDiff / Math.max(samples, 1));
       }
-      const score = diff / Math.max(samples, 1);
+      // Animated content and fixed widgets can ruin a few rows. Trim the noisiest
+      // fifth so the match is driven by the page content shared across the frames.
+      rowScores.sort((a, b) => a - b);
+      const keptRows = Math.max(1, Math.ceil(rowScores.length * 0.8));
+      const score = rowScores.slice(0, keptRows).reduce((sum, value) => sum + value, 0) / keptRows;
       if (score < bestFineScore) {
         bestFineScore = score;
         bestDelta = delta;
@@ -545,10 +554,6 @@ function stitchFrame(frame, dockRect = null, workAreaRect = null) {
     return { appended: false, maxReached: true };
   }
 
-  // Erase any fixed/floating website overlays (e.g. bottom nav pills, chat widgets) from the overlap region
-  // using the newly uncovered pixels in the current frame before appending the next section.
-  healFixedOverlays(stitchedBody, dataA, dataB, bandTop, bandBottom, scrollDelta, dockRect);
-
   const nextBody = document.createElement('canvas');
   nextBody.width = stitchedBody.width;
   nextBody.height = stitchedBody.height + scrollDelta;
@@ -566,7 +571,6 @@ function stitchFrame(frame, dockRect = null, workAreaRect = null) {
     frame.width,
     scrollDelta
   );
-
   stitchedBody = nextBody;
   if (lockedStaticBottom > 0) {
     lastFooter = cropCanvas(frame, frame.height - lockedStaticBottom, lockedStaticBottom);
@@ -598,6 +602,9 @@ async function captureInitialOrScrollStep() {
       : await window.toolceo.invoke(channel, { waitForLoad: true, maxWaitMs: 3500 });
     if (result?.aborted) return;
     if (!result?.ok) throw new Error(result?.error || 'Screen capture failed.');
+    if (!isFirst && result.scrolled === false) {
+      throw new Error('The active app did not scroll. Try another scrollable area or scroll it manually, then capture again.');
+    }
     const frame = imageCanvas(await loadImage(result.dataUrl));
     stitchFrame(frame, result.dockRect || null, result.workAreaRect || null);
   } catch (error) {
@@ -624,6 +631,9 @@ async function runAutoScrollLoop() {
       });
       if (!autoRunning || result?.aborted) break;
       if (!result?.ok) throw new Error(result?.error || 'Screen capture failed.');
+      if (result.scrolled === false) {
+        throw new Error('The active app did not scroll. Try another scrollable area or scroll it manually, then capture again.');
+      }
       const frame = imageCanvas(await loadImage(result.dataUrl));
       const outcome = stitchFrame(frame, result.dockRect || null, result.workAreaRect || null);
       if (!outcome.appended) break;
