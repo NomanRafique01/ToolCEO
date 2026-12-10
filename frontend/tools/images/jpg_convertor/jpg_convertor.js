@@ -312,19 +312,17 @@ function _initJpgDragReorder(strip, color) {
            .forEach((c) => c.classList.remove('dz-jpg-card--drag-over'));
       const targetIdx = parseInt(card.dataset.idx, 10);
       if (_dragSrcIdx === targetIdx || _dragSrcIdx < 0) { _dragSrcIdx = -1; return; }
-      const moved = _queue.splice(_dragSrcIdx, 1)[0];
-      _queue.splice(targetIdx, 0, moved);
+      [_queue[_dragSrcIdx], _queue[targetIdx]] = [_queue[targetIdx], _queue[_dragSrcIdx]];
 
-      // Move DOM nodes in-place (smooth UX)
+      // Swap DOM nodes in-place (smooth UX)
       const cards   = Array.from(strip.querySelectorAll('.dz-jpg-card'));
       const srcCard = cards[_dragSrcIdx];
       const tgtCard = cards[targetIdx];
       if (srcCard && tgtCard) {
-        if (_dragSrcIdx < targetIdx) {
-          tgtCard.after(srcCard);
-        } else {
-          tgtCard.before(srcCard);
-        }
+        const placeholder = document.createTextNode('');
+        srcCard.before(placeholder);
+        tgtCard.before(srcCard);
+        placeholder.replaceWith(tgtCard);
         strip.querySelectorAll('.dz-jpg-card').forEach((c, i) => {
           c.dataset.idx = String(i);
           const ord = c.querySelector('.dz-jpg-ordinal');
