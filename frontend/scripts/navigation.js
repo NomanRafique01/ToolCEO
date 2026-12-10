@@ -19,6 +19,7 @@ import { renderVideoFormats,    setNavigateToModule as setVideoNav } from './vid
 import { renderDataFormats,     setNavigateToModule as setDataNav } from './data.js';
 import { renderImageFormats,    renderImageToolView,    setNavigateToModule as setImgNav } from './images.js';
 import { renderModules, setPendingLockContext } from './modules.js';
+import { renderFeatures } from './features.js';
 import { renderFavourites, setNavigateToModule as setFavNav } from './favourites.js';
 import { renderRecent } from './recent.js';
 import { renderArchives, renderArchiveToolView, setNavigateToModule as setArchiveNav, setActivateNavForArchives, routeZipToExtractor } from './archives.js';
@@ -40,6 +41,7 @@ const CATEGORY_RENDERERS = {
   Ebooks     : renderEbookFormats,
   Images     : renderImageFormats,
   Modules    : renderModules,
+  Features   : renderFeatures,
   Favorites  : renderFavourites,
   Favourites : renderFavourites,
   Recent     : renderRecent,
@@ -138,6 +140,7 @@ export function initNavigation() {
       } else {
         dashPanel.classList.remove('modules-active');
       }
+      dashPanel.classList.toggle('features-active', label === 'Features');
 
       if (label === 'Recent') {
         dashPanel.classList.add('recent-active');
