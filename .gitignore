@@ -74,3 +74,18 @@ backend/_verify_pillow_ico.py
 .agent*
 .qoder/
 Slice Cutter/
+
+# -- Phone Transfer Feature Build Artifacts ----------------
+features/phone-transfer/dist/
+features/phone-transfer/build/
+features/phone-transfer/*.spec
+features/phone-transfer/*.zip
+features/phone-transfer/package_temp/
+phone-transfer-feature-*.zip
+
+# -- Documentation Summaries (not source code) -------------
+*SUMMARY.md
+*-SUMMARY.md
+AUTO-CLEANUP-SUMMARY.md
+SILENT-INSTALL-FIX.md
+QUICKREF.md

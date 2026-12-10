@@ -318,7 +318,7 @@ body {
 
 .drop-zone {
   width: 100%;
-  min-height: 200px;
+  min-height: 176px;
   border: 1.5px solid color-mix(in srgb, var(--dz-color) 45%, transparent);
   border-radius: 12px;
   background:
@@ -337,13 +337,13 @@ body {
     0 0 0 1px color-mix(in srgb, var(--dz-color) 12%, transparent),
     0 0 30px color-mix(in srgb, var(--dz-color) 8%, transparent),
     inset 0 1px 0 color-mix(in srgb, var(--dz-color) 6%, transparent);
-  padding: 28px 16px;
+  padding: 24px 18px;
   text-align: center;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 6px;
   cursor: pointer;
   position: relative;
   outline: none;
@@ -372,8 +372,8 @@ body {
 .drop-icon {
   display: block;
   flex-shrink: 0;
-  width: 46px;
-  height: 46px;
+  width: 40px;
+  height: 40px;
   color: var(--dz-color);
   animation: dropIconFadeIn 280ms var(--ease-out) forwards;
 }
@@ -384,19 +384,20 @@ body {
 }
 
 .drop-main-text {
-  font-size: 17px;
+  font-size: 16px;
   font-weight: var(--fw-semibold);
   letter-spacing: var(--ls-snug);
   color: var(--dz-color);
   line-height: 1.35;
-  margin-top: 12px;
+  margin-top: 8px;
 }
 
 .drop-browse {
   font-size: var(--fs-control);
   color: var(--text-muted);
   line-height: var(--lh-control);
-  margin-top: 4px;
+  margin-top: 2px;
+  max-width: 32ch;
 }
 
 .drop-private {

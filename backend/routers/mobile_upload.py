@@ -7,6 +7,7 @@ import shutil
 import sys
 import tempfile
 import uuid
+import ipaddress
 from typing import Dict, Any, List, Optional
 from html import escape as html_escape
 from fastapi import APIRouter, UploadFile, File, Form, HTTPException, Request, status
@@ -353,8 +354,34 @@ async def create_session(request: Request, tool: Optional[str] = "images-pdf", t
     session_dir = os.path.join(MOBILE_TEMP_ROOT, session_id)
     os.makedirs(session_dir, exist_ok=True)
 
-    local_ip = get_local_ip()
-    port = request.url.port or 8765
+    # QR codes must point to the Phone Transfer LAN gateway (default 8766),
+    # not the loopback-only desktop backend (8765).
+    try:
+        port = int(payload.get("gateway_port") or os.environ.get("TOOLCEO_PHONE_TRANSFER_PORT", "8766"))
+        if not (1 <= port <= 65535):
+            port = 8766
+    except (TypeError, ValueError):
+        port = 8766
+
+    valid_ips: List[str] = []
+    raw_lan_ips = payload.get("lan_ips")
+    if isinstance(raw_lan_ips, list):
+        for entry in raw_lan_ips:
+            addr = entry.get("address") if isinstance(entry, dict) else entry
+            if not isinstance(addr, str):
+                continue
+            addr = addr.strip()
+            try:
+                ip_obj = ipaddress.ip_address(addr)
+                if ip_obj.version == 4 and not ip_obj.is_loopback and not ip_obj.is_link_local:
+                    if addr not in valid_ips:
+                        valid_ips.append(addr)
+            except ValueError:
+                continue
+
+    local_ip = valid_ips[0] if valid_ips else get_local_ip()
+    if local_ip not in valid_ips:
+        valid_ips.insert(0, local_ip)
 
     format_meta = _resolve_format_meta(tool)
     allowed_exts = payload.get("allowed_exts") or format_meta["allowed_exts"]
@@ -408,11 +435,17 @@ async def create_session(request: Request, tool: Optional[str] = "images-pdf", t
         "job_filename": "",
     }
 
-    url = f"http://{local_ip}:{port}/mobile-upload?session={session_id}&tool={tool}&t={int(time.time()*1000)}"
+    ts = int(time.time() * 1000)
+    network_urls = [
+        f"http://{ip}:{port}/mobile-upload?session={session_id}&tool={tool}&t={ts}"
+        for ip in valid_ips
+    ]
+    url = network_urls[0]
 
     return {
         "session_id": session_id,
         "url": url,
+        "network_urls": network_urls,
         "local_ip": local_ip,
         "port": port,
         "status": "waiting",
@@ -1214,10 +1247,9 @@ async def serve_mobile_upload_page(session: str = "", tool: str = "images-pdf"):
             <line x1="12" y1="3" x2="12" y2="15"/>
           </svg>
         </span>
-        <span class="drop-main-text" id="drop-main-text">Select files to send</span>
-        <span class="drop-browse" id="drop-sub-text">Browse files from your phone</span>
+        <span class="drop-main-text" id="drop-main-text">Tap to select files</span>
+        <span class="drop-browse" id="drop-sub-text">Browse from your phone</span>
         <span class="drop-format-hint" id="drop-format-hint" style="display:none"></span>
-        <span class="drop-private">Your files will be sent to your desktop ToolCEO.</span>
 
         <!-- Loaded State: Thumbnail Strip inside Drop Zone (mirrors desktop) -->
         <div class="dz-jpg-thumb-strip" id="mobile-thumb-strip" style="display: none;"></div>

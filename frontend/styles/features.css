@@ -1,0 +1,173 @@
+/* Optional Features page: same responsive card system as Modules. */
+
+#dashboard-panel.features-active .dash-columns,
+#dashboard-panel.features-active .features-strip {
+  display: none !important;
+}
+
+#dashboard-panel.features-active #explore-section {
+  min-width: 0;
+  width: 100%;
+}
+
+.feature-page-header {
+  align-items: center;
+  margin-bottom: clamp(16px, 2vw, 24px);
+}
+
+.feature-page-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.feature-page-subtitle {
+  color: var(--text-muted);
+  font-size: var(--fs-caption);
+  line-height: 1.4;
+}
+
+.phone-feature-page-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  color: #38BDF8;
+  background: rgba(56, 189, 248, .12);
+}
+
+.feature-grid {
+  align-items: stretch;
+}
+
+.phone-feature-card {
+  min-width: 0;
+  min-height: 340px;
+  padding: clamp(16px, 1.5vw, 21px);
+  gap: 8px;
+}
+
+.phone-feature-topline {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 3px;
+}
+
+.phone-feature-icon {
+  width: 44px;
+  height: 44px;
+  border: 1px solid rgba(56, 189, 248, .18);
+  box-shadow: inset 0 1px rgba(255,255,255,.035);
+}
+
+.phone-feature-card .mod-card-name {
+  margin: 1px 0 0;
+}
+
+.phone-feature-card .mod-card-size {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+}
+
+.phone-feature-card .mod-card-size span { color: var(--text-dim, #64748b); }
+
+.phone-feature-description {
+  margin: 3px 0 1px;
+  color: var(--text-secondary, #cbd5e1);
+  font-size: var(--fs-subtitle);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.phone-feature-details {
+  margin-top: 4px;
+  gap: 5px;
+}
+
+.phone-feature-details li {
+  white-space: normal;
+  overflow: visible;
+  text-overflow: clip;
+  line-height: 1.45;
+}
+
+.phone-feature-approval {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 9px 10px;
+  border: 1px solid rgba(56,189,248,.14);
+  border-radius: 9px;
+  color: var(--text-muted);
+  background: rgba(56,189,248,.055);
+  font-size: var(--fs-caption);
+  line-height: 1.45;
+}
+
+.phone-feature-approval svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: #38BDF8;
+}
+
+.phone-feature-actions {
+  flex-wrap: wrap;
+  row-gap: 7px;
+}
+
+.phone-feature-actions .mod-card-btn { max-width: 100%; }
+.feature-remove-btn { margin-left: auto; }
+
+.feature-progress {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: 3px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.feature-progress-track {
+  height: 5px;
+  flex: 1;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255,255,255,.08);
+}
+
+.feature-progress-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(90deg, #38BDF8, #00E5C0);
+  transition: width 180ms ease;
+}
+
+.feature-error {
+  padding: 8px 10px;
+  border: 1px solid rgba(251,113,133,.22);
+  border-radius: 8px;
+  color: #FDA4AF;
+  background: rgba(244,63,94,.08);
+  font-size: var(--fs-caption);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 520px) {
+  .feature-page-header { align-items: flex-start; }
+  .phone-feature-card { min-height: 0; }
+  .phone-feature-actions .mod-card-btn { flex: 1 1 auto; justify-content: center; }
+}

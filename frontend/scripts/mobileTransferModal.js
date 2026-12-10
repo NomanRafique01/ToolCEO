@@ -13,6 +13,9 @@ import { bindMirrorSession, unbindMirrorSession, setDesktopClearNotifySuppressed
 let _activeSessionId = null;
 let _pollTimer = null;
 let _activeMobileUrl = null;
+let _networkQrUrls = [];
+let _networkQrIndex = 0;
+let _networkQrTimer = null;
 let _connectedNotified = false;
 let _activeToolLabel = null;
 let _pairedToolId = null;
@@ -116,6 +119,38 @@ function _guardToolSwitch(nextTool, currentTool) {
 }
 
 setToolSwitchGuard(_guardToolSwitch);
+
+function _networkQrWaitingText() {
+  if (_networkQrUrls.length < 2) return 'Waiting for phone to scan…';
+  const current = _networkQrUrls[_networkQrIndex];
+  let host = '';
+  try { host = new URL(current).hostname; } catch (_) {}
+  return `Scan QR · Trying network ${_networkQrIndex + 1}/${_networkQrUrls.length}${host ? ` (${host})` : ''}`;
+}
+
+function _stopNetworkQrRotation() {
+  if (_networkQrTimer) clearInterval(_networkQrTimer);
+  _networkQrTimer = null;
+}
+
+function _startNetworkQrRotation(qrImg, statusText) {
+  _stopNetworkQrRotation();
+  if (_networkQrUrls.length < 2) return;
+  _networkQrTimer = setInterval(async () => {
+    if (!_activeSessionId || _connectedNotified || !qrImg?.isConnected) {
+      _stopNetworkQrRotation();
+      return;
+    }
+    _networkQrIndex = (_networkQrIndex + 1) % _networkQrUrls.length;
+    _activeMobileUrl = _networkQrUrls[_networkQrIndex];
+    try {
+      const qr = await window.toolceo?.generateQrCode?.(_activeMobileUrl, { width: 190, margin: 1 });
+      if (!qr?.ok || !qrImg.isConnected) return;
+      qrImg.src = qr.dataUrl;
+      if (statusText) statusText.textContent = _networkQrWaitingText();
+    } catch (_) {}
+  }, 8000);
+}
 
 // Selecting another tool (or clearing the selection) must tear the QR panel
 // down: its dz-has-phone-transfer class hides the dropzone's default contents,
@@ -272,6 +307,7 @@ export async function openMobileTransferModal() {
     const backendUrl = window.TOOLCEO_BACKEND_URL || 'http://127.0.0.1:8765';
     const formatMeta = getToolFormatMeta(tool);
     const toolOpts = _deriveToolOptions(tool);
+    const lanInterfaces = await (window.toolceo?.getNetworkIps?.() || Promise.resolve([])).catch(() => []);
     const res = await _fetchBackendWithRetry(`${backendUrl}/api/mobile/session/create`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -293,6 +329,7 @@ export async function openMobileTransferModal() {
         accept_attr: formatMeta.accept_attr,
         format_label: formatMeta.format_label,
         allows_camera: formatMeta.allows_camera,
+        lan_ips: lanInterfaces,
       }),
     });
 
@@ -302,7 +339,14 @@ export async function openMobileTransferModal() {
     }
     const sessionData = await res.json();
     _activeSessionId = sessionData.session_id;
-    _activeMobileUrl = sessionData.url;
+    _networkQrUrls = Array.isArray(sessionData.network_urls) && sessionData.network_urls.length
+      ? sessionData.network_urls
+      : [sessionData.url];
+    _networkQrIndex = 0;
+    _activeMobileUrl = _networkQrUrls[0] || sessionData.url;
+
+    const gateway = await window.toolceo?.checkPhoneTransferGateway?.(_activeSessionId);
+    if (gateway && !gateway.ok) throw new Error(gateway.error || 'Phone Transfer gateway is unavailable.');
 
     // Bind this session so any tool job is automatically mirrored to the phone
     bindMirrorSession(_activeSessionId, tool.id || null);
@@ -330,7 +374,7 @@ export async function openMobileTransferModal() {
       qrImg.onload = () => {
         if (qrLoader) qrLoader.style.display = 'none';
         qrImg.style.display = 'block';
-        if (statusText) statusText.textContent = 'Waiting for phone to scan…';
+        if (statusText) statusText.textContent = _networkQrWaitingText();
       };
       qrImg.onerror = () => {
         if (qrLoader) {
@@ -349,8 +393,9 @@ export async function openMobileTransferModal() {
       if (qrImg.complete && qrImg.naturalWidth > 0) {
         if (qrLoader) qrLoader.style.display = 'none';
         qrImg.style.display = 'block';
-        if (statusText) statusText.textContent = 'Waiting for phone to scan…';
+        if (statusText) statusText.textContent = _networkQrWaitingText();
       }
+      _startNetworkQrRotation(qrImg, statusText);
     }
 
     // Start polling
@@ -358,6 +403,17 @@ export async function openMobileTransferModal() {
 
   } catch (err) {
     console.error('[mobile-transfer]', err);
+    _stopNetworkQrRotation();
+    if (_activeSessionId) {
+      const sessionId = _activeSessionId;
+      const backendUrl = window.TOOLCEO_BACKEND_URL || 'http://127.0.0.1:8765';
+      fetch(`${backendUrl}/api/mobile/session/${sessionId}`, { method: 'DELETE' }).catch(() => {});
+      _activeSessionId = null;
+      _activeMobileUrl = null;
+      _networkQrUrls = [];
+      _networkQrIndex = 0;
+      unbindMirrorSession();
+    }
     const statusText = document.getElementById('dz-phone-status-text');
     const qrLoader = document.getElementById('dz-phone-qr-loader');
     if (qrLoader) {
@@ -709,16 +765,22 @@ export function notifyPhoneSelectRequired() {
 }
 
 function _ensureConnectedBadge(mode = 'connected') {
-  let host = document.querySelector('.hero-header-right');
+  const header = document.querySelector('.hero-card-header');
+  if (!header) return;
+
+  let host = header.querySelector('.hero-header-right');
   if (!host) {
-    const header = document.querySelector('.hero-card-header');
-    if (header) {
-      host = document.createElement('div');
-      host.className = 'hero-header-right';
-      header.appendChild(host);
-    }
+    host = document.createElement('div');
+    host.className = 'hero-header-right';
+    header.appendChild(host);
   }
-  if (!host) return;
+
+  // Keep the tool badge (.hero-hint) anchored at the right end of .hero-header-right
+  // so adding phone status + disconnect controls never displaces it into the middle.
+  const heroHint = header.querySelector('.hero-hint');
+  if (heroHint && heroHint.parentElement !== host) {
+    host.appendChild(heroHint);
+  }
 
   document.getElementById('drop-zone')?.querySelector('#dz-phone-live-badge')?.remove();
   document.getElementById('drop-zone')?.querySelector('#dz-phone-disconnect-btn')?.remove();
@@ -729,7 +791,7 @@ function _ensureConnectedBadge(mode = 'connected') {
     badge?.remove();
     disconnectBtn?.remove();
 
-    host.insertAdjacentHTML('beforeend', `
+    const controlsHtml = `
       <div class="dz-phone-live-badge" id="dz-phone-live-badge" role="status" aria-live="polite">
         <span class="dz-phone-status-dot"></span>
         <span class="dz-phone-live-label">Connected with Phone</span>
@@ -741,7 +803,12 @@ function _ensureConnectedBadge(mode = 'connected') {
         </svg>
         <span>Disconnect</span>
       </button>
-    `);
+    `;
+    if (heroHint && heroHint.parentElement === host) {
+      heroHint.insertAdjacentHTML('beforebegin', controlsHtml);
+    } else {
+      host.insertAdjacentHTML('beforeend', controlsHtml);
+    }
     badge = document.getElementById('dz-phone-live-badge');
     disconnectBtn = document.getElementById('dz-phone-disconnect-btn');
     badge?.addEventListener('click', (e) => e.stopPropagation());
@@ -751,8 +818,9 @@ function _ensureConnectedBadge(mode = 'connected') {
       closeMobileTransferModal();
     });
   }
-  if (badge && badge.parentElement !== host) host.appendChild(badge);
-  if (disconnectBtn && disconnectBtn.parentElement !== host) host.appendChild(disconnectBtn);
+  if (heroHint && heroHint.parentElement === host) {
+    host.appendChild(heroHint);
+  }
 
   const tool = getActiveTool();
   if (tool?.color) _applyToolAccent(tool.color);
@@ -787,12 +855,20 @@ export function closeMobileTransferModal({ silent = false, notice, detail } = {}
   }
   document.getElementById('dz-phone-live-badge')?.remove();
   document.getElementById('dz-phone-disconnect-btn')?.remove();
+  const header = document.querySelector('.hero-card-header');
+  const host = header?.querySelector('.hero-header-right');
+  if (host) {
+    const heroHint = host.querySelector('.hero-hint');
+    if (heroHint) header.appendChild(heroHint);
+    if (!host.children.length) host.remove();
+  }
   _clearToolAccent();
 
   if (_pollTimer) {
     clearInterval(_pollTimer);
     _pollTimer = null;
   }
+  _stopNetworkQrRotation();
 
   if (!silent && !suppress) {
     if (notice) {
@@ -817,6 +893,8 @@ export function closeMobileTransferModal({ silent = false, notice, detail } = {}
 
   _activeSessionId = null;
   _activeMobileUrl = null;
+  _networkQrUrls = [];
+  _networkQrIndex = 0;
   _connectedNotified = false;
   _activeToolLabel = null;
   _pairedToolId = null;
@@ -1021,6 +1099,7 @@ function _startPolling(backendUrl, sessionId) {
         _revealDropZoneWhilePaired('uploading');
         showPhoneReceiveProgress(data.transfer_progress || 0, _mobileFormatLabel(getActiveTool()));
       } else if (data.status === 'connected' || data.picking) {
+        _stopNetworkQrRotation();
         clearPhoneReceiveProgress();
         _revealDropZoneWhilePaired('connected');
         if (!_connectedNotified) {

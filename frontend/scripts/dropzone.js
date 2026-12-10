@@ -2197,8 +2197,15 @@ export function initDropZone() {
   // ── From Phone Button Click ───────────────────────────────────────────────
   const phoneBtn = document.getElementById('dz-phone-btn');
   if (phoneBtn) {
+    window.toolceo?.isPhoneTransferInstalled?.().then((installed) => {
+      phoneBtn.hidden = !installed;
+    }).catch(() => { phoneBtn.hidden = true; });
+    window.toolceo?.onPhoneTransferInstalledChanged?.((installed) => {
+      phoneBtn.hidden = !installed;
+    });
     phoneBtn.addEventListener('click', (e) => {
       e.stopPropagation();
+      if (phoneBtn.hidden) return;
       const tool = getActiveTool();
       if (!tool) {
         showNoToolWarning();

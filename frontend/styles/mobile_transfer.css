@@ -17,6 +17,8 @@
   margin-top: 0;
 }
 
+#dz-phone-btn[hidden] { display: none !important; }
+
 /* ── "From Phone" Button — Premium Refinement ── */
 .dz-phone-btn {
   display: inline-flex;
@@ -220,19 +222,28 @@
    CONNECTED BADGE (Hero Header)
    ═══════════════════════════════════════════════════════════════════════════ */
 
+.hero-header-right {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
 .dz-phone-live-badge {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 7px;
   width: auto;
   min-width: auto;
-  height: 34px;
-  background: var(--bg-card, #122a27);
-  border: 1px solid var(--border, rgba(45, 85, 78, 0.35));
+  height: 28px;
+  background: color-mix(in srgb, var(--status-success, #10B981) 10%, var(--bg-surface, #0e2220));
+  border: 1px solid color-mix(in srgb, var(--status-success, #10B981) 28%, var(--border, rgba(45, 85, 78, 0.35)));
   color: var(--text-primary, #EDECE8);
-  padding: 0 12px;
-  border-radius: 8px;
+  padding: 0 11px;
+  border-radius: 20px;
   font-size: var(--fs-caption, 11px);
   font-weight: var(--fw-medium, 500);
   line-height: 1;
@@ -240,7 +251,7 @@
   z-index: 8;
   pointer-events: auto;
   user-select: none;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--specular-top, inset 0 1px 0 rgba(255, 255, 255, 0.05)), 0 1px 3px rgba(0, 0, 0, 0.2);
   transition: border-color var(--duration-fast, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
               color var(--duration-fast, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
               background var(--duration-fast, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
@@ -256,16 +267,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   width: auto;
   min-width: auto;
-  height: 34px;
-  padding: 0 12px;
-  border-radius: 8px;
-  background: rgba(239, 68, 68, 0.12);
-  background: color-mix(in srgb, var(--status-danger, #EF4444) 14%, var(--bg-card, #122a27));
-  border: 1px solid rgba(239, 68, 68, 0.35);
-  color: #F87171;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--tool-accent, var(--dz-color, #00E5C0)) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--tool-accent, var(--dz-color, #00E5C0)) 34%, transparent);
+  color: var(--tool-accent, var(--dz-color, #00E5C0));
   font-family: inherit;
   font-size: var(--fs-caption, 11px);
   font-weight: var(--fw-medium, 500);
@@ -275,7 +285,7 @@
   cursor: pointer;
   user-select: none;
   z-index: 8;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--tool-accent, var(--dz-color, #00E5C0)) 14%, transparent);
   transition: border-color var(--duration-fast, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
               color var(--duration-fast, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
               background var(--duration-fast, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)),
@@ -290,10 +300,10 @@
 }
 
 .dz-phone-disconnect-btn:hover {
-  background: color-mix(in srgb, var(--status-danger, #EF4444) 24%, var(--bg-card, #122a27));
-  border-color: rgba(239, 68, 68, 0.65);
-  color: #FFFFFF;
-  box-shadow: 0 2px 8px rgba(239, 68, 68, 0.25);
+  background: color-mix(in srgb, var(--tool-accent, var(--dz-color, #00E5C0)) 20%, transparent);
+  border-color: color-mix(in srgb, var(--tool-accent, var(--dz-color, #00E5C0)) 52%, transparent);
+  color: var(--tool-accent, var(--dz-color, #00E5C0));
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--tool-accent, var(--dz-color, #00E5C0)) 22%, transparent);
 }
 
 .dz-phone-disconnect-btn:hover svg {
@@ -302,11 +312,11 @@
 
 .dz-phone-disconnect-btn:active {
   transform: scale(0.97);
-  background: color-mix(in srgb, var(--status-danger, #EF4444) 30%, var(--bg-card, #122a27));
+  background: color-mix(in srgb, var(--tool-accent, var(--dz-color, #00E5C0)) 26%, transparent);
 }
 
 .dz-phone-disconnect-btn:focus-visible {
-  outline: 2px solid rgba(239, 68, 68, 0.6);
+  outline: 2px solid color-mix(in srgb, var(--tool-accent, var(--dz-color, #00E5C0)) 65%, transparent);
   outline-offset: 2px;
 }
 
