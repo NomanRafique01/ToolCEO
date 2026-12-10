@@ -37,7 +37,9 @@
   opacity: 0;
   transform: translateY(8px);
   transition: opacity 300ms ease, transform 300ms ease;
-  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--rotate-color) 12%, transparent),
+    0 16px 40px rgba(0, 0, 0, 0.45);
 }
 
 .rotate-viewer.rotate-viewer--visible {
@@ -61,7 +63,9 @@ body.has-rotate-viewer .features-strip {
   padding: 14px 18px;
   background: rgba(15, 45, 41, 0.96);
   border-bottom: 1px solid color-mix(in srgb, var(--rotate-color) 25%, var(--border, #1A3D38));
+  border-radius: 11px 11px 0 0;
   backdrop-filter: blur(12px);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--rotate-color) 8%, transparent);
 }
 
 .rotate-topbar-row {
@@ -147,7 +151,7 @@ body.has-rotate-viewer .features-strip {
   display: flex;
   align-items: center;
   width: 100%;
-  max-width: 360px;
+  max-width: 300px;
   gap: 6px;
 }
 
