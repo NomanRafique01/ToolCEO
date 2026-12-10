@@ -244,6 +244,32 @@ body.has-wm-viewer .features-strip {
   min-height: 0;
 }
 
+.wm-canvas-scroll {
+  width: 100%;
+  height: 100%;
+  flex: 1;
+  overflow: auto;
+  padding: 16px 20px 28px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.wm-canvas-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.wm-canvas-scroll::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.22);
+}
+
+.wm-canvas-scroll::-webkit-scrollbar-thumb {
+  background: rgba(0, 196, 167, 0.36);
+  border-radius: 99px;
+}
+
 .wm-frame-container {
   position: relative;
   background: #FFFFFF;
@@ -976,6 +1002,10 @@ body.has-wm-viewer .features-strip {
     border-bottom: 1px solid var(--wm-border);
     min-height: 360px;
     justify-content: center;
+  }
+
+  .wm-canvas-scroll {
+    min-height: 70vh;
   }
 
   .wm-hd-img {
