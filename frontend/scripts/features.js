@@ -74,7 +74,7 @@ function _renderCard(grid, status) {
       </div>
       <h2 class="mod-card-name" id="phone-feature-title">Phone Transfer</h2>
       <div class="mod-card-size">~18 MB</div>
-      <p class="phone-feature-description">Send photos and files from your phone directly into the ToolCEO tool you’re using.</p>
+      <p class="phone-feature-description">Transfer files from your phone straight into the active tool over local Wi-Fi.</p>
       <ul class="mod-card-unlocks phone-feature-details">
         <li>Pair with a QR code on the same local network</li>
         <li>Upload directly to the active ToolCEO tool</li>
