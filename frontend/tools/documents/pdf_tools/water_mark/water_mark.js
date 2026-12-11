@@ -296,6 +296,9 @@ function _wireAllWatermarkDrag(viewer) {
   let dragging = false;
   let rotating = false;
   let activeOverlay = null;
+  let rotateCenter = null;
+  let lastPointerAngle = 0;
+  let continuousAngle = _opts.angle || 0;
 
   function _setPosFromClient(clientX, clientY, overlay, pageContainer) {
     if (!pageContainer) return;
@@ -314,13 +317,39 @@ function _wireAllWatermarkDrag(viewer) {
     });
   }
 
-  function _setAngleFromClient(clientX, clientY, overlay) {
+  function _getOverlayCenter(overlay, pageContainer) {
+    const container = pageContainer || overlay?.closest?.('.wm-page-container');
+    if (container) {
+      const pRect = container.getBoundingClientRect();
+      if (pRect.width && pRect.height) {
+        return {
+          cx: pRect.left + (_opts.x_pct / 100) * pRect.width,
+          cy: pRect.top + (_opts.y_pct / 100) * pRect.height,
+        };
+      }
+    }
     const rect = overlay.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const angle = Math.atan2(clientY - cy, clientX - cx) * (180 / Math.PI);
-    _opts.angle = parseFloat(angle.toFixed(1));
+    return {
+      cx: rect.left + rect.width / 2,
+      cy: rect.top + rect.height / 2,
+    };
+  }
+
+  function _beginRotate(clientX, clientY, overlay, pageContainer) {
+    rotateCenter = _getOverlayCenter(overlay, pageContainer);
+    lastPointerAngle = Math.atan2(clientY - rotateCenter.cy, clientX - rotateCenter.cx) * (180 / Math.PI);
+    continuousAngle = Number.isFinite(_opts.angle) ? _opts.angle : 0;
+  }
+
+  function _setAngleFromClient(clientX, clientY, overlay) {
+    const center = rotateCenter || _getOverlayCenter(overlay);
+    const curAngle = Math.atan2(clientY - center.cy, clientX - center.cx) * (180 / Math.PI);
+    let delta = curAngle - lastPointerAngle;
+    while (delta > 180) delta -= 360;
+    while (delta < -180) delta += 360;
+    lastPointerAngle = curAngle;
+    continuousAngle += delta;
+    _opts.angle = parseFloat(continuousAngle.toFixed(1));
     _syncAllWatermarks(viewer);
   }
 
@@ -334,7 +363,7 @@ function _wireAllWatermarkDrag(viewer) {
         rotating = true;
         activeOverlay = overlay;
         overlay.classList.add('rotating');
-        _setAngleFromClient(e.clientX, e.clientY, overlay);
+        _beginRotate(e.clientX, e.clientY, overlay, pageContainer);
         e.preventDefault();
         e.stopPropagation();
       } else {
@@ -351,7 +380,7 @@ function _wireAllWatermarkDrag(viewer) {
         rotating = true;
         activeOverlay = overlay;
         overlay.classList.add('rotating');
-        _setAngleFromClient(t.clientX, t.clientY, overlay);
+        _beginRotate(t.clientX, t.clientY, overlay, pageContainer);
         e.preventDefault();
         e.stopPropagation();
       } else {
@@ -558,11 +587,6 @@ function _buildViewerHTML() {
       </div>
       <div class="wm-topbar-actions">
         <button class="wm-apply-btn" type="button" id="wm-apply-btn">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
-            <polyline points="17 21 17 13 7 13 7 21"/>
-            <polyline points="7 3 7 8 15 8"/>
-          </svg>
           Apply &amp; Save
         </button>
       </div>

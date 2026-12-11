@@ -272,7 +272,7 @@ let _restoreGuardUntil = 0;
 const ENDPOINT_MAP = {
   // PDF Tools
   merge: { url: `${BACKEND}/api/pdf/merge`, multi: true },
-  'add-pages': { url: `${BACKEND}/api/pdf/add-pages/apply`, multi: true },
+  'add-pages': { url: `${BACKEND}/api/pdf/add-pages/number`, multi: false },
   split: { url: `${BACKEND}/api/pdf/split`, multi: false },
   compress: { url: `${BACKEND}/api/pdf/compress`, multi: false },
   rotate: { url: `${BACKEND}/api/pdf/rotate`, multi: false },
@@ -600,6 +600,16 @@ function _updateDropZone(tool) {
   // ── RESET ──────────────────────────────────────────────────────────────────
   const pasteButton = document.getElementById('dz-paste-btn');
   if (pasteButton) pasteButton.style.display = '';
+
+  // Hide "From Phone" button for Long Screen Shot tool (desktop-only tool)
+  const phoneButton = document.getElementById('dz-phone-btn');
+  if (phoneButton) {
+    if (tool && tool.id === 'long-screen-shot') {
+      phoneButton.style.display = 'none';
+    } else {
+      phoneButton.style.display = '';
+    }
+  }
 
   if (!tool) {
     _resetZoneContent(zone);
@@ -1186,7 +1196,7 @@ function _buildRingWrap(color, pct, label, indeterminate, toolId) {
     : `${_RING_CIRC} ${_RING_CIRC}`;
 
   const wrap = document.createElement('div');
-  wrap.className = 'dz-progress-wrap';
+  wrap.className = `dz-progress-wrap${indeterminate ? ' dz-scan-active' : ''}`;
   const owner = toolId || getActiveTool()?.id;
   if (owner) wrap.dataset.toolId = owner;
   // Set ring colour as CSS var so the SVG filter + glow use it
@@ -1302,10 +1312,14 @@ function _showScanProgress(zone, color, toolId) {
   const activeTool = getActiveTool();
   if (!activeTool) return;
   if (toolId && activeTool.id !== toolId) return;
+  if (!zone) return;
+
+  const owner = toolId || activeTool.id;
+  const existingScan = zone.querySelector('.dz-progress-wrap.dz-scan-active');
+  if (existingScan && existingScan.dataset.toolId === owner) return existingScan;
 
   _resetZoneContent(zone);
   zone.classList.add('dz-state-scanning');
-  const owner = toolId || activeTool?.id;
   const wrap = _buildRingWrap(color, 0, 'Scanning', true, owner);
   zone.appendChild(wrap);
   _wireDzCancelBtn(wrap, zone);

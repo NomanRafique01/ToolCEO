@@ -7,9 +7,9 @@
 
 import { pushNotification } from '../../../../scripts/notificationStore.js';
 import { getActiveTool, setBgJob, getBgJob, syncBgJobBar, clearBgJob } from '../../../../scripts/toolstate.js';
-import { showProgress, updateProgress, showDownloadBlobCard, showError, resetZoneContent } from '../../../shared/progress.js';
+import { showScanProgress, showProgress, updateProgress, showDownloadBlobCard, showError, resetZoneContent } from '../../../shared/progress.js';
 import { buildConversionMeta } from '../../../../scripts/historyTracker.js';
-import { ensurePdfJs, loadPdfDocument } from '../../../shared/pdfRenderer.js';
+import { ensurePdfJs, loadPdfDocument, yieldToMain } from '../../../shared/pdfRenderer.js';
 import { closePdfPagePreview, openPdfPagePreview, isPreviewOpenFor } from '../../../shared/pdfPagePreview.js';
 
 const BACKEND = 'http://127.0.0.1:8765';
@@ -22,7 +22,13 @@ let _rotations = [];
 let _deletedPages = new Set();
 let _renderToken = 0;
 let _activeContainer = null;
-let _firstPageThumbShown = false;
+let _loadingToolId = null;
+
+document.addEventListener('progress-cancelled', (event) => {
+  if (!_loadingToolId || event.detail?.toolId !== _loadingToolId) return;
+  _loadingToolId = null;
+  if (_activeContainer) _closeViewer(_activeContainer);
+});
 
 function _escHtml(str) {
   return String(str)
@@ -187,12 +193,18 @@ function _getSwapParts(container) {
       <div class="rotate-topbar">
         <div class="rotate-topbar-row">
           <div class="rotate-topbar-left">
-            <button class="rotate-back-btn" type="button" title="Back to PDF tools">
+            <button class="rotate-back-btn" type="button" title="Back to PDF tools" data-clear-tool-files>
               <span aria-hidden="true">&larr;</span>
               <span>Back</span>
             </button>
             <div class="rotate-file-meta">
-              <span class="rotate-file-name">No PDF selected</span>
+              <div class="rotate-file-pill">
+                <svg class="rotate-file-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M4 1.5h5.5L13 5v9.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+                  <path d="M9.5 1.5V5H13" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+                </svg>
+                <span class="rotate-file-name" title="No PDF selected">No PDF selected</span>
+              </div>
               <span class="rotate-page-count">0 pages</span>
             </div>
           </div>
@@ -216,7 +228,11 @@ function _getSwapParts(container) {
       <div class="rotate-grid" role="list"></div>`;
     swap.appendChild(viewer);
 
-    viewer.querySelector('.rotate-back-btn').addEventListener('click', () => _closeViewer(container));
+    viewer.querySelector('.rotate-back-btn').addEventListener('click', () => {
+      _loadingToolId = null;
+      _closeViewer(container);
+      resetZoneContent(document.getElementById('drop-zone'));
+    });
     viewer.querySelector('[data-rotate-all="left"]').addEventListener('click', () => _rotateAll(-90, viewer));
     viewer.querySelector('[data-rotate-all="right"]').addEventListener('click', () => _rotateAll(90, viewer));
     viewer.querySelector('.rotate-save-btn').addEventListener('click', () => _applyAndSave(viewer));
@@ -308,30 +324,29 @@ function _getSwapParts(container) {
   return { swap, cardView, viewer };
 }
 
-function _showViewer(container) {
+function _showViewer(container, token) {
   const { cardView, viewer } = _getSwapParts(container);
-  if (!cardView || !viewer) return;
+  if (!cardView || !viewer) return Promise.resolve();
 
   document.body.classList.add('has-rotate-viewer');
   cardView.style.opacity = '0';
   cardView.style.transform = 'translateY(8px)';
-  setTimeout(() => {
+  return new Promise((resolve) => setTimeout(() => {
+    if (token !== _renderToken) {
+      resolve();
+      return;
+    }
     cardView.classList.add('rotate-hidden');
     viewer.classList.add('rotate-viewer--visible');
-
-    // Auto scroll `#main-content` to position the viewer at top
-    const mainContent = document.getElementById('main-content');
-    if (mainContent && viewer) {
-      const viewerTop = viewer.getBoundingClientRect().top + mainContent.scrollTop - 70;
-      mainContent.scrollTo({ top: Math.max(0, viewerTop), behavior: 'smooth' });
-    }
-  }, 300);
+    resolve();
+  }, 300));
 }
 
 function _closeViewer(container) {
   const { cardView, viewer } = _getSwapParts(container);
   if (!cardView || !viewer) return;
 
+  _loadingToolId = null;
   document.body.classList.remove('has-rotate-viewer');
   closePdfPagePreview(true);
   _renderToken += 1;
@@ -339,7 +354,6 @@ function _closeViewer(container) {
   _pdfDoc = null;
   _rotations = [];
   _deletedPages.clear();
-  _firstPageThumbShown = false;
   removeRotatePanel();
 
   viewer.classList.remove('rotate-viewer--visible');
@@ -351,7 +365,9 @@ function _closeViewer(container) {
 }
 
 function _showLoading(viewer, file) {
-  viewer.querySelector('.rotate-file-name').textContent = file.name;
+  const fileName = viewer.querySelector('.rotate-file-name');
+  fileName.textContent = file.name;
+  fileName.title = file.name;
   viewer.querySelector('.rotate-page-count').textContent = 'Loading pages...';
   viewer.querySelector('.rotate-grid').innerHTML = `
     <div class="rotate-empty-state">Preparing PDF preview...</div>`;
@@ -486,14 +502,14 @@ function _updatePageRotation(viewer, index) {
 
 function _rotatePage(index, delta, viewer) {
   if (_deletedPages.has(index)) return;
-  _rotations[index] = ((_rotations[index] || 0) + delta + 360) % 360;
+  _rotations[index] = (_rotations[index] || 0) + delta;
   _updatePageRotation(viewer, index);
 }
 
 function _rotateAll(delta, viewer) {
   _rotations = _rotations.map((value, index) => {
     if (_deletedPages.has(index)) return value;
-    return (value + delta + 360) % 360;
+    return value + delta;
   });
   _rotations.forEach((_, index) => {
     if (!_deletedPages.has(index)) {
@@ -534,20 +550,16 @@ async function _renderPage(pdfDoc, pageNumber, viewer, token) {
   }
   _updatePageRotation(viewer, pageNumber - 1);
 
-  if (pageNumber === 1 && !_firstPageThumbShown && _selectedFile) {
-    _firstPageThumbShown = true;
-    _showRotateDropzoneThumbnail(_selectedFile, '#00E5C0', canvas.toDataURL('image/jpeg', 0.95));
-  }
 }
 
 async function _renderThumbnailsQueue(viewer, token) {
   const pdfDoc = _pdfDoc;
-  if (!pdfDoc) return;
+  if (!pdfDoc) return false;
   const numPages = pdfDoc.numPages;
 
-  const BATCH_SIZE = 4;
+  const BATCH_SIZE = 2;
   for (let i = 1; i <= numPages; i += BATCH_SIZE) {
-    if (token !== _renderToken) return;
+    if (token !== _renderToken) return false;
     const batch = [];
     for (let p = i; p < i + BATCH_SIZE && p <= numPages; p += 1) {
       batch.push(
@@ -561,7 +573,19 @@ async function _renderThumbnailsQueue(viewer, token) {
       );
     }
     await Promise.all(batch);
+    await yieldToMain();
   }
+  return token === _renderToken;
+}
+
+function _scrollRotateViewerIntoView(viewer) {
+  const mainContent = document.getElementById('main-content');
+  if (!mainContent || !viewer) return;
+
+  requestAnimationFrame(() => {
+    const viewerTop = viewer.getBoundingClientRect().top + mainContent.scrollTop - 70;
+    mainContent.scrollTo({ top: Math.max(0, viewerTop), behavior: 'smooth' });
+  });
 }
 
 async function _loadPdfIntoViewer(container, file) {
@@ -574,11 +598,17 @@ async function _loadPdfIntoViewer(container, file) {
   _rotations = [];
   _deletedPages.clear();
   _activeContainer = targetContainer;
-  _firstPageThumbShown = false;
   _renderToken += 1;
   const token = _renderToken;
 
-  _showViewer(targetContainer);
+  const tool = getActiveTool();
+  const color = tool?.color || '#00E5C0';
+  const zone = document.getElementById('drop-zone');
+  _loadingToolId = tool?.id || null;
+  showScanProgress(zone, color, 'Preparing PDF pages…', tool?.id);
+
+
+
   _showLoading(viewer, file);
 
   try {
@@ -587,8 +617,9 @@ async function _loadPdfIntoViewer(container, file) {
 
     _pdfDoc = pdfDoc;
     _rotations = Array(pdfDoc.numPages).fill(0);
-    _showRotateDropzoneThumbnail(file, '#00E5C0');
-    viewer.querySelector('.rotate-file-name').textContent = file.name;
+    const fileName = viewer.querySelector('.rotate-file-name');
+    fileName.textContent = file.name;
+    fileName.title = file.name;
     _updatePageCountMeta(viewer);
     
     // Clear search input on new PDF load
@@ -596,10 +627,32 @@ async function _loadPdfIntoViewer(container, file) {
     if (searchInput) searchInput.value = '';
 
     _buildPageCards(viewer, pdfDoc.numPages);
-    _renderThumbnailsQueue(viewer, token);
+    const thumbnailsReady = await _renderThumbnailsQueue(viewer, token);
+    if (token !== _renderToken) return;
+    if (!thumbnailsReady) throw new Error('Could not finish rendering the PDF pages.');
+
+    const viewerVisible = _showViewer(targetContainer, token);
+    await viewerVisible;
+    const firstPageCanvas = viewer.querySelector('.rotate-page-card[data-page-index="0"] .rotate-thumb-stage canvas');
+    resetZoneContent(zone);
+    _showRotateDropzoneThumbnail(
+      file,
+      color,
+      firstPageCanvas ? firstPageCanvas.toDataURL('image/jpeg', 0.95) : null,
+    );
+    _loadingToolId = null;
+    await viewerVisible;
+    _scrollRotateViewerIntoView(viewer);
   } catch (err) {
+    if (token !== _renderToken) return;
     viewer.querySelector('.rotate-grid').innerHTML = `
       <div class="rotate-empty-state">Could not preview this PDF.</div>`;
+    const viewerVisible = _showViewer(targetContainer, token);
+    await viewerVisible;
+    _loadingToolId = null;
+    showError(zone, err.message || 'Could not preview this PDF.', tool?.id);
+    await viewerVisible;
+    _scrollRotateViewerIntoView(viewer);
     pushNotification({
       type: 'error',
       message: 'Could not read PDF',

@@ -473,16 +473,6 @@ function _renderQueuePanel() {
   const total   = _queue.length;
   const isMulti = total > 1;
 
-  // Output hint text
-  let outHint;
-  if (isMulti) {
-    outHint = _pdfMode === 'single'
-      ? `<strong>${total}</strong> images → <strong>1</strong> merged PDF`
-      : `<strong>${total}</strong> images → <strong>${total}</strong> PDFs packed in a .zip`;
-  } else {
-    outHint = `<strong>1</strong> image → converted <strong>.pdf</strong> file`;
-  }
-
   const extHint     = (isMulti && _pdfMode === 'individual') ? 'zip' : 'pdf';
   const defaultName = _queue.length > 0
     ? _queue[0].file.name.replace(/\.[^.]+$/, '') + '_converted'
@@ -520,22 +510,6 @@ function _renderQueuePanel() {
   panel.style.setProperty('--imgpdf-color', color);
 
   panel.innerHTML = `
-    <div class="imgpdf-header">
-      <span class="imgpdf-summary-badge">
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <rect x="1" y="2" width="6" height="6" rx="1" stroke="${color}" stroke-width="1.3"/>
-          <circle cx="3" cy="4" r="0.8" stroke="${color}" stroke-width="1"/>
-          <path d="M1 7l2-2 2 2 1-1 1 1" stroke="${color}" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
-          <path d="M7 9l2 1.5L7 12" stroke="${color}" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
-          <rect x="9" y="2" width="6" height="8" rx="1" stroke="${color}" stroke-width="1.3"/>
-          <path d="M12 2l3 3h-3V2Z" stroke="${color}" stroke-width="1.1" stroke-linejoin="round"/>
-        </svg>
-        <span class="imgpdf-summary-text" id="imgpdf-summary-text">
-          ${outHint}
-        </span>
-      </span>
-    </div>
-
     ${modeToggleHTML}
 
     <div class="imgpdf-actions">
@@ -563,15 +537,7 @@ function _renderQueuePanel() {
           b.classList.toggle('imgpdf-mode-btn--active', b.dataset.mode === _pdfMode)
         );
 
-        // Update summary text cleanly (no duplicate "42 images")
-        const summaryEl = panel.querySelector('#imgpdf-summary-text');
         const extEl     = panel.querySelector('#imgpdf-filename-ext');
-        const newHint   = isSingle
-          ? `<strong>${total}</strong> images → <strong>1</strong> merged PDF`
-          : `<strong>${total}</strong> images → <strong>${total}</strong> PDFs packed in a .zip`;
-        if (summaryEl) {
-          summaryEl.innerHTML = newHint;
-        }
         if (extEl) extEl.textContent = `.${isSingle ? 'pdf' : 'zip'}`;
 
         // Update toolbar hint
@@ -627,20 +593,7 @@ function _renderQueuePanel() {
 }
 
 function _refreshQueuePanelHint() {
-  const panel = document.getElementById('images-pdf-queue-panel');
-  if (!panel) return;
-
-  const total     = _queue.length;
-  const summaryEl = panel.querySelector('#imgpdf-summary-text');
-  if (summaryEl) {
-    if (total > 1) {
-      summaryEl.innerHTML = _pdfMode === 'single'
-        ? `<strong>${total}</strong> images → <strong>1</strong> merged PDF`
-        : `<strong>${total}</strong> images → <strong>${total}</strong> PDFs packed in a .zip`;
-    } else {
-      summaryEl.innerHTML = `<strong>1</strong> image → converted <strong>.pdf</strong> file`;
-    }
-  }
+  // Summary banner removed; kept as no-op for existing call sites.
 }
 
 // ─── ADD FILES ────────────────────────────────────────────────────────────────

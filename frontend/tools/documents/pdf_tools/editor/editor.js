@@ -8,13 +8,14 @@
 import { pushNotification } from '../../../../scripts/notificationStore.js';
 import { getActiveTool, setBgJob, getBgJob, syncBgJobBar, clearBgJob } from '../../../../scripts/toolstate.js';
 import {
+  showScanProgress,
   showProgress,
   updateProgress,
   resetZoneContent,
   showDownloadBlobCard,
   showError,
 } from '../../../shared/progress.js';
-import { ensurePdfJs, loadPdfDocument, getOfflinePdfInfo } from '../../../shared/pdfRenderer.js';
+import { ensurePdfJs, loadPdfDocument, getOfflinePdfInfo, yieldToMain } from '../../../shared/pdfRenderer.js';
 import { showConfirmModal } from '../../../shared/confirmModal.js';
 import { closePdfPagePreview, openPdfPagePreview, isPreviewOpenFor } from '../../../shared/pdfPagePreview.js';
 import {
@@ -128,6 +129,13 @@ let _pdfDoc = null;
 let _pdfLoadPromise = null;
 let _renderToken = 0;
 let _pageInitToken = 0;
+let _loadingToolId = null;
+
+document.addEventListener('progress-cancelled', (event) => {
+  if (!_loadingToolId || event.detail?.toolId !== _loadingToolId) return;
+  _loadingToolId = null;
+  removeEditorPanel();
+});
 
 function _isPdfFile(file) {
   if (!file) return false;
@@ -348,12 +356,18 @@ function _buildViewerHTML() {
     <div class="extractor-topbar editor-grid-topbar">
       <div class="extractor-topbar-row">
         <div class="extractor-topbar-left">
-          <button class="extractor-back-btn editor-back-btn" type="button" title="Back to PDF tools">
+          <button class="extractor-back-btn editor-back-btn" type="button" title="Back to PDF tools" data-clear-tool-files>
             <span aria-hidden="true">&larr;</span>
             <span>Back</span>
           </button>
           <div class="extractor-file-meta">
-            <span class="extractor-file-name">No PDF selected</span>
+            <div class="editor-file-pill">
+              <svg class="editor-file-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M4 1.5h5.5L13 5v9.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+                <path d="M9.5 1.5V5H13" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+              </svg>
+              <span class="extractor-file-name editor-file-name" title="No PDF selected">No PDF selected</span>
+            </div>
             <span class="extractor-page-count">0 pages</span>
           </div>
         </div>
@@ -478,7 +492,17 @@ function _getSwapParts(container) {
     viewer.innerHTML = _buildViewerHTML();
     swap.appendChild(viewer);
 
-    viewer.querySelector('.editor-back-btn').addEventListener('click', () => _closeViewer(container));
+    viewer.querySelector('.editor-back-btn').addEventListener('click', () => {
+      const tool = getActiveTool();
+      removeEditorPanel();
+      resetZoneContent(document.getElementById('drop-zone'));
+      if (tool) {
+        import('../../../../scripts/dropzone.js').then(({ _updateDropZoneForTool }) => {
+          if (_updateDropZoneForTool) _updateDropZoneForTool(tool);
+        }).catch(() => {});
+      }
+      document.getElementById('main-content')?.scrollTo({ top: 0, behavior: 'smooth' });
+    });
     viewer.querySelectorAll('[data-editor-save]').forEach((btn) => {
       btn.addEventListener('click', () => _saveEditedPdf(viewer));
     });
@@ -544,9 +568,9 @@ function _getSwapParts(container) {
   return { swap, cardView, viewer };
 }
 
-function _showViewer(container, color) {
+function _showViewer(container, color, token) {
   const { cardView, viewer } = _getSwapParts(container);
-  if (!cardView || !viewer) return;
+  if (!cardView || !viewer) return Promise.resolve();
 
   viewer.style.setProperty('--extractor-color', color);
   viewer.style.setProperty('--extractor-bg', `color-mix(in srgb, ${color} 11%, transparent)`);
@@ -555,16 +579,15 @@ function _showViewer(container, color) {
   document.body.classList.add('has-extractor-viewer', 'has-editor-viewer');
   cardView.style.opacity = '0';
   cardView.style.transform = 'translateY(8px)';
-  setTimeout(() => {
+  return new Promise((resolve) => setTimeout(() => {
+    if (token !== _renderToken) {
+      resolve();
+      return;
+    }
     cardView.classList.add('extractor-hidden');
     viewer.classList.add('extractor-viewer--visible');
-
-    const mainContent = document.getElementById('main-content');
-    if (mainContent) {
-      const viewerTop = viewer.getBoundingClientRect().top + mainContent.scrollTop - 70;
-      mainContent.scrollTo({ top: Math.max(0, viewerTop), behavior: 'smooth' });
-    }
-  }, 300);
+    resolve();
+  }, 300));
 }
 
 function _closeViewer(container) {
@@ -666,6 +689,10 @@ async function _openPageEditor(pageNumber, viewer) {
 function _buildPageCards(viewer, pages) {
   const grid = viewer.querySelector('.editor-page-grid');
   grid.innerHTML = '';
+  grid.classList.add('ed-grid--awaiting-pointer');
+  grid.addEventListener('pointermove', () => {
+    grid.classList.remove('ed-grid--awaiting-pointer');
+  }, { once: true });
 
   pages.forEach((page) => {
     const pageNumber = page.page_number;
@@ -843,12 +870,12 @@ async function _loadPdfJsDocument(file, viewer, token) {
 
 async function _renderThumbnailsQueue(viewer, token) {
   const pdfDoc = _pdfDoc;
-  if (!pdfDoc) return;
+  if (!pdfDoc) return false;
   const numPages = pdfDoc.numPages;
 
-  const BATCH_SIZE = 4;
+  const BATCH_SIZE = 2;
   for (let i = 1; i <= numPages; i += BATCH_SIZE) {
-    if (token !== _renderToken) return;
+    if (token !== _renderToken) return false;
     const batch = [];
     for (let p = i; p < i + BATCH_SIZE && p <= numPages; p += 1) {
       batch.push(
@@ -862,7 +889,9 @@ async function _renderThumbnailsQueue(viewer, token) {
       );
     }
     await Promise.all(batch);
+    await yieldToMain();
   }
+  return token === _renderToken;
 }
 
 async function _loadPdfIntoViewer(container, file) {
@@ -872,7 +901,8 @@ async function _loadPdfIntoViewer(container, file) {
   if (!zone) return;
 
   removeEditorPanel();
-  showProgress(zone, 10, color, 'Reading PDF offline…', tool?.id);
+  _loadingToolId = tool?.id || null;
+  showScanProgress(zone, color, 'Preparing PDF pages…', tool?.id);
   _renderToken += 1;
   const token = _renderToken;
 
@@ -885,6 +915,7 @@ async function _loadPdfIntoViewer(container, file) {
       pdfDoc: offlineInfo.pdfDoc,
     };
   } catch (offlineErr) {
+    _loadingToolId = null;
     showError(zone, `Could not read PDF: ${offlineErr.message}`, tool?.id);
     return;
   }
@@ -899,29 +930,64 @@ async function _loadPdfIntoViewer(container, file) {
   _activeContainer = container || document.getElementById('explore-section') || document.body;
   _pdfDoc = info.pdfDoc || null;
 
-  updateProgress(zone, 100, color, tool.id);
-  resetZoneContent(zone);
-  _showPdfThumbnail(zone, file, color, info.thumbnail);
-
   const { viewer: activeViewer } = _getSwapParts(_activeContainer);
-  if (!activeViewer) return;
+  if (!activeViewer) {
+    _loadingToolId = null;
+    showError(zone, 'Could not open the PDF page grid.', tool?.id);
+    return;
+  }
 
-  _showViewer(_activeContainer, color);
-  activeViewer.querySelector('.extractor-file-name').textContent = file.name;
+  const fileName = activeViewer.querySelector('.extractor-file-name');
+  fileName.textContent = file.name;
+  fileName.title = file.name;
   activeViewer.querySelector('.extractor-page-count').textContent =
     `${_pageCount} page${_pageCount === 1 ? '' : 's'} ready to edit`;
   _buildPageCards(activeViewer, _pages);
 
   _pdfLoadPromise = (_pdfDoc ? Promise.resolve(_pdfDoc) : loadPdfDocument(file))
-    .then((doc) => {
-      if (token !== _renderToken) return;
+    .then(async (doc) => {
+      if (token !== _renderToken) return false;
       _pdfDoc = doc;
-      _renderThumbnailsQueue(activeViewer, token);
+      return _renderThumbnailsQueue(activeViewer, token);
     })
-    .catch(() => {})
+    .catch((err) => {
+      if (token === _renderToken) {
+        activeViewer.querySelectorAll('.extractor-thumb-skeleton').forEach((skeleton) => {
+          const message = document.createElement('span');
+          message.className = 'extractor-empty-state';
+          message.textContent = 'Preview failed';
+          skeleton.replaceWith(message);
+        });
+        pushNotification({
+          type: 'warning',
+          message: 'PDF preview is limited',
+          detail: err.message || 'Some page previews could not be rendered.',
+        });
+      }
+      return false;
+    })
     .finally(() => {
       if (token === _renderToken) _pdfLoadPromise = null;
     });
+
+  const thumbnailsReady = await _pdfLoadPromise;
+  if (token !== _renderToken) return;
+  if (thumbnailsReady) {
+    const viewerVisible = _showViewer(_activeContainer, color, token);
+    await viewerVisible;
+    resetZoneContent(zone);
+    _showPdfThumbnail(zone, file, color, info.thumbnail);
+    _loadingToolId = null;
+    await viewerVisible;
+    _scrollToViewer(activeViewer);
+  } else {
+    const viewerVisible = _showViewer(_activeContainer, color, token);
+    await viewerVisible;
+    _loadingToolId = null;
+    showError(zone, 'Could not finish rendering the PDF pages.', tool?.id);
+    await viewerVisible;
+    _scrollToViewer(activeViewer);
+  }
 }
 
 function _defaultEditorState(viewer) {
@@ -1224,6 +1290,16 @@ function _wirePageEditor(viewer) {
   state.fabric.on('selection:created', (opt) => _onObjectSelected(viewer, opt));
   state.fabric.on('selection:updated', (opt) => _onObjectSelected(viewer, opt));
   state.fabric.on('selection:cleared', () => _onSelectionCleared(viewer));
+  state.fabric.on('mouse:down:before', (opt) => {
+    if (state.spaceDown || state.tool === 'eraser') return;
+    if (state.fabric.getActiveObject()) return;
+    const hit = _findObjectAtPoint(opt?.e);
+    if (hit && _isFabricImageObject(hit)) {
+      state.fabric.setActiveObject(hit);
+      _configureCanvasMode();
+      state.fabric.requestRenderAll();
+    }
+  });
   state.fabric.on('mouse:down', _fabricPointerDown);
   state.fabric.on('mouse:move', _fabricPointerMove);
   state.fabric.on('mouse:up', _fabricPointerUp);
@@ -1242,7 +1318,12 @@ function _wirePageEditor(viewer) {
   state.fabric.on('object:modified', () => _afterFabricChange());
   state.fabric.on('object:removed', () => _afterFabricChange());
   state.fabric.on('text:changed', () => _afterFabricChange());
-  state.canvasEl.addEventListener('wheel', _handleWheel, { passive: false });
+  (state.stage || state.canvasEl).addEventListener('wheel', _handleWheel, { passive: false });
+  window.addEventListener('mouseup', (evt) => {
+    if (state.activeShape || state.isDrawingText || state.activeHighlight || state.isErasing || state.panning) {
+      _fabricPointerUp({ e: evt });
+    }
+  });
 
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Space') {
@@ -1621,6 +1702,18 @@ function _ensureFabricCanvas(state) {
     fireRightClick: false,
     stopContextMenu: true,
   });
+  // Always clear the entire physical canvas buffer regardless of any leftover ctx transform.
+  state.fabric.clearContext = function (ctx) {
+    if (!ctx || !ctx.canvas) return;
+    const dpr = typeof this.getRetinaScaling === 'function' ? (this.getRetinaScaling() || 1) : 1;
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    ctx.restore();
+    if (ctx === this.contextContainer || ctx === this.contextTop) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+  };
   state.fabric.freeDrawingBrush = new PencilBrush(state.fabric);
   _configureActiveBrush();
   _configureCanvasMode();
@@ -1737,6 +1830,14 @@ function _fabricPointerDown(opt) {
   }
 
   const p = state.fabric.getScenePoint(evt);
+  if (state.tool !== 'eraser' && opt.target && _isFabricImageObject(opt.target)) {
+    if (state.fabric.getActiveObject() !== opt.target) {
+      state.fabric.setActiveObject(opt.target);
+      _configureCanvasMode();
+      state.fabric.requestRenderAll();
+    }
+    return;
+  }
   if (state.tool !== 'eraser' && state.fabric.getActiveObject() && opt.target) {
     return;
   }
@@ -1973,6 +2074,7 @@ function _fabricPointerUp(opt) {
       state.fabric.requestRenderAll();
 
       setTimeout(() => {
+        if (text.canvas !== state.fabric || !state.fabric.getObjects().includes(text)) return;
         text.enterEditing();
         text.selectAll();
         state.fabric.requestRenderAll();
@@ -2114,6 +2216,9 @@ function _insertImage(file) {
       scaleY: scale,
       selectable: true,
       evented: true,
+      hasControls: true,
+      hasBorders: true,
+      lockRotation: false,
       cornerColor: EDITOR_COLOR,
       borderColor: EDITOR_COLOR,
       cornerStyle: 'circle',
@@ -2143,9 +2248,7 @@ export function insertImageIntoActiveEditor(file) {
 
 function _applyRotateControl(obj) {
   if (!obj) return;
-  if (!obj.controls) {
-    obj.controls = controlsUtils.createObjectDefaultControls();
-  }
+  obj.controls = { ...(obj.controls || controlsUtils.createObjectDefaultControls()) };
   // Rotate handle at top-center
   obj.controls.mtr = new Control({
     x: 0,
@@ -2227,100 +2330,104 @@ const _ROTATE_SVG_HEAD = typeof Path2D !== 'undefined'
 
 function _renderRotateControl(ctx, left, top) {
   ctx.save();
-  ctx.translate(left, top);
+  try {
+    ctx.translate(left, top);
 
-  // Subtle 1px stem connecting to selection box
-  ctx.beginPath();
-  ctx.moveTo(0, 11);
-  ctx.lineTo(0, 28);
-  ctx.strokeStyle = EDITOR_COLOR;
-  ctx.lineWidth = 1.25;
-  ctx.stroke();
+    // Subtle 1px stem connecting to selection box
+    ctx.beginPath();
+    ctx.moveTo(0, 11);
+    ctx.lineTo(0, 28);
+    ctx.strokeStyle = EDITOR_COLOR;
+    ctx.lineWidth = 1.25;
+    ctx.stroke();
 
-  // Elevated circular handle
-  ctx.shadowColor = 'rgba(15, 23, 42, 0.25)';
-  ctx.shadowBlur = 6;
-  ctx.shadowOffsetY = 2;
-  ctx.beginPath();
-  ctx.arc(0, 0, 11, 0, Math.PI * 2);
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fill();
+    // Elevated circular handle
+    ctx.shadowColor = 'rgba(15, 23, 42, 0.25)';
+    ctx.shadowBlur = 6;
+    ctx.shadowOffsetY = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 11, 0, Math.PI * 2);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
 
-  ctx.shadowColor = 'transparent';
-  ctx.strokeStyle = EDITOR_COLOR;
-  ctx.lineWidth = 1.5;
-  ctx.stroke();
+    ctx.shadowColor = 'transparent';
+    ctx.strokeStyle = EDITOR_COLOR;
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
 
-  // Crisp 24x24 SVG rotate-cw icon scaled to fit cleanly
-  ctx.scale(0.54, 0.54);
-  ctx.translate(-12, -12);
-  ctx.strokeStyle = '#0F172A';
-  ctx.lineWidth = 2.4;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  if (_ROTATE_SVG_ARC && _ROTATE_SVG_HEAD) {
-    ctx.stroke(_ROTATE_SVG_ARC);
-    ctx.stroke(_ROTATE_SVG_HEAD);
+    // Crisp 24x24 SVG rotate-cw icon scaled to fit cleanly
+    ctx.scale(0.54, 0.54);
+    ctx.translate(-12, -12);
+    ctx.strokeStyle = '#0F172A';
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    if (_ROTATE_SVG_ARC && _ROTATE_SVG_HEAD) {
+      ctx.stroke(_ROTATE_SVG_ARC);
+      ctx.stroke(_ROTATE_SVG_HEAD);
+    }
+  } finally {
+    ctx.restore();
   }
-
-  ctx.restore();
 }
 
 function _renderDeleteControl(ctx, left, top) {
   ctx.save();
-  ctx.translate(left, top);
+  try {
+    ctx.translate(left, top);
 
-  // Drop shadow
-  ctx.shadowColor = 'rgba(0,0,0,0.5)';
-  ctx.shadowBlur = 7;
-  ctx.shadowOffsetY = 2;
+    // Drop shadow
+    ctx.shadowColor = 'rgba(0,0,0,0.5)';
+    ctx.shadowBlur = 7;
+    ctx.shadowOffsetY = 2;
 
-  // Outer circle — vivid red fill with teal ring for visibility
-  ctx.beginPath();
-  ctx.arc(0, 0, 14, 0, Math.PI * 2);
-  ctx.fillStyle = '#C0392B';
-  ctx.fill();
+    // Outer circle — vivid red fill with teal ring for visibility
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.fillStyle = '#C0392B';
+    ctx.fill();
 
-  ctx.shadowColor = 'transparent';
-  ctx.strokeStyle = '#FF6B6B';
-  ctx.lineWidth = 2;
-  ctx.stroke();
+    ctx.shadowColor = 'transparent';
+    ctx.strokeStyle = '#FF6B6B';
+    ctx.lineWidth = 2;
+    ctx.stroke();
 
-  // Trash-can icon drawn in white — lid
-  ctx.strokeStyle = '#FFFFFF';
-  ctx.lineWidth = 1.8;
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  ctx.beginPath();
-  // lid top bar
-  ctx.moveTo(-6, -5);
-  ctx.lineTo(6, -5);
-  ctx.stroke();
-  // lid handle
-  ctx.beginPath();
-  ctx.moveTo(-2, -5);
-  ctx.lineTo(-2, -7.5);
-  ctx.lineTo(2, -7.5);
-  ctx.lineTo(2, -5);
-  ctx.stroke();
-  // body
-  ctx.beginPath();
-  ctx.moveTo(-5, -4);
-  ctx.lineTo(-4, 6);
-  ctx.lineTo(4, 6);
-  ctx.lineTo(5, -4);
-  ctx.stroke();
-  // inner lines
-  ctx.beginPath();
-  ctx.moveTo(-1.5, -2);
-  ctx.lineTo(-1.5, 4);
-  ctx.stroke();
-  ctx.beginPath();
-  ctx.moveTo(1.5, -2);
-  ctx.lineTo(1.5, 4);
-  ctx.stroke();
-
-  ctx.restore();
+    // Trash-can icon drawn in white — lid
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = 1.8;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    // lid top bar
+    ctx.moveTo(-6, -5);
+    ctx.lineTo(6, -5);
+    ctx.stroke();
+    // lid handle
+    ctx.beginPath();
+    ctx.moveTo(-2, -5);
+    ctx.lineTo(-2, -7.5);
+    ctx.lineTo(2, -7.5);
+    ctx.lineTo(2, -5);
+    ctx.stroke();
+    // body
+    ctx.beginPath();
+    ctx.moveTo(-5, -4);
+    ctx.lineTo(-4, 6);
+    ctx.lineTo(4, 6);
+    ctx.lineTo(5, -4);
+    ctx.stroke();
+    // inner lines
+    ctx.beginPath();
+    ctx.moveTo(-1.5, -2);
+    ctx.lineTo(-1.5, 4);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(1.5, -2);
+    ctx.lineTo(1.5, 4);
+    ctx.stroke();
+  } finally {
+    ctx.restore();
+  }
 }
 
 function _handleWheel(evt) {
@@ -2566,6 +2673,7 @@ function _createShapeObject(a, b, tool) {
 }
 
 function _updateShapeObject(obj, a, b, tool) {
+  if (!obj) return;
   if (tool === 'rect') {
     obj.set({
       left: Math.min(a.x, b.x),
@@ -2573,6 +2681,7 @@ function _updateShapeObject(obj, a, b, tool) {
       width: Math.abs(b.x - a.x),
       height: Math.abs(b.y - a.y),
     });
+    obj.setCoords();
     return;
   }
   if (tool === 'ellipse') {
@@ -2585,18 +2694,23 @@ function _updateShapeObject(obj, a, b, tool) {
       scaleX: w / 100,
       scaleY: h / 100,
     });
+    obj.setCoords();
     return;
   }
   if (tool === 'arrow') {
     const state = _editorState;
+    if (!state?.fabric) return;
     const replacement = _makeArrow(a, b, _shapeStyle(tool));
     state.suspendHistory = true;
     state.fabric.remove(obj);
     state.fabric.add(replacement);
+    replacement.setCoords();
     state.suspendHistory = false;
     return replacement;
   }
   obj.set({ x1: a.x, y1: a.y, x2: b.x, y2: b.y });
+  obj.setDimensions?.();
+  obj.setCoords();
   return obj;
 }
 
@@ -2665,6 +2779,7 @@ function _addFabricText(p) {
   _configureCanvasMode();
   state.fabric.requestRenderAll();
   setTimeout(() => {
+    if (text.canvas !== state.fabric || !state.fabric.getObjects().includes(text)) return;
     text.enterEditing();
     text.selectAll();
     state.fabric.requestRenderAll();
@@ -2721,26 +2836,34 @@ function _currentFabricSnapshot() {
   ])));
 }
 
+let _historyLoadToken = 0;
+
 async function _loadFabricObjects(objects, token = null) {
   const state = _editorState;
   if (!state?.fabric) return;
-  state.suspendHistory = true;
-  state.fabric.discardActiveObject();
-  state.fabric.remove(...state.fabric.getObjects());
-
+  const loadToken = ++_historyLoadToken;
   const rawObjects = Array.isArray(objects) ? objects : [];
-  if (rawObjects.length) {
-    const revived = await fabricUtil.enlivenObjects(rawObjects);
-    if (token !== null && token !== _pageInitToken) { state.suspendHistory = false; return; }
-    revived.forEach((obj) => {
-      if (_isSelectableAnnotation(obj)) _applyRotateControl(obj);
-      state.fabric.add(obj);
-    });
-  }
+  const revived = rawObjects.length ? await fabricUtil.enlivenObjects(rawObjects) : [];
+  if (loadToken !== _historyLoadToken) return;
+  if (token !== null && token !== _pageInitToken) return;
 
+  state.suspendHistory = true;
+  const prevRenderOnAddRemove = state.fabric.renderOnAddRemove;
+  state.fabric.renderOnAddRemove = false;
+
+  state.fabric.discardActiveObject();
+  const existing = state.fabric.getObjects().slice();
+  if (existing.length) state.fabric.remove(...existing);
+
+  revived.forEach((obj) => {
+    if (_isSelectableAnnotation(obj)) _applyRotateControl(obj);
+    state.fabric.add(obj);
+  });
+
+  state.fabric.renderOnAddRemove = prevRenderOnAddRemove;
   state.suspendHistory = false;
   _configureCanvasMode();
-  state.fabric.requestRenderAll();
+  state.fabric.renderAll();
   _saveOverlayOnly();
   if (state.page) {
     state.page.hasEdits = _pageHasCanvasEdits();
@@ -2876,8 +2999,15 @@ function _backToGrid(viewer) {
   _saveCurrentPageEdit(viewer);
   viewer.classList.remove('editor-viewer--canvas-mode');
   viewer.querySelector('#ed-page-editor').setAttribute('aria-hidden', 'true');
+  const grid = viewer.querySelector('.editor-page-grid');
+  if (grid) {
+    grid.classList.add('ed-grid--awaiting-pointer');
+    grid.addEventListener('pointermove', () => {
+      grid.classList.remove('ed-grid--awaiting-pointer');
+    }, { once: true });
+  }
   if (pageNumber) {
-    _updateSelection(viewer, pageNumber);
+    _updateSelection(viewer, null);
     const card = viewer.querySelector(`.editor-page-card[data-page-index="${pageNumber - 1}"]`);
     if (card) {
       setTimeout(() => {
@@ -2888,6 +3018,7 @@ function _backToGrid(viewer) {
 }
 
 export function removeEditorPanel() {
+  _loadingToolId = null;
   const zone = document.getElementById('drop-zone');
   if (zone) {
     zone.querySelectorAll('.dz-editor-thumb-wrap').forEach((thumb) => thumb.remove());

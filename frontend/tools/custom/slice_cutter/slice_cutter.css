@@ -162,24 +162,27 @@
   display: flex;
   background: var(--bg-primary);
   position: relative;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(196,154,108,0.45) rgba(255,255,255,0.04);
 }
 .sc-canvas-scroll::-webkit-scrollbar {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
 }
 .sc-canvas-scroll::-webkit-scrollbar-track {
   background: rgba(255,255,255,0.03);
 }
 .sc-canvas-scroll::-webkit-scrollbar-thumb {
-  background: rgba(196,154,108,0.42);
+  background: rgba(196,154,108,0.45);
   border-radius: 999px;
   border: 2px solid transparent;
   background-clip: content-box;
 }
 .sc-canvas-scroll::-webkit-scrollbar-thumb:hover {
-  background: rgba(196,154,108,0.72);
+  background: rgba(196,154,108,0.75);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+.sc-canvas-scroll::-webkit-scrollbar-thumb:active {
+  background: #C49A6C;
   border: 2px solid transparent;
   background-clip: content-box;
 }
@@ -220,19 +223,21 @@
 
 /* ── Frame wrap + frame ──────────────────────────────────── */
 .sc-frame-wrap {
-  display: inline-flex;
+  position: relative;
+  display: block;
+  overflow: hidden;
   margin: auto;
   padding: 0;
   flex-shrink: 0;
+  border-radius: 2px;
+  box-shadow: 0 2px 20px rgba(0,0,0,0.55);
 }
 .sc-frame {
   position: relative;
-  display: inline-block;
+  display: block;
   flex-shrink: 0;
   cursor: crosshair;
   user-select: none;
-  box-shadow: 0 2px 20px rgba(0,0,0,0.55);
-  border-radius: 2px;
   background-color: #9aa1ab;
   background-image:
     linear-gradient(45deg, #c8cdd4 25%, transparent 25%),

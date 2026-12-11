@@ -32,8 +32,9 @@ const BACKEND = 'http://127.0.0.1:8765';
 const _COLOR = '#F472B6';
 const _BG    = 'rgba(244,114,182,0.15)';
 
-const _SUPPORT_TEXT =
-  'Supports offline image compression for JPG • PNG • WEBP • AVIF • SVG • BMP • TIFF • GIF • ICO • HEIC/HEIF';
+const _SUPPORTED_FORMATS = [
+  'JPG', 'PNG', 'WEBP', 'AVIF', 'SVG', 'BMP', 'TIFF', 'GIF', 'ICO', 'HEIC/HEIF',
+];
 
 const _ACCEPT =
   'image/*,.jpg,.jpeg,.png,.webp,.avif,.gif,.bmp,.dib,.tiff,.tif,.ico,.heic,.heif,.svg';
@@ -136,7 +137,7 @@ function _outputExtForFormat(format) {
 
 export function removeImageCompressorPanel({ resetQueue = true, revokePreviews = false } = {}) {
   document.getElementById('imgcmp-panel')?.remove();
-  document.getElementById('imgcmp-support-text')?.remove();
+  _removeSupportText();
 
   const zone = document.getElementById('drop-zone');
   if (zone) {
@@ -159,20 +160,40 @@ export function initImageCompressorUI() {
   _renderSupportText();
 }
 
-function _renderSupportText() {
+function _removeSupportText() {
   document.getElementById('imgcmp-support-text')?.remove();
+}
+
+function _renderSupportText() {
+  _removeSupportText();
 
   const heroCard = document.querySelector('.hero-card');
-  if (!heroCard) return;
+  if (!heroCard || _queue.length > 0) return;
 
   const tool  = getActiveTool();
   const color = tool ? (tool.color || _COLOR) : _COLOR;
 
-  const el = document.createElement('p');
+  const el = document.createElement('div');
   el.id        = 'imgcmp-support-text';
-  el.className = 'imgcmp-support-text';
+  el.className = 'imgcmp-support-card';
   el.style.setProperty('--imgcmp-color', color);
-  el.textContent = _SUPPORT_TEXT;
+
+  const pills = _SUPPORTED_FORMATS
+    .map((fmt) => `<span class="imgcmp-format-pill">${_esc(fmt)}</span>`)
+    .join('');
+
+  el.innerHTML = `
+    <span class="imgcmp-support-label">
+      <svg class="imgcmp-support-icon" width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M8 1.5L13.5 3.8V7.6C13.5 11.1 11.1 13.9 8 14.8C4.9 13.9 2.5 11.1 2.5 7.6V3.8L8 1.5Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
+        <path d="M5.6 8.1L7.2 9.7L10.5 6.4" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <span>Supported Formats</span>
+    </span>
+    <div class="imgcmp-format-list" aria-label="Supported image compression formats">
+      ${pills}
+    </div>`;
+
   heroCard.appendChild(el);
 }
 
@@ -193,6 +214,7 @@ function _renderStrip() {
     return;
   }
 
+  _removeSupportText();
   zone.classList.add('dz-has-imgcmp-thumbs');
 
   const totalBytes = _queue.reduce((sum, item) => sum + (item.file?.size || 0), 0);
@@ -219,6 +241,7 @@ function _renderStrip() {
       import('../../../scripts/mobileTransferModal.js').then(({ notifyDesktopClearAll }) => {
         notifyDesktopClearAll?.();
       }).catch(() => {});
+      _renderSupportText();
     },
   });
 
@@ -355,12 +378,6 @@ function _renderPanel() {
 
   const tool  = getActiveTool();
   const color = tool ? (tool.color || _COLOR) : _COLOR;
-  const total = _queue.length;
-  const isMulti = total > 1;
-
-  const outHint = isMulti
-    ? `${total} images → packed in a <strong>.zip</strong>`
-    : `1 image → compressed <strong>.${_outputExtForFormat(_queue[0].format)}</strong> file`;
 
   const levelBtns = _LEVELS.map((lv) => `
     <button class="imgcmp-level-btn${_level === lv.id ? ' imgcmp-level-btn--active' : ''}"
@@ -374,21 +391,6 @@ function _renderPanel() {
   panel.style.setProperty('--imgcmp-color', color);
 
   panel.innerHTML = `
-    <div class="imgcmp-panel-header">
-      <span class="imgcmp-panel-badge">
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <rect x="1" y="2" width="14" height="12" rx="2" stroke="${color}" stroke-width="1.3"/>
-          <circle cx="5.5" cy="6" r="1.3" stroke="${color}" stroke-width="1.1"/>
-          <path d="M1 12l4-4 3 3 2-2 5 4" stroke="${color}" stroke-width="1.2"
-            stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        <span class="imgcmp-panel-badge-text">
-          <strong>${total}</strong> image${total !== 1 ? 's' : ''} &nbsp;·&nbsp; ${outHint}
-        </span>
-      </span>
-      <button class="imgcmp-clear-btn" id="imgcmp-clear-btn" type="button">Clear all</button>
-    </div>
-
     <div class="imgcmp-level-row">
       <span class="imgcmp-level-label">Compression Level</span>
       <div class="imgcmp-level-toggle">${levelBtns}</div>
@@ -409,15 +411,6 @@ function _renderPanel() {
         b.classList.toggle('imgcmp-level-btn--active', b.dataset.level === _level)
       );
     });
-  });
-
-  panel.querySelector('#imgcmp-clear-btn')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    _revokeQueuePreviews();
-    _queue = [];
-    _renderStrip();
-    _renderPanel();
-    _renderSupportText();
   });
 
   panel.querySelector('#imgcmp-convert-btn')?.addEventListener('click', (e) => {
@@ -453,6 +446,8 @@ async function _addFiles(fileArray) {
   const zone = document.getElementById('drop-zone');
   const tool  = getActiveTool();
   const color = tool ? (tool.color || _COLOR) : _COLOR;
+
+  _removeSupportText();
 
   // Show scan ring while loading incoming images (first load or added batch).
   showScanProgress(zone, color, `Loading ${fresh.length} image${fresh.length !== 1 ? 's' : ''}…`);
