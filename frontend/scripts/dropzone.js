@@ -272,7 +272,7 @@ let _restoreGuardUntil = 0;
 const ENDPOINT_MAP = {
   // PDF Tools
   merge: { url: `${BACKEND}/api/pdf/merge`, multi: true },
-  'add-pages': { url: `${BACKEND}/api/pdf/add-pages/apply`, multi: true },
+  'add-pages': { url: `${BACKEND}/api/pdf/add-pages/number`, multi: false },
   split: { url: `${BACKEND}/api/pdf/split`, multi: false },
   compress: { url: `${BACKEND}/api/pdf/compress`, multi: false },
   rotate: { url: `${BACKEND}/api/pdf/rotate`, multi: false },

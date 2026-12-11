@@ -190,20 +190,21 @@ const PDF_TOOLS = [
     bg: 'rgba(0,229,192,0.15)',
     icon: EDIT_PDF_ICON,
   },
-  {
-    id: 'add-pages',
-    label: 'Add Pages to PDF',
-    desc: 'Insert blank pages or pages from other PDFs',
-    tag: 'Tool',
-    color: '#9CA3AF',
-    bg: 'rgba(156,163,175,0.14)',
-    icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
-      <rect x="5" y="1" width="9" height="10" rx="1.2" stroke="currentColor" stroke-width="1.3"/>
-      <rect x="2" y="4" width="9" height="10" rx="1.2" stroke="currentColor" stroke-width="1.3"/>
-      <path d="M4.5 9h4M6.5 7v4" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
-      <path d="M12.5 10.5v4M10.5 12.5h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
-    </svg>`,
-  },
+  // Hidden for now — re-enable when ready to expose Add Page Numbers card
+  // {
+  //   id: 'add-pages',
+  //   label: 'Add Page Numbers',
+  //   desc: 'Add page numbers, headers & footers visually',
+  //   tag: 'Tool',
+  //   color: '#9CA3AF',
+  //   bg: 'rgba(156,163,175,0.14)',
+  //   icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+  //     <rect x="5" y="1" width="9" height="10" rx="1.2" stroke="currentColor" stroke-width="1.3"/>
+  //     <rect x="2" y="4" width="9" height="10" rx="1.2" stroke="currentColor" stroke-width="1.3"/>
+  //     <path d="M4.5 9h4M6.5 7v4" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+  //     <path d="M12.5 10.5v4M10.5 12.5h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+  //   </svg>`,
+  // },
 ];
 
 // ─── PDF CONVERSION CARDS ─────────────────────────────────────────────────────
