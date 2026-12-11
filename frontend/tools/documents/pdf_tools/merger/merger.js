@@ -29,6 +29,21 @@ const BACKEND = 'http://127.0.0.1:8765';
 
 /** @type {{ file: File, pageCount: number, thumbnail: string|null }[]} */
 let _queue = [];   // ordered list of files in the merge sequence
+let _scanJobs = [];
+let _scanKeys = new Set();
+let _scanPromise = null;
+let _scanController = null;
+let _scanGeneration = 0;
+let _scanTotal = 0;
+let _scanProcessed = 0;
+
+document.addEventListener('progress-cancelled', (event) => {
+  if (event.detail?.toolId === 'merge') removeMergePanel();
+});
+
+function _mergeFileKey(file) {
+  return `${file.name}::${file.size}`;
+}
 
 // ─── HELPERS ──────────────────────────────────────────────────────────────────
 
@@ -42,11 +57,23 @@ function _escHtml(str) {
 
 /** Remove the merge queue panel (and all thumbnail slots) from the DOM. */
 export function removeMergePanel() {
+  _scanGeneration += 1;
+  _scanController?.abort();
+  _scanController = null;
+  _scanJobs = [];
+  _scanKeys.clear();
+  _scanPromise = null;
+  _scanTotal = 0;
+  _scanProcessed = 0;
+
   const panel = document.getElementById('merge-queue-panel');
   if (panel) panel.remove();
 
   const zone = document.getElementById('drop-zone');
   if (zone) {
+    const scanWrap = zone.querySelector('.dz-progress-wrap[data-tool-id="merge"]');
+    if (scanWrap?.querySelector('.dz-ring-fill--indeterminate')) scanWrap.remove();
+    zone.classList.remove('dz-state-scanning', 'dz-merge-scanning');
     const toolbar = zone.querySelector('.dz-queue-toolbar');
     if (toolbar) toolbar.remove();
     const strip = zone.querySelector('.dz-merge-thumb-strip');
@@ -68,7 +95,7 @@ export function removeMergePanel() {
  *   - remove (×) button
  * Cards are draggable for reordering.
  */
-function _renderThumbStrip() {
+function _renderThumbStrip({ progressive = false } = {}) {
   const zone = document.getElementById('drop-zone');
   if (!zone) return;
 
@@ -148,20 +175,34 @@ function _renderThumbStrip() {
     zone.appendChild(toolbar);
   }
 
-  // Scrollable Strip Container: update in-place without removing from zone
-  let strip = zone.querySelector('.dz-merge-thumb-strip');
-  if (!strip) {
-    strip = document.createElement('div');
-    strip.className = 'dz-merge-thumb-strip';
-    zone.appendChild(strip);
+  // Replace the strip node so repeated scans never stack drag listeners.
+  const previousStrip = zone.querySelector('.dz-merge-thumb-strip');
+  const strip = document.createElement('div');
+  strip.className = 'dz-merge-thumb-strip';
+  if (previousStrip) previousStrip.replaceWith(strip);
+  else zone.appendChild(strip);
+
+  if (progressive) return _renderThumbCardsAcrossFrames(strip, toolbar, color);
+
+  const cards = document.createDocumentFragment();
+  _queue.forEach((item, idx) => cards.appendChild(_buildThumbCard(item, idx, color)));
+  strip.appendChild(cards);
+  _finishThumbStrip(strip, toolbar, color);
+}
+
+async function _renderThumbCardsAcrossFrames(strip, toolbar, color) {
+  const cards = document.createDocumentFragment();
+  for (let idx = 0; idx < _queue.length; idx += 1) {
+    cards.appendChild(_buildThumbCard(_queue[idx], idx, color));
+    if ((idx + 1) % 8 === 0 && idx + 1 < _queue.length) {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    }
   }
+  strip.appendChild(cards);
+  _finishThumbStrip(strip, toolbar, color);
+}
 
-  strip.innerHTML = '';
-  _queue.forEach((item, idx) => {
-    const card = _buildThumbCard(item, idx, color);
-    strip.appendChild(card);
-  });
-
+function _finishThumbStrip(strip, toolbar, color) {
   // "Add more" card at the end of the strip
   const addBtn = document.createElement('button');
   addBtn.className = 'dz-merge-add-btn';
@@ -524,88 +565,150 @@ export async function handleMergeFilesPicked(files) {
     return;
   }
 
-  // Deduplicate: skip any file already in the queue (same name + size).
-  const _key = (f) => `${f.name}::${f.size}`;
-  const existing = new Set(_queue.map((item) => _key(item.file)));
-  const newPdfs = pdfs.filter((f) => !existing.has(_key(f)));
+  // Deduplicate against both completed files and files already being scanned.
+  const existing = new Set(_queue.map((item) => _mergeFileKey(item.file)));
+  const newPdfs = pdfs.filter((file) => {
+    const key = _mergeFileKey(file);
+    if (existing.has(key) || _scanKeys.has(key)) return false;
+    existing.add(key);
+    return true;
+  });
 
   // All picked files were already in the queue — silently ignore.
   if (newPdfs.length === 0) return;
 
-  // Show scan ring overlay while scanning incoming PDFs (first batch or added batch).
-  showScanProgress(zone, color, `Scanning ${newPdfs.length} PDFs…`, tool?.id);
+  for (const file of newPdfs) {
+    _scanKeys.add(_mergeFileKey(file));
+    _scanJobs.push(file);
+  }
+  _scanTotal += newPdfs.length;
 
-  // Process files in batches with live progress and timeouts so it never gets stuck
-  const BATCH_SIZE = 3;
-  let processed = 0;
+  if (!_scanPromise) {
+    const generation = _scanGeneration;
+    showScanProgress(zone, color, `Scanning 1 of ${_scanTotal}…`, tool?.id, { preserveContent: true });
+    zone?.classList.add('dz-merge-scanning');
+    _scanPromise = _drainMergeScanQueue(generation, zone).finally(() => {
+      if (_scanGeneration === generation) _scanPromise = null;
+    });
+  } else {
+    _updateMergeScanLabel(zone);
+  }
+
+  return _scanPromise;
+}
+
+function _updateMergeScanLabel(zone) {
+  const label = zone?.querySelector('.dz-progress-label');
+  if (label) {
+    label.textContent = `Scanning ${Math.min(_scanProcessed + 1, _scanTotal)} of ${_scanTotal}…`;
+  }
+}
+
+function _yieldScanFrame() {
+  return new Promise((resolve) => {
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(resolve);
+    else setTimeout(resolve, 0);
+  });
+}
+
+async function _scanMergeFile(file, generation) {
+  let pageCount = null;
+  let thumbnail = null;
+  const controller = new AbortController();
+  _scanController = controller;
 
   try {
-    for (let i = 0; i < newPdfs.length; i += BATCH_SIZE) {
-      const chunk = newPdfs.slice(i, i + BATCH_SIZE);
-      const label = zone ? zone.querySelector('.dz-progress-label') : null;
-      if (label) label.textContent = `Scanning ${processed + 1} of ${newPdfs.length}…`;
+    const timer = setTimeout(() => controller.abort(), 3000);
+    const fd = new FormData();
+    fd.append('file', file);
+    const res = await fetch(`${BACKEND}/api/pdf/merger/info`, {
+      method: 'POST',
+      body: fd,
+      signal: controller.signal,
+    }).catch(() => null);
+    clearTimeout(timer);
 
-      await Promise.all(chunk.map(async (file) => {
-        let pageCount = null;
-        let thumbnail = null;
+    if (res && res.ok) {
+      const data = await res.json().catch(() => null);
+      if (data) {
+        pageCount = data.page_count || null;
+        thumbnail = data.thumbnail || null;
+      }
+    }
+  } catch (_) {}
 
-        // 1. Try single backend /api/pdf/merger/info endpoint with 3s timeout
-        try {
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 3000);
-          const fd = new FormData();
-          fd.append('file', file);
-          const res = await fetch(`${BACKEND}/api/pdf/merger/info`, {
-            method: 'POST',
-            body: fd,
-            signal: controller.signal,
-          }).catch(() => null);
-          clearTimeout(timer);
+  if (generation !== _scanGeneration) {
+    if (_scanController === controller) _scanController = null;
+    return { pageCount: 1, thumbnail: null };
+  }
 
-          if (res && res.ok) {
-            const data = await res.json().catch(() => null);
-            if (data) {
-              pageCount = data.page_count || null;
-              thumbnail = data.thumbnail || null;
-            }
-          }
-        } catch (_) {}
+  if (!pageCount || !thumbnail) {
+    let timeoutId;
+    try {
+      const offlinePromise = getOfflinePdfInfo(file, 0.5);
+      const timeoutPromise = new Promise((_, reject) => {
+        timeoutId = setTimeout(() => reject(new Error('timeout')), 3000);
+      });
+      const offlineInfo = await Promise.race([offlinePromise, timeoutPromise]);
+      if (!pageCount) pageCount = offlineInfo.pageCount || 1;
+      if (!thumbnail) thumbnail = offlineInfo.thumbnail || null;
+    } catch (_) {
+    } finally {
+      clearTimeout(timeoutId);
+    }
+  }
 
-        // 2. If pageCount or thumbnail missing, fallback to offline PDF.js with 3s timeout
-        if (!pageCount || !thumbnail) {
-          try {
-            const offlinePromise = getOfflinePdfInfo(file, 0.5);
-            const timeoutPromise = new Promise((_, reject) =>
-              setTimeout(() => reject(new Error('timeout')), 3000)
-            );
-            const offlineInfo = await Promise.race([offlinePromise, timeoutPromise]);
-            if (!pageCount) pageCount = offlineInfo.pageCount || 1;
-            if (!thumbnail) thumbnail = offlineInfo.thumbnail || null;
-          } catch (_) {}
-        }
+  if (_scanController === controller) _scanController = null;
+  return { pageCount: pageCount || 1, thumbnail };
+}
 
-        // 3. Fallback defaults if all else failed
-        if (!pageCount) pageCount = 1;
+async function _drainMergeScanQueue(generation, zone) {
+  try {
+    while (generation === _scanGeneration) {
+      while (_scanJobs.length > 0 && generation === _scanGeneration) {
+        const file = _scanJobs.shift();
+        _updateMergeScanLabel(zone);
+        await _yieldScanFrame();
 
-        _queue.push({ file, pageCount, thumbnail });
-      }));
+        const info = await _scanMergeFile(file, generation);
+        if (generation !== _scanGeneration) return;
 
-      processed += chunk.length;
-      const doneLabel = zone ? zone.querySelector('.dz-progress-label') : null;
-      if (doneLabel) doneLabel.textContent = `Scanning ${Math.min(processed, newPdfs.length)} of ${newPdfs.length}…`;
+        _queue.push({ file, ...info });
+        _scanKeys.delete(_mergeFileKey(file));
+        _scanProcessed += 1;
+        const label = zone?.querySelector('.dz-progress-label');
+        if (label) label.textContent = `Scanning ${Math.min(_scanProcessed, _scanTotal)} of ${_scanTotal}…`;
+        await _yieldScanFrame();
+      }
 
-      // Yield frame so animations and DOM updates remain silky smooth
-      await new Promise((r) => setTimeout(r, 16));
+      if (generation !== _scanGeneration) return;
+
+      // Keep the spinner alive while large thumbnail queues are assembled in small frame-sized slices.
+      await _renderThumbStrip({ progressive: true });
+      if (generation !== _scanGeneration) return;
+      if (_scanJobs.length > 0) continue;
+
+      _renderMergePanel();
+      const scanWrap = zone?.querySelector('.dz-progress-wrap[data-tool-id="merge"]');
+      if (scanWrap?.querySelector('.dz-ring-fill--indeterminate')) scanWrap.remove();
+      zone?.classList.remove('dz-state-scanning', 'dz-merge-scanning');
+      _scanKeys.clear();
+      _scanTotal = 0;
+      _scanProcessed = 0;
+      return;
     }
   } catch (err) {
     console.error('PDF scanning encountered an issue:', err);
-  } finally {
-    // Remove the scan-ring overlay before rebuilding the thumbnail strip.
-    resetZoneContent(zone);
-
-    // Rebuild UI
-    _renderThumbStrip();
-    _renderMergePanel();
+    if (generation === _scanGeneration) {
+      _renderThumbStrip();
+      _renderMergePanel();
+      const scanWrap = zone?.querySelector('.dz-progress-wrap[data-tool-id="merge"]');
+      if (scanWrap?.querySelector('.dz-ring-fill--indeterminate')) scanWrap.remove();
+      zone?.classList.remove('dz-state-scanning', 'dz-merge-scanning');
+      _scanKeys.clear();
+      _scanTotal = 0;
+      _scanProcessed = 0;
+    }
   }
 }
 

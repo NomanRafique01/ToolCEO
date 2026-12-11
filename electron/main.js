@@ -1062,8 +1062,10 @@ function _validatePhoneTransferArchive(archivePath) {
   const manifestEntry = archive.getEntry('feature.json');
   if (!manifestEntry) throw new Error('The feature package has no manifest.');
   const manifest = JSON.parse(manifestEntry.getData().toString('utf8'));
+  const compatibleVersions = new Set([app.getVersion(), '2.0.2']);
   if (manifest.featureId !== 'phone-transfer' || manifest.featureVersion !== '2.0.2'
-      || !Array.isArray(manifest.appCompatibility) || !manifest.appCompatibility.includes(app.getVersion())
+      || !Array.isArray(manifest.appCompatibility)
+      || !manifest.appCompatibility.some((version) => compatibleVersions.has(version))
       || manifest.architecture !== 'x64') {
     throw new Error('This Phone Transfer package is not compatible with this ToolCEO version.');
   }
@@ -3266,20 +3268,6 @@ app.commandLine.appendSwitch('disable-http-cache');
 
 app.whenReady().then(async () => {
   try { require('qrcode'); } catch (_) {}
-  ipcMain.handle('generate-qr-code', async (_event, text, options = {}) => {
-    try {
-      const QRCode = require('qrcode');
-      const dataUrl = await QRCode.toDataURL(text, {
-        width: options.width || 256,
-        margin: options.margin !== undefined ? options.margin : 2,
-        color: { dark: options.dark || '#000000', light: options.light || '#ffffff' },
-      });
-      return { ok: true, dataUrl };
-    } catch (err) { return { ok: false, error: err.message }; }
-  });
-  ipcMain.handle('get-network-ip', () => {
-    return _getPhoneTransferNetworkInterfaces()[0]?.address || '127.0.0.1';
-  });
   ipcMain.handle('get-network-ips', () => _getPhoneTransferNetworkInterfaces());
   ipcMain.handle('phone-transfer:is-installed', () => isPhoneTransferInstalled());
   ipcMain.handle('phone-transfer:check-gateway', (_event, sessionId) => ensurePhoneTransferGateway(sessionId));
@@ -3447,7 +3435,32 @@ app.whenReady().then(async () => {
     }
     try {
       const cleanBase64 = base64Data.replace(/^data:image\/png;base64,/, '');
-      fs.writeFileSync(result.filePath, Buffer.from(cleanBase64, 'base64'));
+      const pngBuffer = Buffer.from(cleanBase64, 'base64');
+      fs.writeFileSync(result.filePath, pngBuffer);
+
+      try {
+        const recordPayload = {
+          original_filename: 'Long Screen Shot',
+          input_format: 'Screen',
+          output_filename: path.basename(result.filePath),
+          output_format: 'PNG',
+          output_path: result.filePath,
+          file_size_bytes: pngBuffer.length,
+          category: 'custom',
+          status: 'success',
+        };
+        const record = historyDb.addConversion(recordPayload);
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('conversion-recorded', {
+            ...recordPayload,
+            id: record?.id,
+            converted_at: new Date().toISOString(),
+          });
+        }
+      } catch (dbErr) {
+        console.error('[long-screenshot] Failed to record recent conversion:', dbErr);
+      }
+
       closeLongScreenshotControls(true);
       return { ok: true, filePath: result.filePath };
     } catch (error) {

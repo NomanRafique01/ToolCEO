@@ -1,129 +1,353 @@
-/* ─────────────────────────────────────────────────────────────
+/* ─────────────────────────────────────────────────────────────────────────────
    tools/documents/pdf_tools/add_pages/add_pages.css
-   Styles for the Add Pages to PDF tool panel (muted-grey theme,
-   matching the Long Screen Shot card accent #9CA3AF).
-   ───────────────────────────────────────────────────────────── */
+   Page Numbering & Header/Footer Editor — reuses Watermark (.wm-*) layout & theme.
+   ───────────────────────────────────────────────────────────────────────────── */
 
 :root {
   --ap-color: #9CA3AF;
 }
 
-/* Drop zone picks up a compact layout once the queue panel is shown */
 .drop-zone.dz-has-add-pages {
   min-height: 200px !important;
 }
 
-/* ─── PANEL ─────────────────────────────────────────────────────────────────── */
+/* ── Page Number Design Grid ───────────────────────────────────────────────── */
 
-.add-pages-panel {
-  position: relative;
-  margin: 14px 22px 18px 22px;
-  padding: 16px 18px;
-  border-radius: 14px;
-  border: 1px solid color-mix(in srgb, var(--ap-color) 26%, transparent);
-  background:
-    linear-gradient(180deg,
-      color-mix(in srgb, var(--ap-color) 8%, var(--panel-bg, #101b1a)) 0%,
-      color-mix(in srgb, var(--ap-color) 4%, var(--panel-bg, #101b1a)) 100%);
-  opacity: 0;
-  transform: translateY(6px);
-  transition: opacity 220ms ease, transform 220ms ease;
-  contain: layout style;
+.ap-design-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
 }
 
-.add-pages-panel--visible {
-  opacity: 1;
-  transform: none;
-}
-
-/* ─── SUMMARY ───────────────────────────────────────────────────────────────── */
-
-.ap-summary {
+.ap-design-btn {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-bottom: 14px;
-}
-
-.ap-summary-label {
-  display: block;
-  font-family: var(--font-mono, monospace);
-  font-size: var(--fs-subtitle, 11px);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ap-color);
-  margin-bottom: 2px;
-}
-
-.ap-summary-name {
-  display: block;
-  font-size: 13px;
-  color: var(--text-primary, #E8F0EE);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  max-width: 480px;
-}
-
-/* ─── ACTIONS ───────────────────────────────────────────────────────────────── */
-
-.ap-actions {
-  display: flex;
   align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
+  justify-content: center;
+  gap: 3px;
+  padding: 8px 6px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-muted, #94a3b8);
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+  font-family: inherit;
 }
 
-.ap-add-btn {
+.ap-design-btn:hover {
+  border-color: color-mix(in srgb, var(--ap-color) 55%, transparent);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text-primary, #e2e8f0);
+}
+
+.ap-design-btn.active {
+  border-color: var(--ap-color);
+  background: color-mix(in srgb, var(--ap-color) 16%, transparent);
+  color: var(--text-primary, #f8fafc);
+}
+
+.ap-design-preview {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.25;
+}
+
+.ap-design-preview--pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  background: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.ap-design-preview--circle {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid currentColor;
+  background: color-mix(in srgb, currentColor 12%, transparent);
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 14px;
-  border-radius: 10px;
-  border: 1px dashed color-mix(in srgb, var(--ap-color) 45%, transparent);
-  background: transparent;
-  color: var(--ap-color);
-  font-size: 12px;
-  font-family: inherit;
-  cursor: pointer;
-  transition: background 160ms ease, border-color 160ms ease;
+  justify-content: center;
 }
 
-.ap-add-btn:hover {
-  background: color-mix(in srgb, var(--ap-color) 10%, transparent);
+.ap-design-name {
+  font-size: 10px;
+  opacity: 0.78;
+}
+
+/* ── Header / Footer Theme Grid ────────────────────────────────────────────── */
+
+.ap-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ap-theme-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 7px 4px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-muted, #94a3b8);
+  font-size: 10.5px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.ap-theme-btn:hover {
+  border-color: color-mix(in srgb, var(--ap-color) 55%, transparent);
+  color: var(--text-primary, #e2e8f0);
+}
+
+.ap-theme-btn.active {
+  border-color: var(--ap-color);
+  background: color-mix(in srgb, var(--ap-color) 16%, transparent);
+  color: var(--text-primary, #f8fafc);
+}
+
+.ap-theme-mini {
+  width: 28px;
+  height: 20px;
+  border-radius: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  position: relative;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.ap-theme-mini[data-theme="classic_rule"]::before,
+.ap-theme-mini[data-theme="classic_rule"]::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.7;
+}
+.ap-theme-mini[data-theme="classic_rule"]::before { top: 4px; }
+.ap-theme-mini[data-theme="classic_rule"]::after { bottom: 4px; }
+
+.ap-theme-mini[data-theme="minimal_bar"]::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 4px;
+  height: 2px;
+  background: currentColor;
+  opacity: 0.85;
+}
+
+.ap-theme-mini[data-theme="accent_band"]::before,
+.ap-theme-mini[data-theme="accent_band"]::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: currentColor;
+  opacity: 0.35;
+}
+.ap-theme-mini[data-theme="accent_band"]::before { top: 0; }
+.ap-theme-mini[data-theme="accent_band"]::after { bottom: 0; }
+
+.ap-theme-mini[data-theme="boxed_footer"]::after {
+  content: '';
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 3px;
+  height: 5px;
+  border: 1px solid currentColor;
+  background: color-mix(in srgb, currentColor 18%, transparent);
+}
+
+.ap-theme-mini[data-theme="academic"]::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  top: 4px;
+  height: 1.5px;
+  background: currentColor;
+  opacity: 0.85;
+}
+
+/* ── Quick Position Grid ───────────────────────────────────────────────────── */
+
+.ap-pos-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.ap-pos-btn {
+  padding: 6px 4px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text-muted, #94a3b8);
+  font-size: 11px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.ap-pos-btn:hover {
+  border-color: color-mix(in srgb, var(--ap-color) 55%, transparent);
+  color: var(--text-primary, #e2e8f0);
+}
+
+.ap-pos-btn.active {
+  border-color: var(--ap-color);
+  background: color-mix(in srgb, var(--ap-color) 16%, transparent);
+  color: var(--text-primary, #f8fafc);
+}
+
+/* ── Inline Inputs & Toggle ────────────────────────────────────────────────── */
+
+.ap-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.ap-num-input {
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(0, 0, 0, 0.25);
+  color: var(--text-primary, #f1f5f9);
+  font-size: 12.5px;
+  font-family: inherit;
+  outline: none;
+}
+
+.ap-num-input:focus {
   border-color: var(--ap-color);
 }
 
-.ap-apply-btn {
-  padding: 9px 22px;
-  border-radius: 10px;
-  border: 1px solid color-mix(in srgb, var(--ap-color) 55%, transparent);
-  background: color-mix(in srgb, var(--ap-color) 16%, transparent);
-  color: var(--text-primary, #E8F0EE);
-  font-size: 13px;
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
-  transition: background 160ms ease, transform 120ms ease;
-}
-
-.ap-apply-btn:hover {
-  background: color-mix(in srgb, var(--ap-color) 26%, transparent);
-}
-
-.ap-apply-btn:active {
-  transform: scale(0.98);
-}
-
-/* ─── NOTICE ────────────────────────────────────────────────────────────────── */
-
-.ap-notice {
-  margin-top: 12px;
-  padding: 9px 12px;
-  border-radius: 9px;
-  border-left: 3px solid var(--ap-color);
-  background: color-mix(in srgb, var(--ap-color) 9%, transparent);
-  color: var(--text-muted, #7E9E99);
+.ap-checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-size: 12px;
-  line-height: 1.45;
+  color: var(--text-primary, #e2e8f0);
+  cursor: pointer;
+  user-select: none;
+}
+
+.ap-checkbox-row input {
+  accent-color: var(--ap-color);
+  width: 15px;
+  height: 15px;
+  cursor: pointer;
+}
+
+/* ── Live Canvas Overlays (Header/Footer + Draggable Page Number) ──────────── */
+
+.ap-page-wrap {
+  cursor: crosshair;
+}
+
+.ap-hf-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.ap-hf-rule-top,
+.ap-hf-rule-bot {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  height: 1px;
+}
+
+.ap-hf-rule-top { top: 5.5%; }
+.ap-hf-rule-bot { bottom: 5.5%; }
+
+.ap-hf-band-top,
+.ap-hf-band-bot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3.6%;
+}
+
+.ap-hf-band-top { top: 0; }
+.ap-hf-band-bot { bottom: 0; }
+
+.ap-hf-box-bot {
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  bottom: 1.8%;
+  height: 4.5%;
+  border: 1px solid;
+}
+
+.ap-hf-text-top,
+.ap-hf-text-bot {
+  position: absolute;
+  left: 6%;
+  max-width: 88%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1;
+}
+
+.ap-hf-text-top { top: 2.8%; }
+.ap-hf-text-bot { bottom: 2.4%; }
+
+.ap-number-overlay {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 4;
+  cursor: grab;
+  user-select: none;
+  white-space: nowrap;
+  line-height: 1.15;
+  padding: 3px 6px;
+  border-radius: 6px;
+  border: 1px dashed rgba(56, 189, 248, 0.55);
+  background: rgba(255, 255, 255, 0.08);
+  transition: box-shadow 120ms ease;
+}
+
+.ap-number-overlay:hover,
+.ap-number-overlay.is-dragging {
+  cursor: grabbing;
+  border-color: var(--ap-color);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ap-color) 30%, transparent);
+}
+
+.ap-number-overlay--pill {
+  border-style: solid;
+  border-radius: 999px;
+  padding: 4px 12px;
+}
+
+.ap-number-overlay--circle {
+  border-style: solid;
+  border-radius: 999px;
+  min-width: 28px;
+  min-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 8px;
 }

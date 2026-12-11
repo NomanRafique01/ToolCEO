@@ -59,6 +59,16 @@ body.has-editor-viewer .features-strip {
   transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease, background 160ms ease;
 }
 
+.editor-viewer .editor-page-grid.ed-grid--awaiting-pointer .editor-page-card:hover {
+  border-color: color-mix(in srgb, var(--ed-color) 16%, var(--border, #1A3D38));
+  box-shadow: none;
+  transform: none;
+}
+
+.editor-viewer .editor-page-grid.ed-grid--awaiting-pointer .pdf-page-card:hover .pdf-page-expand {
+  opacity: 0;
+}
+
 .editor-viewer .editor-page-card:hover {
   border-color: var(--ed-color);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--ed-color) 25%, transparent), 0 12px 32px rgba(0, 0, 0, 0.4);
