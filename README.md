@@ -24,9 +24,6 @@
 </p>
 
 <p align="center">
-  <a href="#download">
-    <img src="https://img.shields.io/badge/Download-Latest%20Version-00f5d4?style=for-the-badge&logo=windows&logoColor=white&labelColor=1a1a24" alt="Download latest version"/>
-  </a>
   <a href="#tool-catalog">
     <img src="https://img.shields.io/badge/Explore-172%20Tools-7209b7?style=for-the-badge&logo=toolbox&logoColor=white&labelColor=1a1a24" alt="Explore tools"/>
   </a>
@@ -66,15 +63,18 @@ Web converters force you to upload private documents to someone else's server, q
 ## Download
 
 <p align="center">
-  <a href="https://github.com/NomanRafique01/ToolCEO/releases/latest/download/ToolCEO.Setup.3.0.0.exe">
-    <img src="https://img.shields.io/badge/Download-Windows%20x64%20Installer-00f5d4?style=for-the-badge&logo=windows&logoColor=white&labelColor=1a1a24" alt="Download Windows installer"/>
+  <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v2.0.2/ToolCEO.Setup.2.0.2.exe" title="Download ToolCEO v2.0.2 (Latest Stable)">
+    <img src="assets/btn-download-v2.0.2.svg" alt="Download ToolCEO v2.0.2 (latest stable)" height="74" />
   </a>
+  &nbsp;&nbsp;
   <a href="https://github.com/NomanRafique01/ToolCEO/releases/latest">
     <img src="https://img.shields.io/badge/All%20Releases-GitHub-64748b?style=for-the-badge&logo=github&logoColor=white&labelColor=1a1a24" alt="All releases"/>
   </a>
 </p>
 
-The latest version is always available on the [releases page](https://github.com/NomanRafique01/ToolCEO/releases/latest). The Windows installer (`ToolCEO.Setup.*.exe`, ~206 MB) includes the full app with all 172 tools; optional conversion engines download on demand from inside the app.
+> **Recommended:** ToolCEO v2.0.2 is the latest stable release for Windows x64. Click the badge above to start downloading the installer.
+
+The latest version is always available on the [releases page](https://github.com/NomanRafique01/ToolCEO/releases/latest). The Windows installer (`ToolCEO.Setup.*.exe`, ~250 MB) includes the full app with all 172 tools; optional conversion engines download on demand from inside the app.
 
 ## Features
 
@@ -106,7 +106,7 @@ Pre-built packages are available for 64-bit Windows.
 
 | Package | Description | Download |
 |---|---|---|
-| **Installer** (`.exe`) | Setup wizard with Start Menu entry, desktop shortcut, and uninstaller | [Download](https://github.com/NomanRafique01/ToolCEO/releases/latest/download/ToolCEO.Setup.3.0.0.exe) |
+| **Installer** (`.exe`) | Setup wizard with Start Menu entry, desktop shortcut, and uninstaller (~250 MB) | [Download](https://github.com/NomanRafique01/ToolCEO/releases/latest) |
 
 ### System Requirements
 
