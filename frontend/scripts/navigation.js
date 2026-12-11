@@ -30,6 +30,7 @@ import { setActiveTool }         from './toolstate.js';
 import { loadModuleStatuses }    from './modulelock.js';
 import { setZipExtractRouter }   from '../tools/shared/progress.js';
 import { getToolById }           from './searchEngine.js';
+import { closeWatermarkPreview } from '../tools/documents/pdf_tools/water_mark/water_mark.js';
 
 // ── Category → renderer map ──────────────────────────────────────────────────
 // Add future categories here.  Value is a function(container) that fills it.
@@ -115,6 +116,9 @@ export function initNavigation() {
   setAllToolsNav(navigateToModule);
 
   function activateNav(label) {
+    // If navigation replaces the open watermark editor, clear its body-level
+    // presentation state along with the viewer node.
+    closeWatermarkPreview();
     // ── Sidebar highlight ────────────────────────────────────────────────
     navItems.forEach((n) => n.classList.remove('active'));
     const target = [...navItems].find((n) => n.dataset.label === label || (label === 'Favourites' && n.dataset.label === 'Favorites') || (label === 'Favorites' && n.dataset.label === 'Favourites'));

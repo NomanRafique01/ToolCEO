@@ -24,6 +24,7 @@ let _wmFile = null;
 let _wmBaseName = '';
 let _wmFileSize = 0;
 let _wmPageCount = 1;
+let _activePageNum = 1;
 let _wmHdUri = '';
 let _pageWidth = 595;
 let _pageHeight = 842;
@@ -31,6 +32,9 @@ let _pdfDoc = null;
 let _pageCanvases = [];
 
 let _activeContainer = null;
+let _dragListenersController = null;
+let _resizeListenersController = null;
+let _previewObserver = null;
 
 const WM_DEFAULTS = {
   mode: 'text',
@@ -135,26 +139,45 @@ export function removeWatermarkPanel() {
   }
 }
 
-/** Preview width for scaling PDF pt → screen px (viewer may still be display:none). */
+/**
+ * Usable content width (px) of the preview area, excluding padding.
+ * Returns 0 while the viewer is still hidden / not laid out so callers can
+ * defer the render until the panel has a real size.
+ */
 function _previewWidthPx(viewer) {
   const scroll = viewer.querySelector('#wm-canvas-scroll');
-  if (!scroll) return 600;
-  const w = scroll.clientWidth || 600;
-  // Account for padding (16px left + 20px right = 36px total)
-  return Math.max(300, w - 80);
+  if (!scroll) return 0;
+  const width = scroll.clientWidth;
+  if (!width) return 0;
+  const styles = getComputedStyle(scroll);
+  const padX = (parseFloat(styles.paddingLeft) || 0) + (parseFloat(styles.paddingRight) || 0);
+  return Math.max(160, Math.floor(width - padX));
 }
 
-/** Render all PDF pages to the preview */
-async function _renderAllPages(viewer) {
+let _renderGen = 0;
+let _lastRenderWidth = 0;
+let _layoutRetryTimer = null;
+
+/** Retry a render once the panel becomes visible and reports a real width. */
+function _scheduleRenderForLayout(viewer) {
+  clearTimeout(_layoutRetryTimer);
+  _layoutRetryTimer = setTimeout(() => {
+    if (viewer.classList.contains('wm-viewer--visible')) _renderActivePage(viewer);
+  }, 100);
+}
+
+/**
+ * Render the active page exactly like the Edit PDF canvas: one white sheet,
+ * fitted to the panel width at full size, with no scroll container inside the
+ * canvas. The editor grows with the sheet and the window scrolls instead.
+ */
+async function _renderActivePage(viewer) {
   const container = viewer.querySelector('#wm-pages-container');
   if (!container) return;
 
-  // Clear existing pages
-  container.innerHTML = '';
-  _pageCanvases = [];
+  const gen = ++_renderGen;
 
   if (!_pdfDoc) {
-    // Load PDF if not loaded
     try {
       await _ensurePdfJs();
       const arrayBuffer = await _wmFile.arrayBuffer();
@@ -165,52 +188,70 @@ async function _renderAllPages(viewer) {
       console.error('Failed to load PDF:', err);
       return;
     }
+    if (gen !== _renderGen) return;
   }
 
+  // Wait until the panel is laid out so the page fits the real available width.
   const availableWidth = _previewWidthPx(viewer);
-  
-  for (let pageNum = 1; pageNum <= _wmPageCount; pageNum++) {
-    const page = await _pdfDoc.getPage(pageNum);
-    const viewport = page.getViewport({ scale: 1 });
-    
-    // Calculate scale to fit width
-    const scale = availableWidth / viewport.width;
-    const scaledViewport = page.getViewport({ scale });
-
-    // Create page container
-    const pageContainer = document.createElement('div');
-    pageContainer.className = 'wm-page-container';
-    pageContainer.dataset.pageNum = pageNum;
-    pageContainer.style.width = `${scaledViewport.width}px`;
-    pageContainer.style.height = `${scaledViewport.height}px`;
-
-    // Create canvas for PDF page
-    const canvas = document.createElement('canvas');
-    canvas.className = 'wm-page-canvas';
-    canvas.width = scaledViewport.width;
-    canvas.height = scaledViewport.height;
-    
-    const ctx = canvas.getContext('2d');
-    await page.render({ canvasContext: ctx, viewport: scaledViewport }).promise;
-
-    // Create watermark overlay for this page
-    const overlay = document.createElement('div');
-    overlay.className = 'wm-draggable-label';
-    overlay.dataset.pageNum = pageNum;
-    overlay.style.left = `${_opts.x_pct}%`;
-    overlay.style.top = `${_opts.y_pct}%`;
-
-    pageContainer.appendChild(canvas);
-    pageContainer.appendChild(overlay);
-    container.appendChild(pageContainer);
-
-    _pageCanvases.push({ pageNum, canvas, overlay, container: pageContainer, scale, viewport: scaledViewport });
+  if (!availableWidth) {
+    _scheduleRenderForLayout(viewer);
+    return;
   }
+  _lastRenderWidth = availableWidth;
 
-  // Update all watermark overlays
+  const pageNum = Math.max(1, Math.min(_wmPageCount || 1, _activePageNum || 1));
+
+  container.innerHTML = '';
+  _pageCanvases = [];
+
+  if (gen !== _renderGen) return;
+  const page = await _pdfDoc.getPage(pageNum);
+  const viewport = page.getViewport({ scale: 1 });
+
+  // Same fit rule as Edit PDF: zoom is driven by width, clamped to a sane range.
+  const rawScale = availableWidth / Math.max(1, viewport.width);
+  const scale = Math.max(0.2, Math.min(rawScale, 2.5));
+  const displayViewport = page.getViewport({ scale });
+
+  // Render at a higher internal resolution than the CSS size so the page stays
+  // crisp on HiDPI screens and when the canvas is downscaled for display.
+  const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 3));
+  const renderScale = Math.min(scale * Math.max(2, dpr), 4);
+  const renderViewport = page.getViewport({ scale: renderScale });
+
+  const pageWidth = Math.max(1, Math.round(displayViewport.width));
+  const pageHeight = Math.max(1, Math.round(displayViewport.height));
+
+  const pageContainer = document.createElement('div');
+  pageContainer.className = 'wm-page-container';
+  pageContainer.dataset.pageNum = pageNum;
+  pageContainer.style.width = `${pageWidth}px`;
+  pageContainer.style.height = `${pageHeight}px`;
+
+  const canvas = document.createElement('canvas');
+  canvas.className = 'wm-page-canvas';
+  canvas.width = Math.max(1, Math.round(renderViewport.width));
+  canvas.height = Math.max(1, Math.round(renderViewport.height));
+  canvas.style.width = `${pageWidth}px`;
+  canvas.style.height = `${pageHeight}px`;
+
+  const ctx = canvas.getContext('2d');
+  await page.render({ canvasContext: ctx, viewport: renderViewport }).promise;
+  if (gen !== _renderGen) return;
+
+  const overlay = document.createElement('div');
+  overlay.className = 'wm-draggable-label';
+  overlay.dataset.pageNum = pageNum;
+  overlay.style.left = `${_opts.x_pct}%`;
+  overlay.style.top = `${_opts.y_pct}%`;
+
+  pageContainer.appendChild(canvas);
+  pageContainer.appendChild(overlay);
+  container.appendChild(pageContainer);
+
+  _pageCanvases.push({ pageNum, canvas, overlay, container: pageContainer, scale, viewport: displayViewport });
+
   _syncAllWatermarks(viewer);
-  
-  // Wire up drag handlers
   _wireAllWatermarkDrag(viewer);
 }
 
@@ -245,6 +286,13 @@ function _syncAllWatermarks(viewer) {
 
 /** Wire drag handlers for all watermark overlays */
 function _wireAllWatermarkDrag(viewer) {
+  // Rendering again (for example after a resize) replaces the page overlays.
+  // Drop the previous window listeners so they cannot accumulate and retain
+  // stale viewer state.
+  _dragListenersController?.abort();
+  _dragListenersController = new AbortController();
+  const listenerOptions = { signal: _dragListenersController.signal };
+
   let dragging = false;
   let rotating = false;
   let activeOverlay = null;
@@ -323,7 +371,7 @@ function _wireAllWatermarkDrag(viewer) {
     if (!dragging || !activeOverlay) return;
     const pageContainer = activeOverlay.closest('.wm-page-container');
     _setPosFromClient(e.clientX, e.clientY, activeOverlay, pageContainer);
-  });
+  }, listenerOptions);
 
   window.addEventListener('mouseup', () => {
     if (rotating && activeOverlay) {
@@ -336,7 +384,7 @@ function _wireAllWatermarkDrag(viewer) {
       activeOverlay.classList.remove('dragging');
       activeOverlay = null;
     }
-  });
+  }, listenerOptions);
 
   window.addEventListener('touchmove', (e) => {
     const t = e.touches[0];
@@ -347,7 +395,7 @@ function _wireAllWatermarkDrag(viewer) {
     if (!dragging || !activeOverlay) return;
     const pageContainer = activeOverlay.closest('.wm-page-container');
     _setPosFromClient(t.clientX, t.clientY, activeOverlay, pageContainer);
-  }, { passive: false });
+  }, { passive: false, signal: _dragListenersController.signal });
 
   window.addEventListener('touchend', () => {
     if (rotating && activeOverlay) {
@@ -360,7 +408,7 @@ function _wireAllWatermarkDrag(viewer) {
       activeOverlay.classList.remove('dragging');
       activeOverlay = null;
     }
-  });
+  }, listenerOptions);
 }
 
 /** Ensure pdf.js is loaded */
@@ -379,17 +427,39 @@ async function _ensurePdfJs() {
   });
 }
 
-/** Handle window resize - rerender pages at new width */
+/** Re-fit the pages when the preview panel changes width (window resize / layout). */
 let _resizeTimeout = null;
 function _handleResize(viewer) {
   clearTimeout(_resizeTimeout);
   _resizeTimeout = setTimeout(() => {
-    if (_pdfDoc && viewer.classList.contains('wm-viewer--visible')) {
-      _renderAllPages(viewer);
-    }
-  }, 300);
+    if (!_pdfDoc || !viewer.classList.contains('wm-viewer--visible')) return;
+    const width = _previewWidthPx(viewer);
+    if (!width) return;
+    // Skip redundant re-renders caused by scrollbar appearance/disappearance.
+    if (Math.abs(width - _lastRenderWidth) < 2) return;
+    _renderActivePage(viewer);
+  }, 150);
 }
-  return w;
+
+/**
+ * (Re)attach resize handling to the given viewer. Called every time the viewer
+ * is shown so the handlers survive a close/reopen of the reused viewer node.
+ */
+function _observeResize(viewer) {
+  _resizeListenersController?.abort();
+  _resizeListenersController = new AbortController();
+  window.addEventListener('resize', () => _handleResize(viewer), {
+    signal: _resizeListenersController.signal,
+  });
+
+  if (typeof ResizeObserver !== 'undefined') {
+    _previewObserver?.disconnect();
+    const scroll = viewer.querySelector('#wm-canvas-scroll');
+    if (scroll) {
+      _previewObserver = new ResizeObserver(() => _handleResize(viewer));
+      _previewObserver.observe(scroll);
+    }
+  }
 }
 
 /** Apply watermark label styles to all HD preview overlays. */
@@ -448,7 +518,7 @@ function _getSwapParts(container) {
     (
       !viewer.querySelector('.wm-preview-col') ||
       !viewer.querySelector('#wm-add-sign-btn') ||
-      viewer.dataset.wmVer !== '8'
+      viewer.dataset.wmVer !== '9'
     )
   ) {
     viewer.remove();
@@ -459,7 +529,7 @@ function _getSwapParts(container) {
     viewer = document.createElement('div');
     viewer.id = 'wm-viewer';
     viewer.className = 'wm-viewer';
-    viewer.dataset.wmVer = '8';
+    viewer.dataset.wmVer = '9';
     viewer.innerHTML = _buildViewerHTML();
     swap.appendChild(viewer);
 
@@ -503,12 +573,6 @@ function _buildViewerHTML() {
 
       <!-- LEFT: HD PAGE PREVIEW -->
       <div class="wm-preview-col">
-        <div class="wm-preview-header">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-            <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
-          </svg>
-          <span id="wm-active-label">Watermark Preview</span>
-        </div>
         <div class="wm-canvas-scroll" id="wm-canvas-scroll">
           <div class="wm-pages-container" id="wm-pages-container">
             <!-- Pages will be rendered here dynamically -->
@@ -819,78 +883,6 @@ function _wireViewerEvents(viewer) {
   _updateSliderFill(opacSlider, 5, 100);
   _updateSliderFill(spaceSlider, -2, 24);
   if (signSize) _updateSliderFill(signSize, 12, 70);
-
-  // Listen for window resize to rerender pages
-  window.addEventListener('resize', () => _handleResize(viewer));
-}
-
-  if (colorInput) {
-    colorInput.addEventListener('input', (e) => {
-      _setColor(e.target.value, true);
-      _clearSwatchActive(viewer);
-    });
-  }
-
-  if (colorHex) {
-    colorHex.addEventListener('input', (e) => {
-      let v = e.target.value.trim();
-      if (v && !v.startsWith('#')) v = `#${v}`;
-      e.target.value = v.toUpperCase();
-      if (/^#[0-9A-Fa-f]{6}$/.test(v)) {
-        _setColor(v);
-        _clearSwatchActive(viewer);
-      }
-    });
-    colorHex.addEventListener('change', (e) => {
-      let v = e.target.value.trim();
-      if (v && !v.startsWith('#')) v = `#${v}`;
-      if (/^#[0-9A-Fa-f]{6}$/.test(v)) {
-        _setColor(v);
-        _clearSwatchActive(viewer);
-      } else {
-        e.target.value = _opts.color;
-      }
-    });
-  }
-
-  viewer.querySelectorAll('.wm-swatch').forEach((sw) => {
-    sw.addEventListener('click', () => {
-      viewer.querySelectorAll('.wm-swatch').forEach((s) => s.classList.remove('active'));
-      sw.classList.add('active');
-      _setColor(sw.dataset.color);
-    });
-  });
-
-  if (signSize) {
-    signSize.addEventListener('input', (e) => {
-      _opts.sign_width_pct = parseFloat(e.target.value);
-      if (signSizeVal) signSizeVal.textContent = `${_opts.sign_width_pct}%`;
-      _updateSliderFill(signSize, 12, 70);
-      _refreshLabel();
-    });
-  }
-
-  _wireSignatureModal(viewer, _refreshLabel);
-
-  opacSlider.addEventListener('input', (e) => {
-    const pct = parseInt(e.target.value, 10);
-    _opts.opacity = pct / 100.0;
-    opacVal.textContent = `${pct}%`;
-    _updateSliderFill(opacSlider, 5, 100);
-    _refreshLabel();
-  });
-
-  spaceSlider.addEventListener('input', (e) => {
-    _opts.spacing = parseFloat(e.target.value);
-    spaceVal.textContent = `${_opts.spacing}px`;
-    _updateSliderFill(spaceSlider, -2, 24);
-    _refreshLabel();
-  });
-
-  _updateSliderFill(sizeSlider, 10, 120);
-  _updateSliderFill(opacSlider, 5, 100);
-  _updateSliderFill(spaceSlider, -2, 24);
-  if (signSize) _updateSliderFill(signSize, 12, 70);
 }
 
 function _wireSignatureModal(viewer, refreshLabel) {
@@ -1037,15 +1029,13 @@ function _updateSliderFill(slider, min, max) {
   slider.style.setProperty('--pct', `${Math.max(0, Math.min(100, pct))}%`);
 }
 
-function _clearSwatchActive(viewer) {
-  viewer.querySelectorAll('.wm-swatch').forEach((s) => s.classList.remove('active'));
-}
-
 // ─── SHOW / CLOSE VIEWER ──────────────────────────────────────────────────────
 
 function _showViewer(container) {
   const { cardView, viewer } = _getSwapParts(container);
   if (!viewer) return;
+
+  _observeResize(viewer);
 
   document.body.classList.add('has-wm-viewer');
   if (cardView) {
@@ -1058,8 +1048,9 @@ function _showViewer(container) {
     viewer.classList.add('wm-viewer--visible');
 
     requestAnimationFrame(() => {
-      _syncDraggableLabel(viewer);
-      requestAnimationFrame(() => _syncDraggableLabel(viewer));
+      // The panel is visible now, so its real width is available and the
+      // pages can be fitted immediately.
+      if (_pdfDoc) _renderActivePage(viewer);
     });
 
     const mainContent = document.getElementById('main-content');
@@ -1070,17 +1061,34 @@ function _showViewer(container) {
   }, 300);
 }
 
+export function closeWatermarkPreview() {
+  _closeViewer(_activeContainer);
+}
+
 function _closeViewer(container) {
   const target = container || _activeContainer || document.getElementById('explore-section') || document.body;
   const { cardView, viewer } = _getSwapParts(target);
+  document.body.classList.remove('has-wm-viewer');
+  _dragListenersController?.abort();
+  _dragListenersController = null;
+  _resizeListenersController?.abort();
+  _resizeListenersController = null;
+  _previewObserver?.disconnect();
+  _previewObserver = null;
+  clearTimeout(_resizeTimeout);
+  clearTimeout(_layoutRetryTimer);
+  _renderGen += 1;
+  _lastRenderWidth = 0;
   if (!viewer) return;
 
-  document.body.classList.remove('has-wm-viewer');
   _wmFile = null;
   _wmBaseName = '';
   _wmFileSize = 0;
   _wmPageCount = 1;
+  _activePageNum = 1;
   _wmHdUri = '';
+  _pdfDoc = null;
+  _pageCanvases = [];
 
   viewer.classList.remove('wm-viewer--visible');
   if (cardView) {
@@ -1105,7 +1113,14 @@ function _populateViewer(viewer) {
   }
 
   // Render all PDF pages
-  _renderAllPages(viewer);
+  _renderActivePage(viewer).catch(err => {
+    console.error('Failed to render PDF pages:', err);
+    pushNotification({
+      type: 'error',
+      message: 'PDF Render Failed',
+      detail: err.message || 'Could not render PDF pages.',
+    });
+  });
 
   const textInput = viewer.querySelector('#wm-text');
   const fontSelect = viewer.querySelector('#wm-font');
@@ -1191,7 +1206,9 @@ async function _loadPdfIntoViewer(container, file) {
     _wmBaseName = (file.name || 'document').replace(/\.[^.]+$/, '');
     _wmFileSize = file.size || 0;
     _wmPageCount = info.pageCount || 1;
+    _activePageNum = 1;
     _wmHdUri = hdDataUri;
+    _pdfDoc = pdfDoc;
     _pageWidth = Math.round(vp.width) || 595;
     _pageHeight = Math.round(vp.height) || 842;
     _activeContainer = container || document.getElementById('explore-section') || document.body;
