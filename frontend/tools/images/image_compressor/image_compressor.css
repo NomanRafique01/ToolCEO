@@ -9,15 +9,58 @@
   --imgcmp-bg: rgba(244, 114, 182, 0.11);
 }
 
-/* ── Support text (below drop zone, always visible when tool is active) ─── */
+/* ── Supported formats bar (below drop zone, hidden once images load) ─── */
 
-.imgcmp-support-text {
+.imgcmp-support-card {
   margin: 10px 0 0;
-  padding: 0 4px;
-  font-size: 12px;
-  line-height: 1.55;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--imgcmp-color, #F472B6) 4%, var(--bg-card, #112C28));
+  border: 1px solid color-mix(in srgb, var(--imgcmp-color, #F472B6) 20%, var(--border, #1e3a34));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+
+.imgcmp-support-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
   color: var(--text-muted, #8892a4);
-  text-align: center;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.imgcmp-support-icon {
+  color: var(--imgcmp-color, #F472B6);
+  flex-shrink: 0;
+}
+
+.imgcmp-format-list {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.imgcmp-format-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 5px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+  color: var(--text-primary, #e2e8f0);
+  background: color-mix(in srgb, var(--imgcmp-color, #F472B6) 9%, transparent);
+  border: 1px solid color-mix(in srgb, var(--imgcmp-color, #F472B6) 24%, transparent);
+  white-space: nowrap;
 }
 
 /* ── Drop zone: has thumbnails state ─────────────────────────────────────── */

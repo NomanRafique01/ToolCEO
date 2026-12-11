@@ -47,6 +47,7 @@ from fastapi.responses import JSONResponse
 import jobs as job_store
 from job_executor import job_executor
 from tools.documents.pdf_tools.add_pages.engine import (
+    add_page_numbers,
     add_pages,
     get_pdf_info,
 )
@@ -168,6 +169,52 @@ async def apply(
         source_specs,
         idx,
         blanks,
+        filename=out_name,
+    )
+    return JSONResponse({"job_id": job.id}, status_code=202)
+
+
+@router.post("/number", summary="Add customizable page numbers and header/footer themes to a PDF")
+async def number_pages(
+    file: UploadFile = File(...),
+    number_design: str = Form("plain"),
+    hf_theme: str = Form("none"),
+    header_text: str = Form(""),
+    footer_text: str = Form(""),
+    font_family: str = Form("helv"),
+    font_size: int = Form(12),
+    color: str = Form("#111827"),
+    opacity: float = Form(0.95),
+    x_pct: float = Form(50.0),
+    y_pct: float = Form(94.0),
+    start_number: int = Form(1),
+    skip_first: bool = Form(False),
+    output_filename: Optional[str] = Form(None),
+):
+    """Apply page numbers and header/footer styling to all pages of a PDF (async job)."""
+    raw = await _read(file)
+    base = (output_filename or (file.filename or "document").rsplit(".", 1)[0]).strip()
+    if base.lower().endswith(".pdf"):
+        base = base[:-4]
+    out_name = f"{base or 'document'}_numbered.pdf"
+
+    job = job_store.create_job()
+    _submit(
+        job.id,
+        add_page_numbers,
+        raw,
+        number_design,
+        hf_theme,
+        header_text,
+        footer_text,
+        font_family,
+        font_size,
+        color,
+        opacity,
+        x_pct,
+        y_pct,
+        start_number,
+        skip_first,
         filename=out_name,
     )
     return JSONResponse({"job_id": job.id}, status_code=202)

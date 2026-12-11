@@ -21,6 +21,7 @@
  */
 
 import { clearBgJob, getActiveTool, getBgJob, getBgJobForTool, setBgJob } from '../../scripts/toolstate.js';
+import { pushNotification } from '../../scripts/notificationStore.js';
 import { buildConversionMeta } from '../../scripts/historyTracker.js';
 import { captureToolDropZoneSnapshot, clearToolFileState, shouldSuppressRestoreScan } from '../../scripts/fileState.js';
 
@@ -487,34 +488,52 @@ export function showDownload(zone, filename, jobId, color, onReset, toolId) {
 
 // ─── ERROR ────────────────────────────────────────────────────────────────────
 
-/** Show error state. */
-export function showError(zone, message, toolId) {
-  if (!zone) return;
-  const activeTool = getActiveTool();
-  // Suppress when no tool is active or user is on a different tool
-  if (!activeTool) return;
-  if (toolId && activeTool.id !== toolId) return;
+function _formatExecutionErrorDetail(rawMessage) {
+  const cleaned = String(rawMessage || '').trim();
+  if (!cleaned) {
+    return 'An unexpected execution error occurred while processing your file. Please try again.';
+  }
+  return cleaned;
+}
 
-  const currentWrap = zone.querySelector('.dz-progress-wrap');
-  if (currentWrap && currentWrap.dataset.toolId) {
-    if (toolId && currentWrap.dataset.toolId !== toolId) return;
-    if (currentWrap.dataset.toolId !== activeTool.id) return;
+/**
+ * Push a standardized execution error notification to the header notification bar.
+ * @param {string} rawMessage
+ * @param {string} [toolId]
+ */
+export function notifyToolExecutionError(rawMessage, toolId) {
+  const activeTool = getActiveTool();
+  const job = toolId ? getBgJobForTool(toolId) : getBgJob();
+  const toolLabel = (activeTool && (!toolId || activeTool.id === toolId) ? activeTool.label : null)
+    || job?.tool?.label
+    || 'Tool';
+
+  pushNotification({
+    type: 'error',
+    message: `${toolLabel} execution error`,
+    detail: _formatExecutionErrorDetail(rawMessage),
+  });
+}
+
+/**
+ * Handle tool failure: clear any in-card progress/error UI and surface a
+ * standardized execution error notification in the header.
+ */
+export function showError(zone, message, toolId) {
+  const activeTool = getActiveTool();
+  const matchesActiveTool = !!activeTool && (!toolId || activeTool.id === toolId);
+
+  if (zone && matchesActiveTool) {
+    const currentWrap = zone.querySelector('.dz-progress-wrap');
+    const wrapMatches = !currentWrap?.dataset?.toolId
+      || currentWrap.dataset.toolId === activeTool.id;
+    if (wrapMatches) {
+      resetZoneContent(zone);
+      zone.classList.remove('dz-state-error');
+    }
   }
 
-  resetZoneContent(zone);
-  zone.classList.add('dz-state-error');
-
-  const wrap = document.createElement('div');
-  wrap.className = 'dz-error-wrap';
-  wrap.innerHTML = `
-    <svg width="20" height="20" viewBox="0 0 20 20" fill="none"
-         xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-      <circle cx="10" cy="10" r="8.5" stroke="#F87171" stroke-width="1.5"/>
-      <line x1="10" y1="6" x2="10" y2="11" stroke="#F87171" stroke-width="1.7" stroke-linecap="round"/>
-      <circle cx="10" cy="13.5" r="0.9" fill="#F87171"/>
-    </svg>
-    <span class="dz-error-msg">${escHtml(message)}</span>`;
-  zone.appendChild(wrap);
+  notifyToolExecutionError(message, toolId);
 }
 
 // ─── DOWNLOAD BLOB DIRECT ──────────────────────────────────────────────────────
