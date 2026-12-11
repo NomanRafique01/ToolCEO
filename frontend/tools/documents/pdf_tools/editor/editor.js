@@ -26,6 +26,7 @@ import {
   IText,
   Textbox,
   Line,
+  Path,
   PencilBrush,
   Rect,
   Shadow,
@@ -36,6 +37,42 @@ import {
 
 const BACKEND = 'http://127.0.0.1:8765';
 const EDITOR_COLOR = '#00E5C0';
+function _safeCursorColor(color) {
+  return /^#[0-9a-f]{6}$/i.test(String(color || '').trim()) ? color : '#00E5C0';
+}
+
+function _buildPenCursor(color) {
+  const c = _safeCursorColor(color);
+  const svg = [
+    '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28" fill="none">',
+    '<path d="M19.5 3.5a2.3 2.3 0 0 1 3.3 3.3L9.8 19.8 6.5 16.5 19.5 3.5Z" fill="#0F172A" stroke="#FFFFFF" stroke-width="1.5" stroke-linejoin="round"/>',
+    `<path d="M17.4 5.6 11.4 11.6l3.3 3.3 6-6-3.3-3.3Z" fill="${c}"/>`,
+    '<path d="M18.2 4.8 21.5 8.1" stroke="#FFFFFF" stroke-width="1.2" stroke-linecap="round"/>',
+    '<path d="M6.5 16.5 4.2 22.8l5.6-3-3.3-3.3Z" fill="#E2E8F0" stroke="#0F172A" stroke-width="1.2" stroke-linejoin="round"/>',
+    `<path d="M5.2 20.1 4.2 22.8l2.5-1.3-1.5-1.4Z" fill="${c}"/>`,
+    '</svg>',
+  ].join('');
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") 4 23, crosshair`;
+}
+
+function _buildHighlighterCursor(color) {
+  const c = _safeCursorColor(color);
+  const svg = [
+    '<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28" fill="none">',
+    '<path d="m16.5 4.5 7 7-11 11H5.5v-7l11-11Z" fill="#0F172A" stroke="#FFFFFF" stroke-width="1.6" stroke-linejoin="round"/>',
+    `<path d="m13.8 7.2 7 7" stroke="${c}" stroke-width="2.6" stroke-linecap="round"/>`,
+    `<path d="m5.5 19.5-2.5 3.5h5l2-2-4.5-1.5Z" fill="${c}" stroke="#FFFFFF" stroke-width="1" stroke-linejoin="round"/>`,
+    '</svg>',
+  ].join('');
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") 3 23, crosshair`;
+}
+
+const TOOL_DEFAULTS = {
+  pen:         { minW: 1, maxW: 24, width: 3,  minO: 10, maxO: 100, opacity: 100 },
+  highlighter: { minW: 8, maxW: 48, width: 18, minO: 15, maxO: 80,  opacity: 40 },
+  eraser:      { minW: 6, maxW: 80, width: 20, minO: 10, maxO: 100, opacity: 100 },
+};
+
 const PDFJS_URL = '../../../../vendor/pdfjs/pdf.min.js';
 const PDFJS_WORKER_URL = '../../../../vendor/pdfjs/pdf.worker.min.js';
 const THUMBNAIL_SCALE = 1.5;
@@ -57,9 +94,9 @@ const PALETTE = [
 ];
 
 const TOOL_LABELS = {
-  select: 'Select',
   pen: 'Pen',
   highlighter: 'Highlighter',
+  eraser: 'Eraser',
   text: 'Text',
   rect: 'Rectangle',
   ellipse: 'Circle',
@@ -90,6 +127,7 @@ let _editorState = null;
 let _pdfDoc = null;
 let _pdfLoadPromise = null;
 let _renderToken = 0;
+let _pageInitToken = 0;
 
 function _isPdfFile(file) {
   if (!file) return false;
@@ -173,13 +211,13 @@ function _buildToolbarHTML() {
   const icon = {
     pen: '<svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
     highlighter: '<svg viewBox="0 0 24 24"><path d="m9 11 6 6"/><path d="m5 19 4-4"/><path d="m14 4 6 6-9 9H5v-6Z"/><path d="M19 15v4"/></svg>',
+    eraser: '<svg viewBox="0 0 24 24"><path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21"/><path d="M22 21H7"/><path d="m5 11 9 9"/></svg>',
     text: '<svg viewBox="0 0 24 24"><path d="M4 7V4h16v3"/><path d="M9 20h6"/><path d="M12 4v16"/></svg>',
     rect: '<svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="12" rx="2"/></svg>',
     ellipse: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/></svg>',
     line: '<svg viewBox="0 0 24 24"><path d="M5 19 19 5"/></svg>',
     arrow: '<svg viewBox="0 0 24 24"><path d="M5 19 19 5"/><path d="M10 5h9v9"/></svg>',
     image: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="m21 15-5-5L5 19"/></svg>',
-    select: '<svg viewBox="0 0 24 24"><path d="M4 3l7 17 2-7 7-2Z"/></svg>',
     undo: '<svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-2"/></svg>',
     redo: '<svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h2"/></svg>',
     clear: '<svg viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14H6L5 6"/><path d="M10 11v5M14 11v5"/></svg>',
@@ -198,12 +236,14 @@ function _buildToolbarHTML() {
       <div class="ed-tool-row">
         <button type="button" class="ed-tool-btn active" data-tool="pen" title="Pen">${icon.pen}<span>Pen</span></button>
         <button type="button" class="ed-tool-btn" data-tool="highlighter" title="Highlighter">${icon.highlighter}<span>Highlighter</span></button>
-        <button type="button" class="ed-tool-btn" data-tool="select" title="Select">${icon.select}<span>Select</span></button>
+        <button type="button" class="ed-tool-btn" data-tool="eraser" title="Eraser">${icon.eraser}<span>Eraser</span></button>
       </div>
-      <label class="ed-label">Width <span id="ed-brush-width-val">5px</span></label>
-      <input type="range" class="ed-slider" id="ed-brush-width" min="1" max="40" value="5" />
-      <label class="ed-label">Opacity <span id="ed-opacity-val">100%</span></label>
-      <input type="range" class="ed-slider" id="ed-opacity" min="10" max="100" value="100" />
+      <label class="ed-label">Width <span id="ed-brush-width-val">3px</span></label>
+      <input type="range" class="ed-slider" id="ed-brush-width" min="1" max="24" value="3" />
+      <div class="ed-opacity-group" id="ed-opacity-group">
+        <label class="ed-label">Opacity <span id="ed-opacity-val">100%</span></label>
+        <input type="range" class="ed-slider" id="ed-opacity" min="10" max="100" value="100" />
+      </div>
     </div>
 
     <div class="ed-section">
@@ -214,9 +254,22 @@ function _buildToolbarHTML() {
         Color
       </div>
       <div class="ed-swatches">${colorSwatches}</div>
-      <div class="ed-color-row">
-        <div class="ed-current-color" id="ed-current-color" style="background:#000000"></div>
-        <input type="text" class="ed-hex-input" id="ed-hex-input" value="#000000" maxlength="7" spellcheck="false" />
+      <div class="ed-color-picker" id="ed-color-picker">
+        <button type="button" class="ed-color-trigger" id="ed-color-trigger" aria-haspopup="dialog" aria-expanded="false">
+          <span class="ed-color-preview" id="ed-current-color" style="background:#000000"></span>
+          <span class="ed-color-trigger-label">Custom color</span>
+          <svg class="ed-color-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="ed-color-popover" id="ed-color-popover" role="dialog" aria-label="Custom color" hidden>
+          <div class="ed-color-wheel" id="ed-color-wheel">
+            <span class="ed-color-wheel-shade" id="ed-color-wheel-shade"></span>
+            <span class="ed-color-wheel-handle" id="ed-color-wheel-handle"></span>
+          </div>
+          <label class="ed-color-brightness">
+            <span class="ed-color-brightness-label">Brightness</span>
+            <input type="range" class="ed-color-brightness-range" id="ed-color-brightness" min="0" max="100" value="0" />
+          </label>
+        </div>
       </div>
     </div>
 
@@ -246,8 +299,8 @@ function _buildToolbarHTML() {
         </div>
       </div>
 
-      <label class="ed-label" style="margin-top:10px;">Size <span id="ed-font-size-val">32px</span></label>
-      <input type="range" class="ed-slider" id="ed-font-size" min="8" max="120" value="32" />
+      <label class="ed-label" style="margin-top:10px;">Size <span id="ed-font-size-val">24px</span></label>
+      <input type="range" class="ed-slider" id="ed-font-size" min="8" max="96" value="24" />
 
       <div class="ed-tool-row" style="margin-top:10px;">
         <button type="button" class="ed-toggle" id="ed-bold" style="flex:1;">Bold</button>
@@ -269,7 +322,7 @@ function _buildToolbarHTML() {
         <button type="button" class="ed-tool-btn" data-tool="arrow" title="Arrow">${icon.arrow}<span>Arrow</span></button>
       </div>
       <label class="ed-label">Width <span id="ed-shape-width-val">3px</span></label>
-      <input type="range" class="ed-slider" id="ed-shape-width" min="1" max="30" value="3" />
+      <input type="range" class="ed-slider" id="ed-shape-width" min="1" max="24" value="3" />
     </div>
 
     <div class="ed-section">
@@ -333,11 +386,27 @@ function _buildViewerHTML() {
             </svg>
             Back to Pages
           </button>
-          <div class="wm-file-meta">
-            <span class="wm-file-name" id="ed-page-indicator">Page 1 of 1</span>
+          <div class="wm-file-meta ed-file-meta">
+            <span class="wm-file-name ed-doc-name" id="ed-doc-name" title=""></span>
+            <span class="ed-page-badge" id="ed-page-indicator">Page 1 of 1</span>
           </div>
         </div>
         <div class="wm-topbar-actions">
+          <div class="ed-page-nav" id="ed-page-nav" hidden>
+            <button type="button" class="ed-nav-btn" id="ed-prev-page" title="Previous page" aria-label="Previous page">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M10 3L5 8l5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span>Prev</span>
+            </button>
+            <span class="ed-nav-count" id="ed-nav-count">1 / 1</span>
+            <button type="button" class="ed-nav-btn" id="ed-next-page" title="Next page" aria-label="Next page">
+              <span>Next</span>
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M6 3l5 5-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </button>
+          </div>
           <button class="wm-apply-btn ed-apply-btn" type="button" id="ed-apply-btn">
             Apply Changes
           </button>
@@ -354,6 +423,7 @@ function _buildViewerHTML() {
           <div class="ed-canvas-scroll" id="ed-canvas-scroll">
             <div class="ed-canvas-stage" id="ed-canvas-stage">
               <canvas id="ed-overlay-canvas"></canvas>
+              <div class="ed-eraser-cursor" id="ed-eraser-cursor" hidden></div>
             </div>
 
           </div>
@@ -395,7 +465,7 @@ function _getSwapParts(container) {
 
   let viewer = target.querySelector('#editor-viewer') || swap.querySelector('#editor-viewer');
 
-  if (viewer && viewer.dataset.editorVer !== '6') {
+  if (viewer && viewer.dataset.editorVer !== '7') {
     viewer.remove();
     viewer = null;
   }
@@ -404,7 +474,7 @@ function _getSwapParts(container) {
     viewer = document.createElement('div');
     viewer.id = 'editor-viewer';
     viewer.className = 'extractor-viewer editor-viewer';
-    viewer.dataset.editorVer = '6';
+    viewer.dataset.editorVer = '7';
     viewer.innerHTML = _buildViewerHTML();
     swap.appendChild(viewer);
 
@@ -535,6 +605,34 @@ function _gridThumbForPage(page) {
   return page.editedDataUri || page.thumbnailDataUri || _thumbnailDataUri(page.thumbnail);
 }
 
+function _syncPageEditorHeader(viewer, pageNumber) {
+  const docNameEl = viewer.querySelector('#ed-doc-name');
+  if (docNameEl) {
+    const fileName = _selectedFile?.name || 'document.pdf';
+    docNameEl.textContent = fileName;
+    docNameEl.title = fileName;
+  }
+  const indicator = viewer.querySelector('#ed-page-indicator');
+  if (indicator) indicator.textContent = `Page ${pageNumber} of ${_pageCount}`;
+
+  const nav = viewer.querySelector('#ed-page-nav');
+  const navCount = viewer.querySelector('#ed-nav-count');
+  const prevBtn = viewer.querySelector('#ed-prev-page');
+  const nextBtn = viewer.querySelector('#ed-next-page');
+  if (nav) nav.hidden = _pageCount <= 1;
+  if (navCount) navCount.textContent = `${pageNumber} / ${_pageCount}`;
+  if (prevBtn) prevBtn.disabled = pageNumber <= 1;
+  if (nextBtn) nextBtn.disabled = pageNumber >= _pageCount;
+}
+
+function _navigatePageEditor(targetPageNumber, viewer) {
+  if (targetPageNumber < 1 || targetPageNumber > _pageCount || targetPageNumber === _selectedPage) return;
+  _saveCurrentPageEdit(viewer);
+  const stage = viewer.querySelector('#ed-canvas-stage');
+  if (stage) stage.classList.add('ed-stage--loading');
+  _openPageEditor(targetPageNumber, viewer);
+}
+
 async function _openPageEditor(pageNumber, viewer) {
   const page = _pageByNumber(pageNumber);
   if (!page) return;
@@ -543,7 +641,7 @@ async function _openPageEditor(pageNumber, viewer) {
   _updateSelection(viewer, pageNumber);
   viewer.classList.add('editor-viewer--canvas-mode');
   viewer.querySelector('#ed-page-editor').setAttribute('aria-hidden', 'false');
-  viewer.querySelector('#ed-page-indicator').textContent = `Page ${pageNumber} of ${_pageCount}`;
+  _syncPageEditorHeader(viewer, pageNumber);
   _scrollToViewer(viewer);
 
   _initCanvasForPage(viewer, page);
@@ -554,6 +652,8 @@ async function _openPageEditor(pageNumber, viewer) {
         _initCanvasForPage(viewer, page);
       }
     }).catch((err) => {
+      const stage = viewer.querySelector('#ed-canvas-stage');
+      if (stage) stage.classList.remove('ed-stage--loading');
       pushNotification({
         type: 'warning',
         message: 'Preview Limited',
@@ -835,17 +935,26 @@ function _defaultEditorState(viewer) {
     tool: 'pen',
     color: '#000000',
     size: 'medium',
-    brushWidth: 5,
+    brushWidth: 3,
     shapeWidth: 3,
     opacity: 1,
+    toolSettings: {
+      pen: { width: 3, opacity: 100 },
+      highlighter: { width: 18, opacity: 40 },
+      eraser: { width: 20, opacity: 100 },
+    },
     fontFamily: 'Arial',
-    fontSize: 32,
+    fontSize: 24,
     bold: false,
     italic: false,
     zoom: 1,
     startPoint: null,
     activeShape: null,
     suspendHistory: false,
+    isErasing: false,
+    erasedAny: false,
+    eraserPoints: [],
+    eraserLivePaths: new Map(),
     panning: false,
     spaceDown: false,
   };
@@ -861,6 +970,12 @@ function _wirePageEditor(viewer) {
     _saveCurrentPageEdit(viewer);
     _backToGrid(viewer);
   });
+  viewer.querySelector('#ed-prev-page')?.addEventListener('click', () => {
+    if (_selectedPage > 1) _navigatePageEditor(_selectedPage - 1, viewer);
+  });
+  viewer.querySelector('#ed-next-page')?.addEventListener('click', () => {
+    if (_selectedPage < _pageCount) _navigatePageEditor(_selectedPage + 1, viewer);
+  });
 
   viewer.querySelectorAll('[data-tool]').forEach((btn) => {
     btn.addEventListener('click', () => _setTool(viewer, btn.dataset.tool));
@@ -869,10 +984,20 @@ function _wirePageEditor(viewer) {
   const brushWidthSlider = viewer.querySelector('#ed-brush-width');
   if (brushWidthSlider) {
     brushWidthSlider.addEventListener('input', () => {
-      state.brushWidth = parseInt(brushWidthSlider.value, 10) || 5;
+      state.brushWidth = parseInt(brushWidthSlider.value, 10) || 3;
+      if (state.toolSettings?.[state.tool]) state.toolSettings[state.tool].width = state.brushWidth;
       const brushVal = viewer.querySelector('#ed-brush-width-val');
       if (brushVal) brushVal.textContent = `${state.brushWidth}px`;
+      if (state.tool === 'eraser') _updateEraserCursor(viewer, state.eraserPoints?.[state.eraserPoints.length - 1] || null);
       _configureActiveBrush();
+      const active = state.fabric?.getActiveObject();
+      if (active && (active.type === 'path' || active.type === 'line') && state.tool !== 'eraser') {
+        active.set('strokeWidth', state.brushWidth);
+        active.setCoords();
+        state.fabric.requestRenderAll();
+        _afterFabricChange();
+      }
+  _configureCanvasMode();
     });
   }
 
@@ -901,9 +1026,18 @@ function _wirePageEditor(viewer) {
   const opacity = viewer.querySelector('#ed-opacity');
   if (opacity) {
     opacity.addEventListener('input', () => {
-      state.opacity = parseInt(opacity.value, 10) / 100;
-      viewer.querySelector('#ed-opacity-val').textContent = `${opacity.value}%`;
+      if (state.tool === 'eraser') return;
+      const pct = parseInt(opacity.value, 10) || 100;
+      state.opacity = pct / 100;
+      if (state.toolSettings?.[state.tool]) state.toolSettings[state.tool].opacity = pct;
+      viewer.querySelector('#ed-opacity-val').textContent = `${pct}%`;
       _configureActiveBrush();
+      const active = state.fabric?.getActiveObject();
+      if (active) {
+        _applyOpacityToObject(active, state.opacity);
+        state.fabric.requestRenderAll();
+        _afterFabricChange();
+      }
     });
   }
 
@@ -956,6 +1090,8 @@ function _wirePageEditor(viewer) {
       const active = state.fabric?.getActiveObject();
       if (active && _isTextObject(active)) {
         active.set('fontSize', state.fontSize);
+        active.initDimensions?.();
+        active.setCoords();
         state.fabric.requestRenderAll();
         _afterFabricChange();
       }
@@ -985,12 +1121,71 @@ function _wirePageEditor(viewer) {
   viewer.querySelectorAll('.ed-swatch').forEach((swatch) => {
     swatch.addEventListener('click', () => _setColor(viewer, swatch.dataset.color));
   });
-  viewer.querySelector('#ed-hex-input').addEventListener('change', (e) => {
-    let value = e.target.value.trim();
-    if (value && !value.startsWith('#')) value = `#${value}`;
-    if (/^#[0-9a-f]{6}$/i.test(value)) _setColor(viewer, value.toUpperCase());
-    else e.target.value = state.color;
-  });
+
+  const colorPicker = viewer.querySelector('#ed-color-picker');
+  if (colorPicker) {
+    const trigger = colorPicker.querySelector('#ed-color-trigger');
+    const popover = colorPicker.querySelector('#ed-color-popover');
+    const wheel = colorPicker.querySelector('#ed-color-wheel');
+    const bright = colorPicker.querySelector('#ed-color-brightness');
+    let dragging = false;
+
+    const closePopover = () => {
+      popover.hidden = true;
+      trigger.setAttribute('aria-expanded', 'false');
+    };
+
+    const pickFromEvent = (event) => {
+      const rect = wheel.getBoundingClientRect();
+      const radius = rect.width / 2;
+      if (!radius) return;
+      const dx = event.clientX - (rect.left + radius);
+      const dy = event.clientY - (rect.top + radius);
+      const dist = Math.min(radius, Math.hypot(dx, dy));
+      let h = (Math.atan2(dy, dx) * 180) / Math.PI;
+      if (h < 0) h += 360;
+      const s = dist / radius;
+      const v = (parseInt(bright.value, 10) || 0) / 100;
+      _applyPickerColor(viewer, h, s, v);
+    };
+
+    trigger.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const willOpen = popover.hidden;
+      popover.hidden = !willOpen;
+      trigger.setAttribute('aria-expanded', String(willOpen));
+      if (willOpen) requestAnimationFrame(() => _syncColorPicker(viewer, state.color));
+    });
+
+    popover.addEventListener('click', (event) => event.stopPropagation());
+
+    wheel.addEventListener('pointerdown', (event) => {
+      dragging = true;
+      wheel.setPointerCapture(event.pointerId);
+      pickFromEvent(event);
+    });
+    wheel.addEventListener('pointermove', (event) => {
+      if (dragging) pickFromEvent(event);
+    });
+    const stopDrag = (event) => {
+      if (!dragging) return;
+      dragging = false;
+      if (wheel.hasPointerCapture(event.pointerId)) wheel.releasePointerCapture(event.pointerId);
+    };
+    wheel.addEventListener('pointerup', stopDrag);
+    wheel.addEventListener('pointercancel', stopDrag);
+
+    bright.addEventListener('input', () => {
+      const h = parseFloat(colorPicker.dataset.h) || 0;
+      const s = parseFloat(colorPicker.dataset.s) || 0;
+      const v = (parseInt(bright.value, 10) || 0) / 100;
+      _applyPickerColor(viewer, h, s, v);
+    });
+
+    document.addEventListener('click', (event) => {
+      if (!colorPicker.contains(event.target)) closePopover();
+    });
+  }
 
   viewer.querySelector('#ed-add-image').addEventListener('click', () => {
     viewer.querySelector('#ed-image-input').click();
@@ -1032,7 +1227,18 @@ function _wirePageEditor(viewer) {
   state.fabric.on('mouse:down', _fabricPointerDown);
   state.fabric.on('mouse:move', _fabricPointerMove);
   state.fabric.on('mouse:up', _fabricPointerUp);
-  state.fabric.on('path:created', () => _afterFabricChange());
+  state.fabric.on('mouse:out', () => _hideEraserCursor(viewer));
+  state.stage?.addEventListener('mouseleave', () => _hideEraserCursor(viewer));
+  state.fabric.on('path:created', (opt) => {
+    const created = opt?.path;
+    if (created) {
+      created.set({
+        selectable: false,
+        evented: false,
+      });
+    }
+    _afterFabricChange();
+  });
   state.fabric.on('object:modified', () => _afterFabricChange());
   state.fabric.on('object:removed', () => _afterFabricChange());
   state.fabric.on('text:changed', () => _afterFabricChange());
@@ -1042,6 +1248,7 @@ function _wirePageEditor(viewer) {
     if (e.code === 'Space') {
       state.spaceDown = true;
       state.scroll.classList.add('ed-panning-ready');
+      _hideEraserCursor(viewer);
     }
     // Delete / Backspace: remove selected fabric object (skip if text is being edited)
     if ((e.key === 'Delete' || e.key === 'Backspace') && !_isTypingInText()) {
@@ -1191,23 +1398,129 @@ async function _saveEditedPdf(viewer) {
 
 function _setTool(viewer, tool) {
   if (!_editorState) return;
-  _editorState.tool = tool;
+  const state = _editorState;
+  state.tool = tool;
   viewer.querySelectorAll('[data-tool]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tool === tool);
   });
   viewer.querySelector('#ed-canvas-stage').classList.toggle('ed-stage--draw-active', _isDrawTool(tool));
+
+  const cfg = TOOL_DEFAULTS[tool];
+  if (cfg) {
+    const saved = state.toolSettings?.[tool] || { width: cfg.width, opacity: cfg.opacity };
+    state.brushWidth = saved.width;
+    const wSlider = viewer.querySelector('#ed-brush-width');
+    const wVal = viewer.querySelector('#ed-brush-width-val');
+    if (wSlider) {
+      wSlider.min = String(cfg.minW);
+      wSlider.max = String(cfg.maxW);
+      wSlider.value = String(saved.width);
+    }
+    if (wVal) wVal.textContent = `${saved.width}px`;
+
+    if (tool !== 'eraser') {
+      state.opacity = saved.opacity / 100;
+      const oSlider = viewer.querySelector('#ed-opacity');
+      const oVal = viewer.querySelector('#ed-opacity-val');
+      if (oSlider) {
+        oSlider.min = String(cfg.minO);
+        oSlider.max = String(cfg.maxO);
+        oSlider.value = String(saved.opacity);
+      }
+      if (oVal) oVal.textContent = `${saved.opacity}%`;
+    }
+  }
+
+  const opacityGroup = viewer.querySelector('#ed-opacity-group');
+  const opacitySlider = viewer.querySelector('#ed-opacity');
+  const isEraser = tool === 'eraser';
+  if (opacityGroup) opacityGroup.classList.toggle('is-disabled', isEraser);
+  if (opacitySlider) opacitySlider.disabled = isEraser;
+  if (tool !== 'eraser') _hideEraserCursor(viewer);
   _configureCanvasMode();
 }
 
-function _setColor(viewer, color) {
+function _hsvToHex(h, s, v) {
+  h = ((h % 360) + 360) % 360;
+  const c = v * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = v - c;
+  let r = 0;
+  let g = 0;
+  let b = 0;
+  if (h < 60) { r = c; g = x; }
+  else if (h < 120) { r = x; g = c; }
+  else if (h < 180) { g = c; b = x; }
+  else if (h < 240) { g = x; b = c; }
+  else if (h < 300) { r = x; b = c; }
+  else { r = c; b = x; }
+  const to = (n) => Math.round((n + m) * 255).toString(16).padStart(2, '0');
+  return `#${to(r)}${to(g)}${to(b)}`.toUpperCase();
+}
+
+function _hexToHsv(hex) {
+  const match = /^#?([0-9a-f]{6})$/i.exec(String(hex).trim());
+  if (!match) return { h: 0, s: 0, v: 0 };
+  const int = parseInt(match[1], 16);
+  const r = ((int >> 16) & 255) / 255;
+  const g = ((int >> 8) & 255) / 255;
+  const b = (int & 255) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const d = max - min;
+  let h = 0;
+  if (d !== 0) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  return { h, s: max === 0 ? 0 : d / max, v: max };
+}
+
+function _syncPickerUI(viewer, h, s, v, color) {
+  const picker = viewer.querySelector('#ed-color-picker');
+  if (!picker) return;
+  picker.dataset.h = String(h);
+  picker.dataset.s = String(s);
+  picker.dataset.v = String(v);
+
+  const wheel = picker.querySelector('#ed-color-wheel');
+  const handle = picker.querySelector('#ed-color-wheel-handle');
+  const shade = picker.querySelector('#ed-color-wheel-shade');
+  const bright = picker.querySelector('#ed-color-brightness');
+
+  if (wheel && handle) {
+    const radius = (wheel.clientWidth || 180) / 2;
+    const rad = (h * Math.PI) / 180;
+    const dist = radius * s;
+    handle.style.left = `${radius + Math.cos(rad) * dist}px`;
+    handle.style.top = `${radius + Math.sin(rad) * dist}px`;
+    handle.style.background = color;
+  }
+  if (shade) shade.style.opacity = String(1 - v);
+  if (bright) {
+    bright.value = String(Math.round(v * 100));
+    bright.style.background = `linear-gradient(to right, #000000, ${_hsvToHex(h, 1, 1)})`;
+  }
+}
+
+function _syncColorPicker(viewer, color) {
+  const { h, s, v } = _hexToHsv(color);
+  _syncPickerUI(viewer, h, s, v, color);
+}
+
+function _applyColorState(viewer, color) {
   if (!_editorState) return;
   _editorState.color = color;
-  viewer.querySelector('#ed-current-color').style.background = color;
-  viewer.querySelector('#ed-hex-input').value = color;
+  const preview = viewer.querySelector('#ed-current-color');
+  if (preview) preview.style.background = color;
   viewer.querySelectorAll('.ed-swatch').forEach((swatch) => {
     swatch.classList.toggle('active', swatch.dataset.color.toLowerCase() === color.toLowerCase());
   });
   _configureActiveBrush();
+  _configureCanvasMode();
 
   const active = _editorState.fabric?.getActiveObject();
   if (active) {
@@ -1217,32 +1530,56 @@ function _setColor(viewer, color) {
   }
 }
 
+function _applyPickerColor(viewer, h, s, v) {
+  const color = _hsvToHex(h, s, v);
+  _applyColorState(viewer, color);
+  _syncPickerUI(viewer, h, s, v, color);
+}
+
+function _setColor(viewer, color) {
+  _applyColorState(viewer, color);
+  _syncColorPicker(viewer, color);
+}
+
 function _initCanvasForPage(viewer, page) {
   const state = _editorState || _defaultEditorState(viewer);
   _editorState = state;
   _ensureFabricCanvas(state);
   state.page = page;
+  const token = ++_pageInitToken;
+
   const previewSrc = page.baseDataUri || page.thumbnailDataUri || _thumbnailDataUri(page.thumbnail) || '';
-  state.stage.classList.toggle('ed-stage--loading', !previewSrc);
+  state.stage.classList.add('ed-stage--loading');
+
+  state.fabric.discardActiveObject();
+  if (state.fabric.contextTop) state.fabric.clearContext(state.fabric.contextTop);
+  state.fabric.backgroundImage = null;
 
   const width = Math.max(1, parseInt(page.width || 595, 10));
   const height = Math.max(1, parseInt(page.height || 842, 10));
-  state.fabric.setDimensions({ width, height });
-  state.fabric.setZoom(1);
-
-  _setFabricBackground(previewSrc, width, height).then(() => {
-    state.stage.classList.toggle('ed-stage--loading', !previewSrc);
-  });
-  _loadFabricObjects(page.fabricObjects || []).then(() => {
-    if (!page.history || page.history.length === 0) {
-      page.history = [_currentFabricSnapshot()];
-    }
-  });
-  page.redo = page.redo || [];
   state.zoom = _fitZoomForPage(width, height, state.scroll);
   _applyZoom();
   _configureCanvasMode();
+
+  Promise.all([
+    _setFabricBackground(previewSrc, width, height, token),
+    _loadFabricObjects(page.fabricObjects || [], token).then(() => {
+      if (token !== _pageInitToken) return;
+      if (!page.history || page.history.length === 0) {
+        page.history = [_currentFabricSnapshot()];
+      }
+    }),
+  ]).then(() => {
+    if (token !== _pageInitToken) return;
+    if (_editorState?.page === page && previewSrc) {
+      state.stage.classList.remove('ed-stage--loading');
+    }
+    state.fabric?.renderAll();
+  });
+
+  page.redo = page.redo || [];
   requestAnimationFrame(() => {
+    if (token !== _pageInitToken) return;
     state.scroll.scrollTop = 0;
     state.scroll.scrollLeft = 0;
   });
@@ -1269,6 +1606,7 @@ function _applyZoom() {
     width: stageW,
     height: stageH,
   });
+  if (state.fabric?.contextTop) state.fabric.clearContext(state.fabric.contextTop);
   state.fabric?.calcOffset();
   state.fabric?.requestRenderAll();
 }
@@ -1279,6 +1617,7 @@ function _ensureFabricCanvas(state) {
   state.fabric = new FabricCanvas(state.canvasEl, {
     preserveObjectStacking: true,
     selection: true,
+    targetFindTolerance: 8,
     fireRightClick: false,
     stopContextMenu: true,
   });
@@ -1300,13 +1639,15 @@ function _onObjectSelected(viewer, opt) {
   const delBtn = viewer.querySelector('#ed-delete-selected');
   if (delBtn) delBtn.disabled = false;
 
-  if (_isFabricImageObject(obj)) {
-    _setTool(viewer, 'select');
-  } else if (_isTextObject(obj)) {
+  _configureCanvasMode();
+  if (_isTextObject(obj)) {
     if (obj.fontFamily) {
       state.fontFamily = obj.fontFamily;
       const fontLabel = viewer.querySelector('#ed-font-family-label');
       if (fontLabel) fontLabel.textContent = obj.fontFamily;
+      viewer.querySelectorAll('#ed-font-family-menu .ed-custom-select-option').forEach((opt) => {
+        opt.classList.toggle('selected', opt.dataset.value === obj.fontFamily);
+      });
     }
     if (obj.fontSize) {
       state.fontSize = obj.fontSize;
@@ -1322,13 +1663,21 @@ function _onObjectSelected(viewer, opt) {
     state.italic = isItalic;
     viewer.querySelector('#ed-italic')?.classList.toggle('active', isItalic);
   }
+  if (!_isTextObject(obj) && obj.strokeWidth) {
+    const sw = Math.round(obj.strokeWidth);
+    state.shapeWidth = sw;
+    const swSlider = viewer.querySelector('#ed-shape-width');
+    const swVal = viewer.querySelector('#ed-shape-width-val');
+    if (swSlider) swSlider.value = String(sw);
+    if (swVal) swVal.textContent = `${sw}px`;
+  }
   state.fabric.requestRenderAll();
 }
 
 function _onSelectionCleared(viewer) {
-  // Disable toolbar delete button
   const delBtn = viewer.querySelector('#ed-delete-selected');
   if (delBtn) delBtn.disabled = true;
+  _configureCanvasMode();
 }
 
 function _deleteSelectedObject(viewer) {
@@ -1388,12 +1737,53 @@ function _fabricPointerDown(opt) {
   }
 
   const p = state.fabric.getScenePoint(evt);
+  if (state.tool !== 'eraser' && state.fabric.getActiveObject() && opt.target) {
+    return;
+  }
+  if (state.tool === 'pen') {
+    return;
+  }
+  if (state.tool === 'eraser') {
+    state.isErasing = true;
+    state.erasedAny = false;
+    state.eraserPoints = [p];
+    state.eraserLivePaths = new Map();
+    _updateEraserCursor(state.viewer, p);
+    _applyEraserStrokeToObjects();
+    evt.preventDefault();
+    return;
+  }
+  if (state.tool === 'highlighter') {
+    state.startPoint = p;
+    state.currentPoint = p;
+    state.hasDragged = false;
+    state.activeHighlight = new Line([p.x, p.y, p.x, p.y], {
+      originX: 'left',
+      originY: 'top',
+      isHighlightStroke: true,
+      padding: 6,
+      stroke: _hexToRgba(state.color, state.opacity),
+      strokeWidth: _brushWidth(),
+      strokeLineCap: 'round',
+      strokeUniform: true,
+      selectable: false,
+      evented: false,
+      objectCaching: false,
+    });
+    state.fabric.add(state.activeHighlight);
+    state.fabric.requestRenderAll();
+    evt.preventDefault();
+    return;
+  }
+
   if (state.tool === 'text') {
     state.startPoint = p;
     state.currentPoint = p;
     state.hasDragged = false;
     state.isDrawingText = true;
     state.activeTextFrame = new Rect({
+      originX: 'left',
+      originY: 'top',
       left: p.x,
       top: p.y,
       width: 1,
@@ -1418,7 +1808,6 @@ function _fabricPointerDown(opt) {
   state.hasDragged = false;
   state.activeShape = _createShapeObject(p, p, state.tool);
   state.fabric.add(state.activeShape);
-  state.fabric.setActiveObject(state.activeShape);
   evt.preventDefault();
 }
 
@@ -1430,6 +1819,34 @@ function _fabricPointerMove(opt) {
   if (state.panning && state.panStart) {
     state.scroll.scrollLeft = state.panStart.left - (evt.clientX - state.panStart.x);
     state.scroll.scrollTop = state.panStart.top - (evt.clientY - state.panStart.y);
+    evt.preventDefault();
+    return;
+  }
+
+  if (state.tool === 'eraser') {
+    const current = state.fabric.getScenePoint(evt);
+    _updateEraserCursor(state.viewer, current);
+    if (state.isErasing) {
+      const pts = state.eraserPoints;
+      const last = pts[pts.length - 1];
+      if (!last || Math.hypot(current.x - last.x, current.y - last.y) >= 1.5) {
+        pts.push(current);
+        _applyEraserStrokeToObjects();
+      }
+      evt.preventDefault();
+    }
+    return;
+  }
+
+  if (state.activeHighlight && state.startPoint) {
+    const raw = state.fabric.getScenePoint(evt);
+    const end = _straightenHighlightPoint(state.startPoint, raw);
+    state.currentPoint = end;
+    if (Math.hypot(end.x - state.startPoint.x, end.y - state.startPoint.y) >= 4) {
+      state.hasDragged = true;
+    }
+    state.activeHighlight.set({ x1: state.startPoint.x, y1: state.startPoint.y, x2: end.x, y2: end.y });
+    state.fabric.requestRenderAll();
     evt.preventDefault();
     return;
   }
@@ -1453,7 +1870,8 @@ function _fabricPointerMove(opt) {
   }
 
   if (!state.activeShape || !state.startPoint) return;
-  const current = state.fabric.getScenePoint(evt);
+  const rawCurrent = state.fabric.getScenePoint(evt);
+  const current = _constrainShapePoint(state.startPoint, rawCurrent, state.tool, evt.shiftKey);
   state.currentPoint = current;
   const dist = Math.hypot(current.x - state.startPoint.x, current.y - state.startPoint.y);
   if (dist >= 6) {
@@ -1464,9 +1882,46 @@ function _fabricPointerMove(opt) {
   state.fabric.requestRenderAll();
 }
 
-function _fabricPointerUp() {
+function _fabricPointerUp(opt) {
   const state = _editorState;
   if (!state) return;
+
+  if (state.isErasing) {
+    state.isErasing = false;
+    state.eraserPoints = [];
+    state.eraserLivePaths?.clear();
+    if (state.erasedAny) {
+      state.erasedAny = false;
+      _afterFabricChange();
+    }
+    return;
+  }
+
+  if (state.activeHighlight) {
+    const dist = state.startPoint && state.currentPoint
+      ? Math.hypot(state.currentPoint.x - state.startPoint.x, state.currentPoint.y - state.startPoint.y)
+      : 0;
+    if (!state.hasDragged || dist < 4) {
+      state.fabric.remove(state.activeHighlight);
+      if (opt?.e) {
+        const hit = _findObjectAtPoint(opt.e);
+        if (hit) {
+          state.fabric.setActiveObject(hit);
+          _configureCanvasMode();
+        }
+      }
+      state.fabric.requestRenderAll();
+    } else {
+      state.activeHighlight.setCoords();
+      state.fabric.requestRenderAll();
+      _afterFabricChange();
+    }
+    state.activeHighlight = null;
+    state.startPoint = null;
+    state.currentPoint = null;
+    state.hasDragged = false;
+    return;
+  }
 
   if (state.isDrawingText) {
     if (state.activeTextFrame) {
@@ -1478,39 +1933,53 @@ function _fabricPointerUp() {
     const left = Math.min(a.x, b.x);
     const top = Math.min(a.y, b.y);
     const w = Math.abs(b.x - a.x);
-    const finalWidth = (state.hasDragged && w >= 30) ? Math.max(80, w) : 200;
+    const h = Math.abs(b.y - a.y);
 
-    const text = new Textbox('Type text here', {
-      left: left,
-      top: top,
-      width: finalWidth,
-      fill: _hexToRgba(state.color, state.opacity),
-      fontSize: state.fontSize || 32,
-      fontFamily: state.fontFamily || 'Arial',
-      fontWeight: state.bold ? '700' : '400',
-      fontStyle: state.italic ? 'italic' : 'normal',
-      cornerColor: EDITOR_COLOR,
-      borderColor: EDITOR_COLOR,
-      cornerStyle: 'circle',
-      cornerSize: 11,
-      touchCornerSize: 24,
-      transparentCorners: false,
-      hasRotatingPoint: true,
-      editable: true,
-    });
-    _applyRotateControl(text);
-    state.fabric.add(text);
-    state.fabric.setActiveObject(text);
-    _setTool(state.viewer, 'select');
-    state.fabric.requestRenderAll();
-
-    setTimeout(() => {
-      text.enterEditing();
-      text.selectAll();
+    if (!state.hasDragged || w < 14 || h < 14) {
+      if (opt?.e) {
+        const hit = _findObjectAtPoint(opt.e);
+        if (hit) {
+          state.fabric.setActiveObject(hit);
+          _configureCanvasMode();
+        }
+      }
       state.fabric.requestRenderAll();
-    }, 50);
+    } else {
+      const text = new Textbox('Type text here', {
+        originX: 'left',
+        originY: 'top',
+        left: left,
+        top: top,
+        width: Math.max(80, w),
+        fill: _hexToRgba(state.color, state.opacity),
+        fontSize: state.fontSize || 24,
+        fontFamily: state.fontFamily || 'Arial',
+        fontWeight: state.bold ? '700' : '400',
+        fontStyle: state.italic ? 'italic' : 'normal',
+        padding: 6,
+        cornerColor: EDITOR_COLOR,
+        borderColor: EDITOR_COLOR,
+        cornerStyle: 'circle',
+        cornerSize: 11,
+        touchCornerSize: 24,
+        transparentCorners: false,
+        hasRotatingPoint: true,
+        editable: true,
+      });
+      _applyRotateControl(text);
+      state.fabric.add(text);
+      state.fabric.setActiveObject(text);
+      _configureCanvasMode();
+      state.fabric.requestRenderAll();
 
-    _afterFabricChange();
+      setTimeout(() => {
+        text.enterEditing();
+        text.selectAll();
+        state.fabric.requestRenderAll();
+      }, 50);
+
+      _afterFabricChange();
+    }
 
     state.isDrawingText = false;
     state.startPoint = null;
@@ -1527,18 +1996,29 @@ function _fabricPointerUp() {
     if (!state.hasDragged || dist < 6) {
       state.fabric.remove(state.activeShape);
       state.fabric.discardActiveObject();
+      if (opt && opt.e) {
+        const hit = _findObjectAtPoint(opt.e);
+        if (hit) {
+          state.fabric.setActiveObject(hit);
+          _configureCanvasMode();
+        }
+      }
       state.fabric.requestRenderAll();
     } else {
-      state.activeShape.set({
+      const shape = state.activeShape;
+      shape.set({
         selectable: true,
         evented: true,
+        padding: 6,
         cornerColor: EDITOR_COLOR,
         borderColor: EDITOR_COLOR,
         cornerStyle: 'circle',
         transparentCorners: false,
       });
-      _applyRotateControl(state.activeShape);
-      state.activeShape.setCoords();
+      _applyRotateControl(shape);
+      shape.setCoords();
+      state.fabric.setActiveObject(shape);
+      _configureCanvasMode();
       state.fabric.requestRenderAll();
       _afterFabricChange();
     }
@@ -1552,19 +2032,69 @@ function _fabricPointerUp() {
   state.scroll?.classList.remove('ed-panning');
 }
 
+function _isSelectableAnnotation(obj) {
+  if (!obj) return false;
+  if (obj.type === 'path' || obj.isHighlightStroke) return false;
+  return true;
+}
+
+function _findObjectAtPoint(domEvent) {
+  const state = _editorState;
+  if (!state?.fabric || !domEvent) return null;
+  const objs = state.fabric.getObjects();
+  const prev = objs.map((o) => [o.selectable, o.evented]);
+  objs.forEach((o) => {
+    const canSelect = _isSelectableAnnotation(o);
+    o.selectable = canSelect;
+    o.evented = canSelect;
+  });
+  const hit = state.fabric.findTarget(domEvent);
+  objs.forEach((o, i) => {
+    o.selectable = prev[i][0];
+    o.evented = prev[i][1];
+  });
+  return hit && _isSelectableAnnotation(hit) ? hit : null;
+}
+
 function _configureCanvasMode() {
   const state = _editorState;
   if (!state?.fabric) return;
-  state.fabric.isDrawingMode = state.tool === 'pen' || state.tool === 'highlighter';
-  state.fabric.selection = state.tool === 'select';
-  if (state.fabric.isDrawingMode) state.fabric.discardActiveObject();
-  state.fabric.defaultCursor = _isPlacementTool(state.tool) ? 'crosshair' : 'default';
-  state.fabric.hoverCursor = _isPlacementTool(state.tool) ? 'crosshair' : 'move';
+  const hasActive = !!state.fabric.getActiveObject();
+  const isEraser = state.tool === 'eraser';
+  const isPenFreehand = state.tool === 'pen' && !hasActive;
+
+  state.fabric.isDrawingMode = isPenFreehand;
+  state.fabric.selection = false;
+  if (isEraser) state.fabric.discardActiveObject();
+
+  const penCursor = _buildPenCursor(state.color);
+  const hiCursor = _buildHighlighterCursor(state.color);
+
+  state.fabric.freeDrawingCursor = state.tool === 'pen' ? penCursor : 'crosshair';
+  state.fabric.defaultCursor = isEraser
+    ? 'none'
+    : (hasActive
+      ? 'default'
+      : (state.tool === 'pen'
+        ? penCursor
+        : (state.tool === 'highlighter'
+          ? hiCursor
+          : (_isPlacementTool(state.tool) ? 'crosshair' : 'default'))));
+  state.fabric.hoverCursor = isEraser
+    ? 'none'
+    : (hasActive ? 'move' : (state.tool === 'highlighter' ? hiCursor : 'move'));
+
   state.fabric.getObjects().forEach((obj) => {
-    obj.selectable = !state.fabric.isDrawingMode;
-    obj.evented = !state.fabric.isDrawingMode;
+    const interactive = !isEraser && !isPenFreehand && _isSelectableAnnotation(obj);
+    obj.selectable = interactive;
+    obj.evented = interactive;
   });
   _configureActiveBrush();
+  if (state.fabric.upperCanvasEl) {
+    state.fabric.upperCanvasEl.style.cursor = isPenFreehand
+      ? state.fabric.freeDrawingCursor
+      : state.fabric.defaultCursor;
+  }
 }
 
 function _insertImage(file) {
@@ -1594,9 +2124,9 @@ function _insertImage(file) {
       lockUniScaling: false,
     });
     _applyRotateControl(image);
-    _setTool(state.viewer, 'select');
     state.fabric.add(image);
     state.fabric.setActiveObject(image);
+    _configureCanvasMode();
     _afterFabricChange();
   };
   reader.readAsDataURL(file);
@@ -1620,7 +2150,9 @@ function _applyRotateControl(obj) {
   obj.controls.mtr = new Control({
     x: 0,
     y: -0.5,
-    offsetY: -34,
+    offsetY: -28,
+    sizeX: 24,
+    sizeY: 24,
     cursorStyleHandler: controlsUtils.rotationStyleHandler,
     actionHandler: controlsUtils.rotationWithSnapping,
     actionName: 'rotate',
@@ -1673,6 +2205,7 @@ function _applyRotateControl(obj) {
     touchCornerSize: 24,
     transparentCorners: false,
     hasRotatingPoint: true,
+    padding: 6,
   });
 }
 
@@ -1685,51 +2218,50 @@ function _isTextObject(obj) {
   return !!obj && (obj instanceof Textbox || obj instanceof IText || obj.type === 'textbox' || obj.type === 'i-text' || obj.type === 'text');
 }
 
+const _ROTATE_SVG_ARC = typeof Path2D !== 'undefined'
+  ? new Path2D('M 21 12 a 9 9 0 1 1 -3 -6.7 L 21 8')
+  : null;
+const _ROTATE_SVG_HEAD = typeof Path2D !== 'undefined'
+  ? new Path2D('M 21 3 v 5 h -5')
+  : null;
+
 function _renderRotateControl(ctx, left, top) {
   ctx.save();
   ctx.translate(left, top);
 
-  // Connecting stem line from handle downwards to the object border (at y = 34)
+  // Subtle 1px stem connecting to selection box
   ctx.beginPath();
-  ctx.moveTo(0, 14);
-  ctx.lineTo(0, 34);
-  ctx.strokeStyle = '#00E5C0';
-  ctx.lineWidth = 1.5;
+  ctx.moveTo(0, 11);
+  ctx.lineTo(0, 28);
+  ctx.strokeStyle = EDITOR_COLOR;
+  ctx.lineWidth = 1.25;
   ctx.stroke();
 
-  // Shadow for 3D depth
-  ctx.shadowColor = 'rgba(0, 0, 0, 0.45)';
-  ctx.shadowBlur = 8;
+  // Elevated circular handle
+  ctx.shadowColor = 'rgba(15, 23, 42, 0.25)';
+  ctx.shadowBlur = 6;
   ctx.shadowOffsetY = 2;
-
-  // Outer glossy badge
   ctx.beginPath();
-  ctx.arc(0, 0, 14, 0, Math.PI * 2);
-  ctx.fillStyle = '#041B18';
+  ctx.arc(0, 0, 11, 0, Math.PI * 2);
+  ctx.fillStyle = '#FFFFFF';
   ctx.fill();
 
   ctx.shadowColor = 'transparent';
-  ctx.strokeStyle = '#00E5C0';
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = EDITOR_COLOR;
+  ctx.lineWidth = 1.5;
   ctx.stroke();
 
-  // Curved rotation arrow icon
-  ctx.strokeStyle = '#E8FFF9';
-  ctx.lineWidth = 2;
+  // Crisp 24x24 SVG rotate-cw icon scaled to fit cleanly
+  ctx.scale(0.54, 0.54);
+  ctx.translate(-12, -12);
+  ctx.strokeStyle = '#0F172A';
+  ctx.lineWidth = 2.4;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.beginPath();
-  ctx.arc(0, 0, 6.5, -0.25 * Math.PI, 1.15 * Math.PI);
-  ctx.stroke();
-
-  // Arrow tip
-  ctx.fillStyle = '#00E5C0';
-  ctx.beginPath();
-  ctx.moveTo(5, -7.5);
-  ctx.lineTo(10.5, -7.5);
-  ctx.lineTo(8.5, -2.5);
-  ctx.closePath();
-  ctx.fill();
+  if (_ROTATE_SVG_ARC && _ROTATE_SVG_HEAD) {
+    ctx.stroke(_ROTATE_SVG_ARC);
+    ctx.stroke(_ROTATE_SVG_HEAD);
+  }
 
   ctx.restore();
 }
@@ -1801,7 +2333,135 @@ function _handleWheel(evt) {
 }
 
 function _isDrawTool(tool) {
-  return ['pen', 'highlighter'].includes(tool);
+  return ['pen', 'highlighter', 'eraser'].includes(tool);
+}
+
+function _eraserWidth() {
+  return Math.max(6, _editorState?.brushWidth || 20);
+}
+
+function _hideEraserCursor(viewer) {
+  const cursor = viewer?.querySelector('#ed-eraser-cursor');
+  if (cursor) cursor.hidden = true;
+}
+
+function _updateEraserCursor(viewer, point) {
+  const state = _editorState;
+  const cursor = viewer?.querySelector('#ed-eraser-cursor');
+  if (!cursor || !state || state.tool !== 'eraser' || state.spaceDown || state.panning) {
+    if (cursor) cursor.hidden = true;
+    return;
+  }
+  const zoom = state.zoom || 1;
+  const size = Math.max(8, _eraserWidth() * zoom);
+  cursor.style.width = `${size}px`;
+  cursor.style.height = `${size}px`;
+  if (point) {
+    cursor.style.left = `${point.x * zoom}px`;
+    cursor.style.top = `${point.y * zoom}px`;
+    cursor.hidden = false;
+  }
+}
+
+function _pointsToSvgPath(points) {
+  if (!points || !points.length) return '';
+  if (points.length === 1) {
+    const p = points[0];
+    return `M ${p.x} ${p.y} L ${p.x + 0.01} ${p.y + 0.01}`;
+  }
+  let d = `M ${points[0].x} ${points[0].y}`;
+  for (let i = 1; i < points.length - 1; i++) {
+    const midX = (points[i].x + points[i + 1].x) / 2;
+    const midY = (points[i].y + points[i + 1].y) / 2;
+    d += ` Q ${points[i].x} ${points[i].y} ${midX} ${midY}`;
+  }
+  const last = points[points.length - 1];
+  d += ` L ${last.x} ${last.y}`;
+  return d;
+}
+
+function _eraserPointsBounds(points, radius) {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const pt of points) {
+    if (pt.x < minX) minX = pt.x;
+    if (pt.y < minY) minY = pt.y;
+    if (pt.x > maxX) maxX = pt.x;
+    if (pt.y > maxY) maxY = pt.y;
+  }
+  return {
+    left: minX - radius,
+    top: minY - radius,
+    right: maxX + radius,
+    bottom: maxY + radius,
+  };
+}
+
+function _applyEraserStrokeToObjects() {
+  const state = _editorState;
+  if (!state?.fabric || !state.eraserPoints?.length) return;
+  const objects = state.fabric.getObjects();
+  if (!objects.length) return;
+
+  const width = _eraserWidth();
+  const radius = width / 2 + 4;
+  const strokeBounds = _eraserPointsBounds(state.eraserPoints, radius);
+  const pathData = _pointsToSvgPath(state.eraserPoints);
+  if (!pathData) return;
+
+  let updated = false;
+  for (const obj of objects) {
+    const b = obj.getBoundingRect();
+    const intersects = !(
+      strokeBounds.right < b.left ||
+      strokeBounds.left > b.left + b.width ||
+      strokeBounds.bottom < b.top ||
+      strokeBounds.top > b.top + b.height
+    );
+    if (!intersects && !state.eraserLivePaths.has(obj)) continue;
+
+    const strokePath = new Path(pathData, {
+      stroke: '#000000',
+      strokeWidth: width,
+      fill: '',
+      strokeLineCap: 'round',
+      strokeLineJoin: 'round',
+      objectCaching: false,
+    });
+
+    if (!obj.clipPath) {
+      obj.clipPath = new Group([strokePath], {
+        inverted: true,
+        absolutePositioned: true,
+        objectCaching: false,
+      });
+    } else if (obj.clipPath instanceof Group || obj.clipPath.type === 'group') {
+      const prev = state.eraserLivePaths.get(obj);
+      if (prev) obj.clipPath.remove(prev);
+      obj.clipPath.add(strokePath);
+      obj.clipPath.inverted = true;
+      obj.clipPath.absolutePositioned = true;
+      obj.clipPath.objectCaching = false;
+    } else {
+      obj.clipPath = new Group([obj.clipPath, strokePath], {
+        inverted: true,
+        absolutePositioned: true,
+        objectCaching: false,
+      });
+    }
+
+    state.eraserLivePaths.set(obj, strokePath);
+    obj.clipPath.set('dirty', true);
+    obj.set('dirty', true);
+    updated = true;
+    state.erasedAny = true;
+  }
+
+  if (updated) {
+    state.fabric.requestRenderAll();
+  }
 }
 
 function _isShapeTool(tool) {
@@ -1814,8 +2474,7 @@ function _isPlacementTool(tool) {
 
 function _brushWidth() {
   const state = _editorState;
-  const width = state.brushWidth || 5;
-  return state.tool === 'highlighter' ? width * 2.8 : width;
+  return state.brushWidth || 3;
 }
 
 function _hexToRgba(hex, opacity) {
@@ -1834,18 +2493,54 @@ function _configureActiveBrush() {
     state.fabric.freeDrawingBrush = new PencilBrush(state.fabric);
   }
   state.fabric.freeDrawingBrush.width = _brushWidth();
-  state.fabric.freeDrawingBrush.color = state.tool === 'highlighter'
-    ? _hexToRgba(state.color, 0.4)
-    : _hexToRgba(state.color, state.opacity);
+  state.fabric.freeDrawingBrush.color = _hexToRgba(state.color, state.opacity);
   state.fabric.freeDrawingBrush.shadow = state.tool === 'highlighter'
     ? new Shadow({ color: 'rgba(255,255,0,0)', blur: 0, offsetX: 0, offsetY: 0 })
     : null;
+}
+
+function _straightenHighlightPoint(a, b) {
+  if (!a || !b) return b;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  if (Math.abs(dy) <= Math.max(10, Math.abs(dx) * 0.14)) {
+    return { x: b.x, y: a.y };
+  }
+  if (Math.abs(dx) <= Math.max(10, Math.abs(dy) * 0.14)) {
+    return { x: a.x, y: b.y };
+  }
+  return b;
+}
+
+function _constrainShapePoint(a, b, tool, shiftKey) {
+  if (!shiftKey || !a || !b) return b;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  if (tool === 'rect' || tool === 'ellipse') {
+    const size = Math.max(Math.abs(dx), Math.abs(dy));
+    return {
+      x: a.x + (dx >= 0 ? size : -size),
+      y: a.y + (dy >= 0 ? size : -size),
+    };
+  }
+  if (tool === 'line' || tool === 'arrow') {
+    const len = Math.hypot(dx, dy);
+    const angle = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) * (Math.PI / 4);
+    return {
+      x: a.x + Math.cos(angle) * len,
+      y: a.y + Math.sin(angle) * len,
+    };
+  }
+  return b;
 }
 
 function _shapeStyle(tool) {
   const state = _editorState;
   const strokeWidth = state.shapeWidth || 3;
   return {
+    originX: 'left',
+    originY: 'top',
+    padding: 6,
     fill: 'rgba(0,0,0,0)',
     stroke: _hexToRgba(state.color, state.opacity),
     strokeWidth,
@@ -1862,7 +2557,7 @@ function _createShapeObject(a, b, tool) {
     return new Rect({ left: a.x, top: a.y, width: 1, height: 1, ...style });
   }
   if (tool === 'ellipse') {
-    return new Circle({ left: a.x, top: a.y, radius: 1, scaleX: 1, scaleY: 1, ...style });
+    return new Circle({ left: a.x, top: a.y, radius: 50, scaleX: 0.02, scaleY: 0.02, ...style });
   }
   if (tool === 'arrow') {
     return _makeArrow(a, b, style);
@@ -1881,14 +2576,14 @@ function _updateShapeObject(obj, a, b, tool) {
     return;
   }
   if (tool === 'ellipse') {
-    const w = Math.abs(b.x - a.x);
-    const h = Math.abs(b.y - a.y);
+    const w = Math.max(2, Math.abs(b.x - a.x));
+    const h = Math.max(2, Math.abs(b.y - a.y));
     obj.set({
       left: Math.min(a.x, b.x),
       top: Math.min(a.y, b.y),
-      radius: 1,
-      scaleX: Math.max(1, w / 2),
-      scaleY: Math.max(1, h / 2),
+      radius: 50,
+      scaleX: w / 100,
+      scaleY: h / 100,
     });
     return;
   }
@@ -1898,7 +2593,6 @@ function _updateShapeObject(obj, a, b, tool) {
     state.suspendHistory = true;
     state.fabric.remove(obj);
     state.fabric.add(replacement);
-    state.fabric.setActiveObject(replacement);
     state.suspendHistory = false;
     return replacement;
   }
@@ -1968,7 +2662,7 @@ function _addFabricText(p) {
   _applyRotateControl(text);
   state.fabric.add(text);
   state.fabric.setActiveObject(text);
-  _setTool(state.viewer, 'select');
+  _configureCanvasMode();
   state.fabric.requestRenderAll();
   setTimeout(() => {
     text.enterEditing();
@@ -1976,6 +2670,28 @@ function _addFabricText(p) {
     state.fabric.requestRenderAll();
   }, 50);
   _afterFabricChange();
+}
+
+function _setRgbaAlpha(colorStr, alpha) {
+  if (!colorStr || colorStr === 'rgba(0,0,0,0)') return colorStr;
+  const m = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i.exec(String(colorStr));
+  if (m) return `rgba(${m[1]}, ${m[2]}, ${m[3]}, ${alpha})`;
+  if (String(colorStr).startsWith('#')) return _hexToRgba(colorStr, alpha);
+  return colorStr;
+}
+
+function _applyOpacityToObject(obj, opacity) {
+  if (!obj) return;
+  if (obj.type === 'group' && obj.getObjects) {
+    obj.getObjects().forEach((child) => _applyOpacityToObject(child, opacity));
+    return;
+  }
+  if (_isFabricImageObject(obj)) {
+    obj.set('opacity', opacity);
+    return;
+  }
+  if (obj.fill && obj.fill !== 'rgba(0,0,0,0)') obj.set('fill', _setRgbaAlpha(obj.fill, opacity));
+  if (obj.stroke) obj.set('stroke', _setRgbaAlpha(obj.stroke, opacity));
 }
 
 function _applyColorToObject(obj, color) {
@@ -2001,10 +2717,11 @@ function _currentFabricSnapshot() {
     'evented',
     'objectCaching',
     'strokeUniform',
+    'isHighlightStroke',
   ])));
 }
 
-async function _loadFabricObjects(objects) {
+async function _loadFabricObjects(objects, token = null) {
   const state = _editorState;
   if (!state?.fabric) return;
   state.suspendHistory = true;
@@ -2014,8 +2731,9 @@ async function _loadFabricObjects(objects) {
   const rawObjects = Array.isArray(objects) ? objects : [];
   if (rawObjects.length) {
     const revived = await fabricUtil.enlivenObjects(rawObjects);
+    if (token !== null && token !== _pageInitToken) { state.suspendHistory = false; return; }
     revived.forEach((obj) => {
-      _applyRotateControl(obj);
+      if (_isSelectableAnnotation(obj)) _applyRotateControl(obj);
       state.fabric.add(obj);
     });
   }
@@ -2031,7 +2749,7 @@ async function _loadFabricObjects(objects) {
   }
 }
 
-async function _setFabricBackground(dataUri, width, height) {
+async function _setFabricBackground(dataUri, width, height, token = null) {
   const state = _editorState;
   if (!state?.fabric) return;
   if (!dataUri) {
@@ -2042,6 +2760,7 @@ async function _setFabricBackground(dataUri, width, height) {
   }
 
   const bg = await _fabricImageFromURL(dataUri);
+  if (token !== null && token !== _pageInitToken) return;
   bg.set({
     originX: 'left',
     originY: 'top',
