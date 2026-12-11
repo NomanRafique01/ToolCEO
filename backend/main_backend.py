@@ -62,7 +62,7 @@ if __name__ == "__main__":
                 port = int(sys.argv[idx + 2])
             except ValueError:
                 pass
-    host = os.environ.get("TOOLCEO_HOST", "0.0.0.0")
+    host = os.environ.get("TOOLCEO_HOST", "127.0.0.1")
     uvicorn.run(app, host=host, port=port, log_level="info")
 
 

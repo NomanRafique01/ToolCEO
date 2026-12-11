@@ -604,7 +604,7 @@ function _updateDropZone(tool) {
   // Hide "From Phone" button for Long Screen Shot tool (desktop-only tool)
   const phoneButton = document.getElementById('dz-phone-btn');
   if (phoneButton) {
-    if (tool && tool.id === 'long-screenshot') {
+    if (tool && tool.id === 'long-screen-shot') {
       phoneButton.style.display = 'none';
     } else {
       phoneButton.style.display = '';

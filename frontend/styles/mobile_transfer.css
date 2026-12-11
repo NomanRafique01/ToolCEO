@@ -257,6 +257,10 @@
               background var(--duration-fast, 160ms) var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1));
 }
 
+.dz-phone-live-badge[hidden] {
+  display: none;
+}
+
 .dz-phone-live-label {
   flex: 1;
   white-space: nowrap;
@@ -511,6 +515,10 @@
   font-size: var(--fs-caption, 11px);
   font-weight: var(--fw-semibold, 600);
   line-height: var(--lh-caption, 1.4);
+}
+
+.dz-phone-tool-badge--reserved-hidden {
+  visibility: hidden;
 }
 
 /* ── QR Code Area ── */

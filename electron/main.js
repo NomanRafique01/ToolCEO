@@ -938,6 +938,7 @@ function _spawnBackend() {
 
   const env = {
     ...process.env,
+    TOOLCEO_HOST: '127.0.0.1',
     TOOLCEO_PORT: String(BACKEND_PORT),
     TOOLCEO_MOBILE_PORT: String(PHONE_TRANSFER_PORT),
     TOOLCEO_ENGINES_PATH: enginesDir,
@@ -998,7 +999,7 @@ function _spawnBackend() {
     console.log('[backend] User engines dir:', userEnginesDir);
     backendProcess = spawn(
       pythonCmd,
-      ['-m', 'uvicorn', 'main:app', '--host', '0.0.0.0', '--port', String(BACKEND_PORT)],
+      ['-m', 'uvicorn', 'main:app', '--host', '127.0.0.1', '--port', String(BACKEND_PORT)],
       { cwd: backendDir, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env }
     );
 

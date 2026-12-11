@@ -35,6 +35,7 @@ if (!outputOverride) {
   const folderName = `featurephone-v${version}`;
   const buildOutput = path.join(rootDir, 'dist', folderName);
   builderArgs.push(`--config.directories.output=${buildOutput}`);
+  process.env.TOOLCEO_APP_BUILD_DIR = path.join(buildOutput, 'win-unpacked');
   console.log(`[build] Writing artifacts to ${buildOutput}`);
 }
 

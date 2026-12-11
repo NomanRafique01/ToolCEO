@@ -173,27 +173,27 @@ try {
   console.error('[prebuild] ⚠ Error cleaning modules:', modErr.message);
 }
 
-// 5. Verify main_backend.exe exists without rebuilding it during `npm run build`
-// (Use `npm run build:backend` or set REBUILD_BACKEND=1 to rebuild the Python backend.)
+// 5. Rebuild main_backend.exe by default so packaged builds always match dev (`npm start`).
+// (Set SKIP_BACKEND_REBUILD=1 to reuse an existing binary.)
 try {
   const onedirExe = path.join(rootDir, 'engines', 'python', 'main_backend', 'main_backend.exe');
   const onefileExe = path.join(rootDir, 'engines', 'python', 'main_backend.exe');
   const activeExe = fs.existsSync(onedirExe) ? onedirExe : (fs.existsSync(onefileExe) ? onefileExe : null);
 
-  if (process.env.REBUILD_BACKEND === '1') {
-    console.log('[prebuild] REBUILD_BACKEND=1 set; building main_backend (--onedir)...');
+  if (process.env.SKIP_BACKEND_REBUILD === '1' && activeExe) {
+    console.log(`[prebuild] ✓ SKIP_BACKEND_REBUILD=1 set; using existing backend binary: ${path.relative(rootDir, activeExe)}`);
+  } else {
+    console.log('[prebuild] Building main_backend (--onedir) so packaged backend matches dev...');
     const buildBackendScript = path.join(rootDir, 'scripts', 'build_backend.js');
     const bRes = spawnSync(process.execPath, [buildBackendScript], { stdio: 'inherit' });
     if (bRes.status !== 0) {
       console.error('[prebuild] ⚠ Error building main_backend.exe');
+      process.exit(bRes.status || 1);
     }
-  } else if (activeExe) {
-    console.log(`[prebuild] ✓ Using existing backend binary (skipping rebuild): ${path.relative(rootDir, activeExe)}`);
-  } else {
-    console.warn('[prebuild] ⚠ main_backend.exe not found. Run "npm run build:backend" if you need to build it.');
   }
 } catch (bErr) {
-  console.warn('[prebuild] ⚠ Could not check backend binary:', bErr.message);
+  console.error('[prebuild] ⚠ Could not build backend binary:', bErr.message);
+  process.exit(1);
 }
 
 // 6. Ensure standalone micro-extractor (bin/7z.exe, bin/7z.dll) is present
