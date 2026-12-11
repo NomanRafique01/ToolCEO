@@ -351,12 +351,6 @@ function _buildViewerHTML() {
           </div>
         </div>
         <div class="wm-preview-col ed-canvas-col">
-          <div class="ed-preview-header">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-              <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
-            </svg>
-            <span id="ed-active-tool-label">Pen Tool Selected</span>
-          </div>
           <div class="ed-canvas-scroll" id="ed-canvas-scroll">
             <div class="ed-canvas-stage" id="ed-canvas-stage">
               <canvas id="ed-overlay-canvas"></canvas>
@@ -401,7 +395,7 @@ function _getSwapParts(container) {
 
   let viewer = target.querySelector('#editor-viewer') || swap.querySelector('#editor-viewer');
 
-  if (viewer && viewer.dataset.editorVer !== '5') {
+  if (viewer && viewer.dataset.editorVer !== '6') {
     viewer.remove();
     viewer = null;
   }
@@ -410,7 +404,7 @@ function _getSwapParts(container) {
     viewer = document.createElement('div');
     viewer.id = 'editor-viewer';
     viewer.className = 'extractor-viewer editor-viewer';
-    viewer.dataset.editorVer = '5';
+    viewer.dataset.editorVer = '6';
     viewer.innerHTML = _buildViewerHTML();
     swap.appendChild(viewer);
 
@@ -1201,8 +1195,6 @@ function _setTool(viewer, tool) {
   viewer.querySelectorAll('[data-tool]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.tool === tool);
   });
-  const label = viewer.querySelector('#ed-active-tool-label');
-  if (label) label.textContent = `${TOOL_LABELS[tool] || 'Edit'} Tool Selected`;
   viewer.querySelector('#ed-canvas-stage').classList.toggle('ed-stage--draw-active', _isDrawTool(tool));
   _configureCanvasMode();
 }
