@@ -315,6 +315,11 @@
   display: none !important;
 }
 
+/* Hide bottom action panels while scanning is active so subsequent scans match first-load state */
+.hero-card > #drop-zone.dz-state-scanning ~ :not(.imgcmp-support-text) {
+  display: none !important;
+}
+
 /* ─── PASTE BUTTON IN DROP ZONE ─────────────────────────── */
 
 .dz-paste-btn {

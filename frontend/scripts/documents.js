@@ -7,6 +7,7 @@
 import { setActiveTool, onToolChange } from './toolstate.js';
 import { getLockedModuleId } from './modulelock.js';
 import { isFavourite as _isFavourite } from './favourites.js';
+import { EDIT_PDF_ICON } from './toolIcons.js';
 
 /** Thin local wrapper — avoids a circular import with navigation.js */
 function setBreadcrumb(segments) {
@@ -187,11 +188,20 @@ const PDF_TOOLS = [
     tag: 'Tool',
     color: '#00E5C0',
     bg: 'rgba(0,229,192,0.15)',
+    icon: EDIT_PDF_ICON,
+  },
+  {
+    id: 'add-pages',
+    label: 'Add Pages to PDF',
+    desc: 'Insert blank pages or pages from other PDFs',
+    tag: 'Tool',
+    color: '#9CA3AF',
+    bg: 'rgba(156,163,175,0.14)',
     icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
-      <rect x="2" y="1.5" width="10" height="13" rx="1.5" stroke="currentColor" stroke-width="1.3"/>
-      <path d="M8 1.5l4 4H8V1.5Z" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/>
-      <path d="M4.5 10.5l.6-2 4.7-4.7a1.2 1.2 0 0 1 1.7 1.7L6.8 10.2l-2.3.3Z" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M9.1 4.5l1.7 1.7" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+      <rect x="5" y="1" width="9" height="10" rx="1.2" stroke="currentColor" stroke-width="1.3"/>
+      <rect x="2" y="4" width="9" height="10" rx="1.2" stroke="currentColor" stroke-width="1.3"/>
+      <path d="M4.5 9h4M6.5 7v4" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+      <path d="M12.5 10.5v4M10.5 12.5h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
     </svg>`,
   },
 ];
@@ -201,8 +211,8 @@ const PDF_TOOLS = [
 const PDF_CONVERSIONS = [
   {
     id: 'pdf-excel',
-    label: 'PDF to Excel',
-    desc: 'Extract tables from PDF into spreadsheet',
+    label: 'PDF to XLSX',
+    desc: 'Extract tables from PDF into an XLSX spreadsheet',
     tag: 'Convert',
     color: '#34D399',
     bg: 'rgba(52,211,153,0.15)',
@@ -219,8 +229,8 @@ const PDF_CONVERSIONS = [
   },
   {
     id: 'pdf-word',
-    label: 'PDF to Word',
-    desc: 'Convert PDF to editable Word',
+    label: 'PDF to DOCX',
+    desc: 'Convert PDF to an editable DOCX document',
     tag: 'Convert',
     color: '#60A5FA',
     bg: 'rgba(96,165,250,0.15)',
@@ -1832,7 +1842,7 @@ export function renderDocumentToolView(container, activateNav, toolId) {
     PDF_TOOLS.some((t) => t.id === toolId) ||
     PDF_CONVERSIONS.some((t) => t.id === toolId) ||
     toolId.startsWith('pdf-') ||
-    ['merge', 'split', 'compress', 'encrypt', 'rotate', 'extractor', 'watermark', 'editor', 'images-pdf'].includes(toolId)
+    ['merge', 'split', 'compress', 'encrypt', 'rotate', 'extractor', 'watermark', 'editor', 'add-pages', 'images-pdf'].includes(toolId)
   ) {
     renderPdfTools(container, activateNav);
   } else if (DOCX_CONVERSIONS.some((t) => t.id === toolId) || toolId.startsWith('docx-')) {

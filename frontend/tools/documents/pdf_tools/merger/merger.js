@@ -19,6 +19,7 @@ import {
   resetZoneContent,
   showDownload,
   showError,
+  syncToolbarAddButton,
 } from '../../../shared/progress.js';
 import { getOfflinePdfInfo } from '../../../shared/pdfRenderer.js';
 
@@ -181,6 +182,7 @@ function _renderThumbStrip() {
 
   // Wire drag-and-drop reorder on the new strip
   _initDragReorder(strip, color);
+  syncToolbarAddButton(strip, toolbar.querySelector('#dz-merge-toolbar-add'), _queue.length);
 }
 
 // ─── SINGLE CARD BUILDER ──────────────────────────────────────────────────────
@@ -409,20 +411,18 @@ function _initDragReorder(strip, color) {
         return;
       }
 
-      // Reorder _queue
-      const moved = _queue.splice(_dragSrcIdx, 1)[0];
-      _queue.splice(targetIdx, 0, moved);
+      // Swap _queue positions without shifting other items
+      [_queue[_dragSrcIdx], _queue[targetIdx]] = [_queue[targetIdx], _queue[_dragSrcIdx]];
 
-      // Reorder the DOM card nodes in-place without destroying/recreating anything
+      // Swap the DOM card nodes in-place without destroying/recreating anything
       const cards = Array.from(strip.querySelectorAll('.dz-merge-card'));
       const srcCard = cards[_dragSrcIdx];
       const tgtCard = cards[targetIdx];
       if (srcCard && tgtCard) {
-        if (_dragSrcIdx < targetIdx) {
-          tgtCard.after(srcCard);
-        } else {
-          tgtCard.before(srcCard);
-        }
+        const placeholder = document.createTextNode('');
+        srcCard.before(placeholder);
+        tgtCard.before(srcCard);
+        placeholder.replaceWith(tgtCard);
         strip.querySelectorAll('.dz-merge-card').forEach((c, idx) => {
           c.dataset.idx = String(idx);
           const ord = c.querySelector('.dz-merge-ordinal');
@@ -459,25 +459,9 @@ function _renderMergePanel() {
   panel.className = 'merge-queue-panel';
   panel.style.setProperty('--merge-color', color);
 
-  const totalPages = _queue.reduce((s, it) => s + it.pageCount, 0);
   const canMerge   = _queue.length >= 2;
 
   panel.innerHTML = `
-    <div class="mqp-header">
-      <span class="mqp-summary-badge">
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <rect x="1" y="3" width="6" height="8" rx="1.2" stroke="${color}" stroke-width="1.3"/>
-          <rect x="9" y="3" width="6" height="8" rx="1.2" stroke="${color}" stroke-width="1.3"/>
-          <path d="M7 7h2" stroke="${color}" stroke-width="1.2" stroke-linecap="round"/>
-        </svg>
-        <span class="mqp-summary-text">
-          <strong>${_queue.length}</strong> file${_queue.length !== 1 ? 's' : ''}
-          &nbsp;·&nbsp;
-          <strong>${totalPages}</strong> page${totalPages !== 1 ? 's' : ''} total
-        </span>
-      </span>
-    </div>
-
     ${!canMerge ? `
     <div class="mqp-hint" id="mqp-hint">
       <span style="color:#F87171">Add at least one more PDF to merge.</span>
@@ -548,13 +532,8 @@ export async function handleMergeFilesPicked(files) {
   // All picked files were already in the queue — silently ignore.
   if (newPdfs.length === 0) return;
 
-  // First batch: show full scan ring overlay over the empty zone.
-  // Subsequent batches: queue already has items — skip the overlay entirely
-  // so the existing thumbnail strip stays visible while new files are scanned.
-  const isFirstBatch = _queue.length === 0;
-  if (isFirstBatch) {
-    showScanProgress(zone, color, `Scanning ${newPdfs.length} PDFs…`, tool?.id);
-  }
+  // Show scan ring overlay while scanning incoming PDFs (first batch or added batch).
+  showScanProgress(zone, color, `Scanning ${newPdfs.length} PDFs…`, tool?.id);
 
   // Process files in batches with live progress and timeouts so it never gets stuck
   const BATCH_SIZE = 3;
@@ -563,10 +542,8 @@ export async function handleMergeFilesPicked(files) {
   try {
     for (let i = 0; i < newPdfs.length; i += BATCH_SIZE) {
       const chunk = newPdfs.slice(i, i + BATCH_SIZE);
-      if (isFirstBatch) {
-        const label = zone ? zone.querySelector('.dz-progress-label') : null;
-        if (label) label.textContent = `Scanning ${processed + 1} of ${newPdfs.length}…`;
-      }
+      const label = zone ? zone.querySelector('.dz-progress-label') : null;
+      if (label) label.textContent = `Scanning ${processed + 1} of ${newPdfs.length}…`;
 
       await Promise.all(chunk.map(async (file) => {
         let pageCount = null;
@@ -614,10 +591,8 @@ export async function handleMergeFilesPicked(files) {
       }));
 
       processed += chunk.length;
-      if (isFirstBatch) {
-        const label = zone ? zone.querySelector('.dz-progress-label') : null;
-        if (label) label.textContent = `Scanning ${Math.min(processed, newPdfs.length)} of ${newPdfs.length}…`;
-      }
+      const doneLabel = zone ? zone.querySelector('.dz-progress-label') : null;
+      if (doneLabel) doneLabel.textContent = `Scanning ${Math.min(processed, newPdfs.length)} of ${newPdfs.length}…`;
 
       // Yield frame so animations and DOM updates remain silky smooth
       await new Promise((r) => setTimeout(r, 16));
@@ -625,10 +600,8 @@ export async function handleMergeFilesPicked(files) {
   } catch (err) {
     console.error('PDF scanning encountered an issue:', err);
   } finally {
-    // Only remove the scan-ring overlay if we actually showed one (first batch).
-    if (isFirstBatch) {
-      resetZoneContent(zone);
-    }
+    // Remove the scan-ring overlay before rebuilding the thumbnail strip.
+    resetZoneContent(zone);
 
     // Rebuild UI
     _renderThumbStrip();

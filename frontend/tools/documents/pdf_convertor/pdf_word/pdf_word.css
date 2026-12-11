@@ -1,6 +1,6 @@
 ﻿/* ─────────────────────────────────────────────────────────────
    tools/documents/pdf_convertor/pdf_word/pdf_word.css
-   Styles for the PDF → Word Converter tool:
+   Styles for the PDF → DOCX Converter tool:
      - Thumbnail inside the drop zone
      - Settings panel (filename + submit)
    Mirrors the compressor CSS exactly — only class names differ.
@@ -9,7 +9,7 @@
 /* ─── CSS CUSTOM PROPERTY DEFAULTS ────────────────────────────────────────── */
 
 :root {
-  --pw-color: #60A5FA;   /* blue — matches the PDF → Word card */
+  --pw-color: #60A5FA;   /* blue — matches the PDF → DOCX card */
 }
 
 /* ─── DROP ZONE: HAS-PDF-WORD-THUMB STATE ───────────────────────────────────── */

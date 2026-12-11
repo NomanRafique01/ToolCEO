@@ -1,4 +1,4 @@
-﻿/**
+/**
  * tools/documents/pdf_tools/water_mark/water_mark.js
  *
  * Interactive PDF Watermark Editor — ToolCEO
@@ -24,11 +24,17 @@ let _wmFile = null;
 let _wmBaseName = '';
 let _wmFileSize = 0;
 let _wmPageCount = 1;
+let _activePageNum = 1;
 let _wmHdUri = '';
 let _pageWidth = 595;
 let _pageHeight = 842;
+let _pdfDoc = null;
+let _pageCanvases = [];
 
 let _activeContainer = null;
+let _dragListenersController = null;
+let _resizeListenersController = null;
+let _previewObserver = null;
 
 const WM_DEFAULTS = {
   mode: 'text',
@@ -133,56 +139,333 @@ export function removeWatermarkPanel() {
   }
 }
 
-/** Preview width for scaling PDF pt → screen px (viewer may still be display:none). */
+/**
+ * Usable content width (px) of the preview area, excluding padding.
+ * Returns 0 while the viewer is still hidden / not laid out so callers can
+ * defer the render until the panel has a real size.
+ */
 function _previewWidthPx(viewer) {
-  const frame = viewer.querySelector('#wm-frame-container');
-  const img = viewer.querySelector('#wm-hd-img');
-
-  let w = frame ? frame.clientWidth : 0;
-  if (!w && img) w = img.clientWidth || 0;
-  if (!w && img && img.naturalWidth && img.naturalHeight) {
-    const maxW = 600;
-    const maxH = 770;
-    const byW = maxW;
-    const byH = (img.naturalWidth / img.naturalHeight) * maxH;
-    w = Math.min(byW, byH);
-  }
-  if (!w) w = 600;
-  return w;
+  const scroll = viewer.querySelector('#wm-canvas-scroll');
+  if (!scroll) return 0;
+  const width = scroll.clientWidth;
+  if (!width) return 0;
+  const styles = getComputedStyle(scroll);
+  const padX = (parseFloat(styles.paddingLeft) || 0) + (parseFloat(styles.paddingRight) || 0);
+  return Math.max(160, Math.floor(width - padX));
 }
 
-/** Apply watermark label styles to the HD preview overlay. */
+let _renderGen = 0;
+let _lastRenderWidth = 0;
+let _layoutRetryTimer = null;
+
+/** Retry a render once the panel becomes visible and reports a real width. */
+function _scheduleRenderForLayout(viewer) {
+  clearTimeout(_layoutRetryTimer);
+  _layoutRetryTimer = setTimeout(() => {
+    if (viewer.classList.contains('wm-viewer--visible')) _renderActivePage(viewer);
+  }, 100);
+}
+
+/**
+ * Render the active page exactly like the Edit PDF canvas: one white sheet,
+ * fitted to the panel width at full size, with no scroll container inside the
+ * canvas. The editor grows with the sheet and the window scrolls instead.
+ */
+async function _renderActivePage(viewer) {
+  const container = viewer.querySelector('#wm-pages-container');
+  if (!container) return;
+
+  const gen = ++_renderGen;
+
+  if (!_pdfDoc) {
+    try {
+      await _ensurePdfJs();
+      const arrayBuffer = await _wmFile.arrayBuffer();
+      const loadingTask = window.pdfjsLib.getDocument({ data: arrayBuffer });
+      _pdfDoc = await loadingTask.promise;
+      _wmPageCount = _pdfDoc.numPages;
+    } catch (err) {
+      console.error('Failed to load PDF:', err);
+      return;
+    }
+    if (gen !== _renderGen) return;
+  }
+
+  // Wait until the panel is laid out so the page fits the real available width.
+  const availableWidth = _previewWidthPx(viewer);
+  if (!availableWidth) {
+    _scheduleRenderForLayout(viewer);
+    return;
+  }
+  _lastRenderWidth = availableWidth;
+
+  const pageNum = Math.max(1, Math.min(_wmPageCount || 1, _activePageNum || 1));
+
+  container.innerHTML = '';
+  _pageCanvases = [];
+
+  if (gen !== _renderGen) return;
+  const page = await _pdfDoc.getPage(pageNum);
+  const viewport = page.getViewport({ scale: 1 });
+
+  // Same fit rule as Edit PDF: zoom is driven by width, clamped to a sane range.
+  const rawScale = availableWidth / Math.max(1, viewport.width);
+  const scale = Math.max(0.2, Math.min(rawScale, 2.5));
+  const displayViewport = page.getViewport({ scale });
+
+  // Render at a higher internal resolution than the CSS size so the page stays
+  // crisp on HiDPI screens and when the canvas is downscaled for display.
+  const dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, 3));
+  const renderScale = Math.min(scale * Math.max(2, dpr), 4);
+  const renderViewport = page.getViewport({ scale: renderScale });
+
+  const pageWidth = Math.max(1, Math.round(displayViewport.width));
+  const pageHeight = Math.max(1, Math.round(displayViewport.height));
+
+  const pageContainer = document.createElement('div');
+  pageContainer.className = 'wm-page-container';
+  pageContainer.dataset.pageNum = pageNum;
+  pageContainer.style.width = `${pageWidth}px`;
+  pageContainer.style.height = `${pageHeight}px`;
+
+  const canvas = document.createElement('canvas');
+  canvas.className = 'wm-page-canvas';
+  canvas.width = Math.max(1, Math.round(renderViewport.width));
+  canvas.height = Math.max(1, Math.round(renderViewport.height));
+  canvas.style.width = `${pageWidth}px`;
+  canvas.style.height = `${pageHeight}px`;
+
+  const ctx = canvas.getContext('2d');
+  await page.render({ canvasContext: ctx, viewport: renderViewport }).promise;
+  if (gen !== _renderGen) return;
+
+  const overlay = document.createElement('div');
+  overlay.className = 'wm-draggable-label';
+  overlay.dataset.pageNum = pageNum;
+  overlay.style.left = `${_opts.x_pct}%`;
+  overlay.style.top = `${_opts.y_pct}%`;
+
+  pageContainer.appendChild(canvas);
+  pageContainer.appendChild(overlay);
+  container.appendChild(pageContainer);
+
+  _pageCanvases.push({ pageNum, canvas, overlay, container: pageContainer, scale, viewport: displayViewport });
+
+  _syncAllWatermarks(viewer);
+  _wireAllWatermarkDrag(viewer);
+}
+
+/** Update watermark appearance on all pages */
+function _syncAllWatermarks(viewer) {
+  _pageCanvases.forEach(({ overlay, scale }) => {
+    const hasSign = _opts.mode === 'sign' && _opts.signature_data_url;
+    const hasText = (_opts.text || '').trim().length > 0;
+    
+    overlay.classList.toggle('wm-draggable-label--empty', !hasSign && !hasText);
+    overlay.classList.toggle('wm-draggable-label--sign', !!hasSign);
+    
+    overlay.innerHTML = hasSign
+      ? `<img class="wm-sign-preview-img" src="${_opts.signature_data_url}" alt="Signature" draggable="false" />${_rotateHandleHTML()}`
+      : `${_esc(_opts.text || '')}${_rotateHandleHTML()}`;
+    
+    overlay.style.fontFamily = _fontFamilyCss(_opts.font_family);
+    overlay.style.fontSize = `${Math.max(8, Math.round(_opts.font_size * scale))}px`;
+    overlay.style.fontWeight = '700';
+    overlay.style.color = _opts.color;
+    overlay.style.opacity = String(_opts.opacity);
+    overlay.style.letterSpacing = `${_opts.spacing}px`;
+    overlay.style.transform = `translate(-50%, -50%) rotate(${_opts.angle}deg)`;
+
+    if (hasSign) {
+      overlay.style.width = `${Math.max(12, Math.min(70, _opts.sign_width_pct))}%`;
+    } else {
+      overlay.style.width = '';
+    }
+  });
+}
+
+/** Wire drag handlers for all watermark overlays */
+function _wireAllWatermarkDrag(viewer) {
+  // Rendering again (for example after a resize) replaces the page overlays.
+  // Drop the previous window listeners so they cannot accumulate and retain
+  // stale viewer state.
+  _dragListenersController?.abort();
+  _dragListenersController = new AbortController();
+  const listenerOptions = { signal: _dragListenersController.signal };
+
+  let dragging = false;
+  let rotating = false;
+  let activeOverlay = null;
+
+  function _setPosFromClient(clientX, clientY, overlay, pageContainer) {
+    if (!pageContainer) return;
+    const rect = pageContainer.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+
+    let x = Math.max(0, Math.min(rect.width, clientX - rect.left));
+    let y = Math.max(0, Math.min(rect.height, clientY - rect.top));
+    _opts.x_pct = parseFloat(((x / rect.width) * 100).toFixed(1));
+    _opts.y_pct = parseFloat(((y / rect.height) * 100).toFixed(1));
+    
+    // Update all overlays
+    _pageCanvases.forEach(({ overlay: o }) => {
+      o.style.left = `${_opts.x_pct}%`;
+      o.style.top = `${_opts.y_pct}%`;
+    });
+  }
+
+  function _setAngleFromClient(clientX, clientY, overlay) {
+    const rect = overlay.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const angle = Math.atan2(clientY - cy, clientX - cx) * (180 / Math.PI);
+    _opts.angle = parseFloat(angle.toFixed(1));
+    _syncAllWatermarks(viewer);
+  }
+
+  function _isRotateHandle(target) {
+    return !!target.closest?.('.wm-rotate-handle');
+  }
+
+  _pageCanvases.forEach(({ overlay, container: pageContainer }) => {
+    overlay.addEventListener('mousedown', (e) => {
+      if (_isRotateHandle(e.target)) {
+        rotating = true;
+        activeOverlay = overlay;
+        overlay.classList.add('rotating');
+        _setAngleFromClient(e.clientX, e.clientY, overlay);
+        e.preventDefault();
+        e.stopPropagation();
+      } else {
+        dragging = true;
+        activeOverlay = overlay;
+        overlay.classList.add('dragging');
+        e.preventDefault();
+      }
+    });
+
+    overlay.addEventListener('touchstart', (e) => {
+      const t = e.touches[0];
+      if (_isRotateHandle(e.target)) {
+        rotating = true;
+        activeOverlay = overlay;
+        overlay.classList.add('rotating');
+        _setAngleFromClient(t.clientX, t.clientY, overlay);
+        e.preventDefault();
+        e.stopPropagation();
+      } else {
+        dragging = true;
+        activeOverlay = overlay;
+        overlay.classList.add('dragging');
+        e.preventDefault();
+      }
+    }, { passive: false });
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (rotating && activeOverlay) {
+      _setAngleFromClient(e.clientX, e.clientY, activeOverlay);
+      return;
+    }
+    if (!dragging || !activeOverlay) return;
+    const pageContainer = activeOverlay.closest('.wm-page-container');
+    _setPosFromClient(e.clientX, e.clientY, activeOverlay, pageContainer);
+  }, listenerOptions);
+
+  window.addEventListener('mouseup', () => {
+    if (rotating && activeOverlay) {
+      rotating = false;
+      activeOverlay.classList.remove('rotating');
+      activeOverlay = null;
+    }
+    if (dragging && activeOverlay) {
+      dragging = false;
+      activeOverlay.classList.remove('dragging');
+      activeOverlay = null;
+    }
+  }, listenerOptions);
+
+  window.addEventListener('touchmove', (e) => {
+    const t = e.touches[0];
+    if (rotating && activeOverlay) {
+      _setAngleFromClient(t.clientX, t.clientY, activeOverlay);
+      return;
+    }
+    if (!dragging || !activeOverlay) return;
+    const pageContainer = activeOverlay.closest('.wm-page-container');
+    _setPosFromClient(t.clientX, t.clientY, activeOverlay, pageContainer);
+  }, { passive: false, signal: _dragListenersController.signal });
+
+  window.addEventListener('touchend', () => {
+    if (rotating && activeOverlay) {
+      rotating = false;
+      activeOverlay.classList.remove('rotating');
+      activeOverlay = null;
+    }
+    if (dragging && activeOverlay) {
+      dragging = false;
+      activeOverlay.classList.remove('dragging');
+      activeOverlay = null;
+    }
+  }, listenerOptions);
+}
+
+/** Ensure pdf.js is loaded */
+async function _ensurePdfJs() {
+  if (window.pdfjsLib) return;
+  
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = '../../../../vendor/pdfjs/pdf.min.js';
+    script.onload = () => {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = '../../../../vendor/pdfjs/pdf.worker.min.js';
+      resolve();
+    };
+    script.onerror = reject;
+    document.head.appendChild(script);
+  });
+}
+
+/** Re-fit the pages when the preview panel changes width (window resize / layout). */
+let _resizeTimeout = null;
+function _handleResize(viewer) {
+  clearTimeout(_resizeTimeout);
+  _resizeTimeout = setTimeout(() => {
+    if (!_pdfDoc || !viewer.classList.contains('wm-viewer--visible')) return;
+    const width = _previewWidthPx(viewer);
+    if (!width) return;
+    // Skip redundant re-renders caused by scrollbar appearance/disappearance.
+    if (Math.abs(width - _lastRenderWidth) < 2) return;
+    _renderActivePage(viewer);
+  }, 150);
+}
+
+/**
+ * (Re)attach resize handling to the given viewer. Called every time the viewer
+ * is shown so the handlers survive a close/reopen of the reused viewer node.
+ */
+function _observeResize(viewer) {
+  _resizeListenersController?.abort();
+  _resizeListenersController = new AbortController();
+  window.addEventListener('resize', () => _handleResize(viewer), {
+    signal: _resizeListenersController.signal,
+  });
+
+  if (typeof ResizeObserver !== 'undefined') {
+    _previewObserver?.disconnect();
+    const scroll = viewer.querySelector('#wm-canvas-scroll');
+    if (scroll) {
+      _previewObserver = new ResizeObserver(() => _handleResize(viewer));
+      _previewObserver.observe(scroll);
+    }
+  }
+}
+
+/** Apply watermark label styles to all HD preview overlays. */
 function _syncDraggableLabel(viewer) {
   if (!viewer) return;
-  const labelEl = viewer.querySelector('#wm-draggable-label');
-  if (!labelEl) return;
-
-  const pageW = _pageWidth > 0 ? _pageWidth : 595;
-  const scale = _previewWidthPx(viewer) / pageW;
-  const displaySize = Math.max(8, Math.round(_opts.font_size * scale));
-  const hasSign = _opts.mode === 'sign' && _opts.signature_data_url;
-  const hasText = (_opts.text || '').trim().length > 0;
-
-  labelEl.classList.toggle('wm-draggable-label--empty', !hasSign && !hasText);
-  labelEl.classList.toggle('wm-draggable-label--sign', !!hasSign);
-  labelEl.innerHTML = hasSign
-    ? `<img class="wm-sign-preview-img" src="${_opts.signature_data_url}" alt="Signature" draggable="false" />${_rotateHandleHTML()}`
-    : `${_esc(_opts.text || '')}${_rotateHandleHTML()}`;
-  labelEl.style.fontFamily = _fontFamilyCss(_opts.font_family);
-  labelEl.style.fontSize = `${displaySize}px`;
-  labelEl.style.fontWeight = '700';
-  labelEl.style.color = _opts.color;
-  labelEl.style.opacity = String(_opts.opacity);
-  labelEl.style.letterSpacing = `${_opts.spacing}px`;
-  labelEl.style.left = `${_opts.x_pct}%`;
-  labelEl.style.top = `${_opts.y_pct}%`;
-  labelEl.style.transform = `translate(-50%, -50%) rotate(${_opts.angle}deg)`;
-
-  if (hasSign) {
-    labelEl.style.width = `${Math.max(12, Math.min(70, _opts.sign_width_pct))}%`;
-  } else {
-    labelEl.style.width = '';
-  }
+  _syncAllWatermarks(viewer);
 }
 
 function _rotateHandleHTML() {
@@ -235,7 +518,7 @@ function _getSwapParts(container) {
     (
       !viewer.querySelector('.wm-preview-col') ||
       !viewer.querySelector('#wm-add-sign-btn') ||
-      viewer.dataset.wmVer !== '6'
+      viewer.dataset.wmVer !== '9'
     )
   ) {
     viewer.remove();
@@ -246,7 +529,7 @@ function _getSwapParts(container) {
     viewer = document.createElement('div');
     viewer.id = 'wm-viewer';
     viewer.className = 'wm-viewer';
-    viewer.dataset.wmVer = '6';
+    viewer.dataset.wmVer = '9';
     viewer.innerHTML = _buildViewerHTML();
     swap.appendChild(viewer);
 
@@ -262,31 +545,23 @@ function _buildViewerHTML() {
     <div class="wm-topbar">
       <div class="wm-topbar-left">
         <button class="wm-back-btn" type="button" title="Back to PDF tools">
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
-            <path d="M10 3L5 8l5 5" stroke="currentColor" stroke-width="2"
-              stroke-linecap="round" stroke-linejoin="round"/>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M15 18l-6-6 6-6"/>
           </svg>
           Back
         </button>
-        <div class="wm-file-meta">
-          <span class="wm-file-name">No PDF selected</span>
-        </div>
-      </div>
-      <div class="wm-header-title">
-        <span class="wm-select-kicker">Watermark PDF</span>
-        <h3>Apply a watermark</h3>
-        <span class="wm-select-note">Drag to position</span>
-      </div>
-      <div class="wm-topbar-actions">
-        <div class="wm-filename-wrap" title="Output filename">
+        <div class="wm-filename-wrap" title="Output PDF filename">
           <input class="wm-filename-input" id="wm-filename-input" type="text"
                  placeholder="Output filename" maxlength="120" spellcheck="false" />
           <span class="wm-filename-ext">.pdf</span>
         </div>
+      </div>
+      <div class="wm-topbar-actions">
         <button class="wm-apply-btn" type="button" id="wm-apply-btn">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-            <rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor" stroke-width="2"/>
-            <text x="7" y="17" font-size="10" font-weight="800" fill="currentColor" font-family="sans-serif">W</text>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+            <polyline points="17 21 17 13 7 13 7 21"/>
+            <polyline points="7 3 7 8 15 8"/>
           </svg>
           Apply &amp; Save
         </button>
@@ -298,27 +573,21 @@ function _buildViewerHTML() {
 
       <!-- LEFT: HD PAGE PREVIEW -->
       <div class="wm-preview-col">
-        <div class="wm-preview-header">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-            <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
-          </svg>
-          Preview &nbsp;·&nbsp; Drag Text or Sign to Position
-        </div>
-
-        <div class="wm-frame-glow">
-          <div class="wm-frame-container" id="wm-frame-container">
-            <img class="wm-hd-img" id="wm-hd-img" src="" alt="HD PDF Page 1" />
-            <div class="wm-draggable-label" id="wm-draggable-label"
-                 style="left:50%;top:50%;"></div>
-            <div class="wm-position-badge" id="wm-pos-badge">50% · 50%</div>
+        <div class="wm-canvas-scroll" id="wm-canvas-scroll">
+          <div class="wm-pages-container" id="wm-pages-container">
+            <!-- Pages will be rendered here dynamically -->
           </div>
         </div>
-
         <div class="wm-drag-hint">
-          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M5 9l-3 3 3 3M9 5l3-3 3 3M15 19l-3 3-3-3M19 9l3 3-3 3M12 12v.01"/>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="5 9 2 12 5 15"/>
+            <polyline points="9 5 12 2 15 5"/>
+            <polyline points="15 19 12 22 9 19"/>
+            <polyline points="19 9 22 12 19 15"/>
+            <line x1="2" y1="12" x2="22" y2="12"/>
+            <line x1="12" y1="2" x2="12" y2="22"/>
           </svg>
-          Click &amp; drag the text or signature to set position
+          Drag watermark or signature on the page to position
         </div>
       </div>
 
@@ -328,11 +597,15 @@ function _buildViewerHTML() {
 
           <div class="wm-section">
             <div class="wm-section-title">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M4 7h16M4 12h10M4 17h6"/></svg>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="4" y1="6" x2="20" y2="6"/>
+                <line x1="4" y1="12" x2="14" y2="12"/>
+                <line x1="4" y1="18" x2="18" y2="18"/>
+              </svg>
               Watermark Text
             </div>
             <input type="text" class="wm-text-input" id="wm-text" value=""
-                   placeholder="Type watermark text…" maxlength="80" spellcheck="false" />
+                   placeholder="Type watermark text..." maxlength="80" spellcheck="false" />
             <div class="wm-presets-row">
               <button class="wm-preset-badge" data-text="CONFIDENTIAL">CONFIDENTIAL</button>
               <button class="wm-preset-badge" data-text="DRAFT">DRAFT</button>
@@ -343,11 +616,13 @@ function _buildViewerHTML() {
             </div>
           </div>
 
-          <div class="wm-divider"></div>
-
           <div class="wm-section">
             <div class="wm-section-title">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M4 20h4M12 4v16M4 4h16M16 20h4M9 12h6"/></svg>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="4 7 4 4 20 4 20 7"/>
+                <line x1="9" y1="20" x2="15" y2="20"/>
+                <line x1="12" y1="4" x2="12" y2="20"/>
+              </svg>
               Typography
             </div>
             <div class="wm-grid-2">
@@ -369,11 +644,11 @@ function _buildViewerHTML() {
             </div>
           </div>
 
-          <div class="wm-divider"></div>
-
           <div class="wm-section">
             <div class="wm-section-title">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><circle cx="12" cy="12" r="10"/><path d="M12 2a10 10 0 0 1 0 20"/><path d="M2 12h20"/></svg>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/>
+              </svg>
               Color
             </div>
             <div class="wm-swatches" id="wm-swatches">
@@ -388,11 +663,13 @@ function _buildViewerHTML() {
             </div>
           </div>
 
-          <div class="wm-divider"></div>
-
           <div class="wm-section">
             <div class="wm-section-title">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2l3 9H3l3-9h6z"/><path d="M12 22v-6M12 22c-3 0-5-1-5-4M12 22c3 0 5-1 5-4"/></svg>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="12 2 2 7 12 12 22 7 12 2"/>
+                <polyline points="2 17 12 22 22 17"/>
+                <polyline points="2 12 12 17 22 12"/>
+              </svg>
               Opacity &amp; Spacing
             </div>
             <div class="wm-grid-2">
@@ -413,24 +690,25 @@ function _buildViewerHTML() {
             </div>
           </div>
 
-          <div class="wm-divider"></div>
-
           <div class="wm-section">
             <div class="wm-section-title">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/><circle cx="12" cy="12" r="4"/></svg>
-              Add Sign
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 20h9"/>
+                <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+              </svg>
+              Signature
             </div>
             <div class="wm-add-sign-card">
               <button type="button" class="wm-add-sign-btn" id="wm-add-sign-btn">
                 <span class="wm-add-sign-icon">
-                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M12 20h9"/>
-                    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+                    <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
                   </svg>
                 </span>
                 <span>
-                  <strong>Add Sign</strong>
-                  <small>Draw a signature and drag it onto the page</small>
+                  <strong>Draw Signature</strong>
+                  <small>Create a signature and drag it onto the page</small>
                 </span>
               </button>
               <div class="wm-sign-status" id="wm-sign-status">No signature added</div>
@@ -454,10 +732,10 @@ function _buildViewerHTML() {
         <div class="wm-sign-dialog-head">
           <div>
             <h3 id="wm-sign-title">Design Signature</h3>
-            <p>Create a clean transparent signature for this PDF.</p>
+            <p>Draw with your mouse or type a name to insert onto the PDF.</p>
           </div>
           <button type="button" class="wm-sign-close" data-close-sign aria-label="Close signature designer">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M18 6 6 18M6 6l12 12"/>
             </svg>
           </button>
@@ -465,14 +743,23 @@ function _buildViewerHTML() {
         <div class="wm-sign-tools">
           <label class="wm-sign-tool">
             <span>Name helper</span>
-            <input type="text" class="wm-text-input" id="wm-sign-name" placeholder="Type name, then draw or insert" maxlength="48" spellcheck="false" />
+            <input type="text" class="wm-text-input" id="wm-sign-name" placeholder="Type name, then insert or draw" maxlength="48" spellcheck="false" />
           </label>
-          <label class="wm-sign-tool wm-sign-tool--compact">
+          <div class="wm-sign-tool wm-sign-tool--ink">
             <span>Ink</span>
-            <input type="color" id="wm-sign-color" value="#000000" />
-          </label>
+            <div class="wm-sign-ink-row" id="wm-sign-ink-row">
+              <button type="button" class="wm-sign-ink-dot active" data-ink="#000000" style="background:#000000" title="Black ink" aria-label="Black ink"></button>
+              <button type="button" class="wm-sign-ink-dot" data-ink="#1D4ED8" style="background:#1D4ED8" title="Blue ink" aria-label="Blue ink"></button>
+              <button type="button" class="wm-sign-ink-dot" data-ink="#334155" style="background:#334155" title="Slate ink" aria-label="Slate ink"></button>
+              <button type="button" class="wm-sign-ink-dot" data-ink="#B91C1C" style="background:#B91C1C" title="Crimson ink" aria-label="Crimson ink"></button>
+              <label class="wm-sign-ink-custom" title="Custom ink color">
+                <input type="color" id="wm-sign-color" value="#000000" aria-label="Custom ink color" />
+                <span class="wm-sign-ink-custom-swatch" id="wm-sign-color-preview" style="background:#000000"></span>
+              </label>
+            </div>
+          </div>
           <label class="wm-sign-tool">
-            <span>Stroke <b id="wm-sign-stroke-val">3px</b></span>
+            <span>Stroke <b class="wm-sign-stroke-val" id="wm-sign-stroke-val">3px</b></span>
             <input type="range" class="wm-slider" id="wm-sign-stroke" min="1" max="9" value="3" />
           </label>
         </div>
@@ -505,126 +792,12 @@ function _wireViewerEvents(viewer) {
     _submitWatermark(_wmFile, opts, outName);
   });
 
-  const container = viewer.querySelector('#wm-frame-container');
-  const labelEl = viewer.querySelector('#wm-draggable-label');
-  const posBadge = viewer.querySelector('#wm-pos-badge');
-
-  function _setPosFromClient(clientX, clientY) {
-    if (!container) return;
-    const img = container.querySelector('#wm-hd-img');
-    const rect = (img && img.clientWidth > 0)
-      ? img.getBoundingClientRect()
-      : container.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-
-    let x = Math.max(0, Math.min(rect.width, clientX - rect.left));
-    let y = Math.max(0, Math.min(rect.height, clientY - rect.top));
-    _opts.x_pct = parseFloat(((x / rect.width) * 100).toFixed(1));
-    _opts.y_pct = parseFloat(((y / rect.height) * 100).toFixed(1));
-    labelEl.style.left = `${_opts.x_pct}%`;
-    labelEl.style.top = `${_opts.y_pct}%`;
-    if (posBadge) posBadge.textContent = `${Math.round(_opts.x_pct)}% · ${Math.round(_opts.y_pct)}%`;
-  }
-
-  let dragging = false;
-  let rotating = false;
-
-  function _setAngleFromClient(clientX, clientY) {
-    const rect = labelEl.getBoundingClientRect();
-    if (!rect.width || !rect.height) return;
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const angle = Math.atan2(clientY - cy, clientX - cx) * (180 / Math.PI);
-    _opts.angle = parseFloat(angle.toFixed(1));
-    _syncDraggableLabel(viewer);
-  }
-
-  function _isRotateHandle(target) {
-    return !!target.closest?.('.wm-rotate-handle');
-  }
-
-  labelEl.addEventListener('mousedown', (e) => {
-    if (_isRotateHandle(e.target)) return;
-    dragging = true;
-    labelEl.classList.add('dragging');
-    e.preventDefault();
-  });
-
-  labelEl.addEventListener('mousedown', (e) => {
-    if (!_isRotateHandle(e.target)) return;
-    rotating = true;
-    labelEl.classList.add('rotating');
-    _setAngleFromClient(e.clientX, e.clientY);
-    e.preventDefault();
-    e.stopPropagation();
-  });
-
-  window.addEventListener('mousemove', (e) => {
-    if (rotating) {
-      _setAngleFromClient(e.clientX, e.clientY);
-      return;
-    }
-    if (!dragging) return;
-    _setPosFromClient(e.clientX, e.clientY);
-  });
-
-  window.addEventListener('mouseup', () => {
-    if (rotating) {
-      rotating = false;
-      labelEl.classList.remove('rotating');
-    }
-    if (dragging) {
-      dragging = false;
-      labelEl.classList.remove('dragging');
-    }
-  });
-
-  labelEl.addEventListener('touchstart', (e) => {
-    if (_isRotateHandle(e.target)) return;
-    dragging = true;
-    labelEl.classList.add('dragging');
-    e.preventDefault();
-  }, { passive: false });
-
-  labelEl.addEventListener('touchstart', (e) => {
-    if (!_isRotateHandle(e.target)) return;
-    const t = e.touches[0];
-    rotating = true;
-    labelEl.classList.add('rotating');
-    _setAngleFromClient(t.clientX, t.clientY);
-    e.preventDefault();
-    e.stopPropagation();
-  }, { passive: false });
-
-  window.addEventListener('touchmove', (e) => {
-    if (rotating) {
-      const t = e.touches[0];
-      _setAngleFromClient(t.clientX, t.clientY);
-      return;
-    }
-    if (!dragging) return;
-    const t = e.touches[0];
-    _setPosFromClient(t.clientX, t.clientY);
-  }, { passive: false });
-
-  window.addEventListener('touchend', () => {
-    if (rotating) {
-      rotating = false;
-      labelEl.classList.remove('rotating');
-    }
-    if (dragging) {
-      dragging = false;
-      labelEl.classList.remove('dragging');
-    }
-  });
+  // All drag handling is now in _wireAllWatermarkDrag
 
   const textInput = viewer.querySelector('#wm-text');
   const fontSelect = viewer.querySelector('#wm-font');
   const sizeSlider = viewer.querySelector('#wm-size');
   const sizeVal = viewer.querySelector('#wm-size-val');
-  const colorInput = viewer.querySelector('#wm-color');
-  const colorPrev = viewer.querySelector('#wm-color-preview');
-  const colorHex = viewer.querySelector('#wm-color-hex');
   const opacSlider = viewer.querySelector('#wm-opacity');
   const opacVal = viewer.querySelector('#wm-opacity-val');
   const spaceSlider = viewer.querySelector('#wm-space');
@@ -632,35 +805,22 @@ function _wireViewerEvents(viewer) {
   const signSize = viewer.querySelector('#wm-sign-size');
   const signSizeVal = viewer.querySelector('#wm-sign-size-val');
 
-  function _setColor(hex, fromPicker = false) {
-    const cleaned = String(hex || '').trim();
-    const valid = /^#[0-9A-Fa-f]{6}$/.test(cleaned);
-    if (!valid && !fromPicker) return;
-    const value = valid ? cleaned.toUpperCase() : cleaned;
-    _opts.color = value;
-    if (colorInput) colorInput.value = value;
-    if (colorPrev) colorPrev.style.background = value;
-    if (colorHex && document.activeElement !== colorHex) colorHex.value = value;
-    _refreshLabel();
-  }
-
   function _refreshLabel() {
     _syncDraggableLabel(viewer);
   }
 
   _refreshLabel();
 
-  const hdImg = viewer.querySelector('#wm-hd-img');
-  if (hdImg) {
-    hdImg.addEventListener('load', () => {
-      requestAnimationFrame(() => _syncDraggableLabel(viewer));
-    });
-  }
-
   textInput.addEventListener('input', (e) => {
     _opts.mode = 'text';
     _opts.text = e.target.value;
     _refreshLabel();
+  });
+
+  viewer.querySelectorAll('#wm-text, #wm-filename-input, #wm-sign-name').forEach((inp) => {
+    inp.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') e.stopPropagation();
+    });
   });
 
   viewer.querySelectorAll('.wm-preset-badge').forEach((btn) => {
@@ -684,40 +844,12 @@ function _wireViewerEvents(viewer) {
     _refreshLabel();
   });
 
-  if (colorInput) {
-    colorInput.addEventListener('input', (e) => {
-      _setColor(e.target.value, true);
-      _clearSwatchActive(viewer);
-    });
-  }
-
-  if (colorHex) {
-    colorHex.addEventListener('input', (e) => {
-      let v = e.target.value.trim();
-      if (v && !v.startsWith('#')) v = `#${v}`;
-      e.target.value = v.toUpperCase();
-      if (/^#[0-9A-Fa-f]{6}$/.test(v)) {
-        _setColor(v);
-        _clearSwatchActive(viewer);
-      }
-    });
-    colorHex.addEventListener('change', (e) => {
-      let v = e.target.value.trim();
-      if (v && !v.startsWith('#')) v = `#${v}`;
-      if (/^#[0-9A-Fa-f]{6}$/.test(v)) {
-        _setColor(v);
-        _clearSwatchActive(viewer);
-      } else {
-        e.target.value = _opts.color;
-      }
-    });
-  }
-
   viewer.querySelectorAll('.wm-swatch').forEach((sw) => {
     sw.addEventListener('click', () => {
       viewer.querySelectorAll('.wm-swatch').forEach((s) => s.classList.remove('active'));
       sw.classList.add('active');
-      _setColor(sw.dataset.color);
+      _opts.color = sw.dataset.color;
+      _refreshLabel();
     });
   });
 
@@ -761,6 +893,8 @@ function _wireSignatureModal(viewer, refreshLabel) {
 
   const ctx = canvas.getContext('2d');
   const colorInput = viewer.querySelector('#wm-sign-color');
+  const colorPreview = viewer.querySelector('#wm-sign-color-preview');
+  const inkDots = viewer.querySelectorAll('.wm-sign-ink-dot');
   const strokeInput = viewer.querySelector('#wm-sign-stroke');
   const strokeVal = viewer.querySelector('#wm-sign-stroke-val');
   const nameInput = viewer.querySelector('#wm-sign-name');
@@ -818,6 +952,25 @@ function _wireSignatureModal(viewer, refreshLabel) {
 
   openBtn.addEventListener('click', openModal);
   modal.querySelectorAll('[data-close-sign]').forEach((el) => el.addEventListener('click', closeModal));
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && modal.classList.contains('wm-sign-modal--open')) {
+      closeModal();
+    }
+  });
+
+  function _syncInkUI(hex) {
+    if (colorInput) colorInput.value = hex;
+    if (colorPreview) colorPreview.style.background = hex;
+    inkDots.forEach((dot) => {
+      dot.classList.toggle('active', dot.dataset.ink.toLowerCase() === hex.toLowerCase());
+    });
+  }
+
+  inkDots.forEach((dot) => {
+    dot.addEventListener('click', () => _syncInkUI(dot.dataset.ink));
+  });
+
+  colorInput?.addEventListener('input', () => _syncInkUI(colorInput.value));
   canvas.addEventListener('mousedown', begin);
   canvas.addEventListener('mousemove', move);
   window.addEventListener('mouseup', end);
@@ -876,15 +1029,13 @@ function _updateSliderFill(slider, min, max) {
   slider.style.setProperty('--pct', `${Math.max(0, Math.min(100, pct))}%`);
 }
 
-function _clearSwatchActive(viewer) {
-  viewer.querySelectorAll('.wm-swatch').forEach((s) => s.classList.remove('active'));
-}
-
 // ─── SHOW / CLOSE VIEWER ──────────────────────────────────────────────────────
 
 function _showViewer(container) {
   const { cardView, viewer } = _getSwapParts(container);
   if (!viewer) return;
+
+  _observeResize(viewer);
 
   document.body.classList.add('has-wm-viewer');
   if (cardView) {
@@ -897,8 +1048,9 @@ function _showViewer(container) {
     viewer.classList.add('wm-viewer--visible');
 
     requestAnimationFrame(() => {
-      _syncDraggableLabel(viewer);
-      requestAnimationFrame(() => _syncDraggableLabel(viewer));
+      // The panel is visible now, so its real width is available and the
+      // pages can be fitted immediately.
+      if (_pdfDoc) _renderActivePage(viewer);
     });
 
     const mainContent = document.getElementById('main-content');
@@ -909,17 +1061,34 @@ function _showViewer(container) {
   }, 300);
 }
 
+export function closeWatermarkPreview() {
+  _closeViewer(_activeContainer);
+}
+
 function _closeViewer(container) {
   const target = container || _activeContainer || document.getElementById('explore-section') || document.body;
   const { cardView, viewer } = _getSwapParts(target);
+  document.body.classList.remove('has-wm-viewer');
+  _dragListenersController?.abort();
+  _dragListenersController = null;
+  _resizeListenersController?.abort();
+  _resizeListenersController = null;
+  _previewObserver?.disconnect();
+  _previewObserver = null;
+  clearTimeout(_resizeTimeout);
+  clearTimeout(_layoutRetryTimer);
+  _renderGen += 1;
+  _lastRenderWidth = 0;
   if (!viewer) return;
 
-  document.body.classList.remove('has-wm-viewer');
   _wmFile = null;
   _wmBaseName = '';
   _wmFileSize = 0;
   _wmPageCount = 1;
+  _activePageNum = 1;
   _wmHdUri = '';
+  _pdfDoc = null;
+  _pageCanvases = [];
 
   viewer.classList.remove('wm-viewer--visible');
   if (cardView) {
@@ -938,16 +1107,20 @@ function _closeViewer(container) {
 function _populateViewer(viewer) {
   _opts = { ...WM_DEFAULTS };
 
-  const nameEl = viewer.querySelector('.wm-file-name');
-  if (nameEl) nameEl.textContent = _wmFile ? _wmFile.name : 'No PDF selected';
-
-  const imgEl = viewer.querySelector('#wm-hd-img');
-  if (imgEl && _wmHdUri) imgEl.src = _wmHdUri;
-
   const filenameInput = viewer.querySelector('#wm-filename-input');
   if (filenameInput && _wmBaseName) {
     filenameInput.value = `${_wmBaseName}_watermarked`;
   }
+
+  // Render all PDF pages
+  _renderActivePage(viewer).catch(err => {
+    console.error('Failed to render PDF pages:', err);
+    pushNotification({
+      type: 'error',
+      message: 'PDF Render Failed',
+      detail: err.message || 'Could not render PDF pages.',
+    });
+  });
 
   const textInput = viewer.querySelector('#wm-text');
   const fontSelect = viewer.querySelector('#wm-font');
@@ -1018,9 +1191,6 @@ async function _loadPdfIntoViewer(container, file) {
     removeWatermarkPanel();
     resetZoneContent(zone);
     showProgress(zone, 10, color, 'Reading PDF offline…', tool?.id);
-    zone.querySelectorAll(
-      '.drop-icon, .drop-main-text, .drop-browse, .drop-private, .dz-actions-wrap, .dz-phone-btn, .dz-paste-btn'
-    ).forEach((el) => el.classList.add('dz-processing-hidden'));
   }
 
   try {
@@ -1036,7 +1206,9 @@ async function _loadPdfIntoViewer(container, file) {
     _wmBaseName = (file.name || 'document').replace(/\.[^.]+$/, '');
     _wmFileSize = file.size || 0;
     _wmPageCount = info.pageCount || 1;
+    _activePageNum = 1;
     _wmHdUri = hdDataUri;
+    _pdfDoc = pdfDoc;
     _pageWidth = Math.round(vp.width) || 595;
     _pageHeight = Math.round(vp.height) || 842;
     _activeContainer = container || document.getElementById('explore-section') || document.body;
@@ -1052,7 +1224,7 @@ async function _loadPdfIntoViewer(container, file) {
       _showViewer(_activeContainer);
       _populateViewer(viewer);
     }
-    return true;
+
   } catch (err) {
     if (zone) showError(zone, `Could not read PDF: ${err.message}`, tool?.id);
     pushNotification({
@@ -1060,21 +1232,20 @@ async function _loadPdfIntoViewer(container, file) {
       message: 'PDF Load Failed',
       detail: err.message || 'Could not load PDF offline.',
     });
-    return false;
   }
 }
 
-export async function handleWatermarkFilePicked(file) {
+export function handleWatermarkFilePicked(file) {
   if (!file || !_isPdfFile(file)) {
     pushNotification({
       type: 'warning',
       message: 'Invalid File Format. Please select a valid PDF file.',
     });
-    return false;
+    return;
   }
 
   const container = document.getElementById('explore-section') || document.body;
-  return await _loadPdfIntoViewer(container, file);
+  _loadPdfIntoViewer(container, file);
 }
 
 // ─── SUBMIT ───────────────────────────────────────────────────────────────────

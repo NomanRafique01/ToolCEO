@@ -37,11 +37,11 @@ function _deriveToolOptions(tool) {
     output_ext = 'zip';
   } else if (tid === 'slice-cutter') {
     output_ext = 'png';
-  } else if (tid === 'compress' || tid === 'merge' || tid === 'split' || tid === 'encrypt') {
+  } else if (tid === 'compress' || tid === 'merge' || tid === 'split' || tid === 'encrypt' || tid === 'add-pages') {
     output_ext = 'pdf';
   }
 
-  const isMulti = tid === 'images-pdf' || tid === 'image_compressor' || tid === 'merge' ||
+  const isMulti = tid === 'images-pdf' || tid === 'image_compressor' || tid === 'merge' || tid === 'add-pages' ||
                   tid.endsWith('-pdf') || tid.startsWith('jpg-') || tid.startsWith('png-') ||
                   tid.startsWith('webp-') || tid.startsWith('svg-') || tid.startsWith('archive-create') ||
                   tid === 'archive-merge';
@@ -59,6 +59,7 @@ function _deriveToolOptions(tool) {
   else if (tid === 'compress') action_label = 'Compress PDF';
   else if (tid === 'split') action_label = 'Split PDF';
   else if (tid === 'merge') action_label = 'Merge PDF';
+  else if (tid === 'add-pages') action_label = 'Add Pages to PDF';
   else if (tid === 'encrypt') action_label = 'Encrypt PDF';
   else if (tid === 'slice-cutter') action_label = 'Slice & Cut';
 
@@ -517,7 +518,7 @@ export function getToolFormatMeta(tool) {
   }
 
   // 3. PDF tools
-  if (id === 'merge' || id.startsWith('pdf-') || id.match(/^(split|compress|encrypt|watermark|edit-pdf|editor|extract-images|extractor|rotate)$/) || id.endsWith('-pdf')) {
+  if (id === 'merge' || id === 'add-pages' || id.startsWith('pdf-') || id.match(/^(split|compress|encrypt|watermark|edit-pdf|editor|extract-images|extractor|rotate)$/) || id.endsWith('-pdf')) {
     const isEncrypt = id === 'encrypt';
     return {
       allowed_exts: isEncrypt ? ['.pdf', '.tceo'] : ['.pdf'],
@@ -640,7 +641,11 @@ function _mobileFormatLabel(tool) {
   const id = String(tool.id || '');
 
   // Multi-file PDF tools
-  if (id === 'merge' || id === 'images-pdf') return id === 'merge' ? 'PDFs' : 'images';
+  if (id === 'merge' || id === 'images-pdf' || id === 'add-pages') {
+    if (id === 'merge') return 'PDFs';
+    if (id === 'add-pages') return 'PDFs';
+    return 'images';
+  }
 
   // PDF family (single PDF in)
   if (id.startsWith('pdf-') || id.match(/^(split|compress|encrypt|watermark|edit-pdf|extract-images|pdf-to-)/) ||

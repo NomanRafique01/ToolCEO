@@ -36,6 +36,7 @@ const SYNONYM_MAP = {
   'compressor': 'compress reduce shrink optimize quality smaller size',
   'split':      'split divide separate cut pages',
   'merge':      'merge combine join unite multiple files',
+  'add-pages':  'add insert append blank new pages page pdf more',
   'combine':    'merge combine join unite multiple files',
   'rotate':     'rotate flip orientation pages turn',
   'encrypt':    'encrypt protect password secure lock',

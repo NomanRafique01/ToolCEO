@@ -61,7 +61,7 @@ const PDF_QUICK_TOOLS = [
   },
   {
     id: 'pdf-excel',
-    label: 'PDF to Excel',
+    label: 'PDF to XLSX',
     endpoint: '/api/pdf/excel/convert',
     outExt: '.xlsx',
     color: '#34D399',
@@ -80,7 +80,7 @@ const PDF_QUICK_TOOLS = [
   // Slot 4 (center) is reserved for the ToolCEO hub / circular progress tile
   {
     id: 'pdf-word',
-    label: 'PDF to Word',
+    label: 'PDF to DOCX',
     endpoint: '/api/pdf/word/convert',
     outExt: '.docx',
     color: '#60A5FA',

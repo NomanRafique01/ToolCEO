@@ -11,16 +11,16 @@ import {
 
 const PHONE_ACCENT = '#38BDF8';
 let _progress = { received: 0, total: 0, percent: 0 };
-let _lastError = '';
 let _downloadingRequested = false;
 let _installing = false;
 let _uninstalling = false;
 let _unsubscribeProgress = null;
 
-function _escape(value) {
-  return String(value || '').replace(/[&<>"']/g, (char) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-  })[char]);
+function _featuresIcon() {
+  return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M11 3.5 13.1 9.1 18.7 11.2 13.1 13.3 11 18.9 8.9 13.3 3.3 11.2 8.9 9.1 11 3.5Z"/>
+    <path d="M19 3.5v3M17.5 5h3M18.5 17v2.5M17.25 18.25h2.5"/>
+  </svg>`;
 }
 
 function _phoneIcon() {
@@ -67,26 +67,19 @@ function _renderCard(grid, status) {
     </button>`;
   }
 
-  const error = _lastError ? `<div class="feature-error" role="status">${_escape(_lastError)}</div>` : '';
-
   grid.innerHTML = `
     <article class="mod-card phone-feature-card" style="--mod-color:${PHONE_ACCENT};--mod-bg:rgba(56,189,248,.13)" aria-labelledby="phone-feature-title">
-      <div class="phone-feature-topline">
+      <div class="mod-card-header">
         <div class="mod-card-icon phone-feature-icon">${_phoneIcon()}</div>
       </div>
       <h2 class="mod-card-name" id="phone-feature-title">Phone Transfer</h2>
-      <div class="mod-card-size">~18 MB <span>·</span> Windows x64 <span>·</span> v2.0.2</div>
+      <div class="mod-card-size">~18 MB</div>
       <p class="phone-feature-description">Send photos and files from your phone directly into the ToolCEO tool you’re using.</p>
       <ul class="mod-card-unlocks phone-feature-details">
         <li>Pair with a QR code on the same local network</li>
         <li>Upload directly to the active ToolCEO tool</li>
         <li>Firewall access stays limited to your local network</li>
       </ul>
-      ${error}
-      <div class="phone-feature-approval">
-        <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M8 1.5 2.5 3.7v4.1c0 3.1 2.3 5.5 5.5 6.7 3.2-1.2 5.5-3.6 5.5-6.7V3.7L8 1.5Z" stroke="currentColor" stroke-width="1.25"/><path d="M5.5 8 7.2 9.7l3.5-3.6" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        <span>Administrator approval is requested only when you install the feature.</span>
-      </div>
       <div class="mod-card-actions phone-feature-actions">${buttons}</div>
     </article>`;
 
@@ -100,7 +93,11 @@ async function _readStatus() {
   try {
     return await window.electronAPI.getPhoneTransferFeatureStatus();
   } catch (error) {
-    _lastError = error.message || 'Could not read feature status.';
+    pushNotification({
+      type: 'warning',
+      message: 'Could not check Phone Transfer status.',
+      detail: error?.message || 'Please try reopening the Features page.',
+    });
     return { featureVersion: '2.0.2', installed: false, downloaded: false, downloading: false };
   }
 }
@@ -116,14 +113,17 @@ async function _handleAction(action, grid) {
   if (!api) return;
 
   if (action === 'download') {
-    _lastError = '';
     _progress = { received: 0, total: 0, percent: 0 };
     _downloadingRequested = true;
     _renderCard(grid, { installed: false, downloaded: false, downloading: true });
     const started = await startFeatureDownload({ id: 'phone-transfer', name: 'Phone Transfer', size: '~18 MB' });
     _downloadingRequested = false;
     if (!started?.ok && started?.reason !== 'cancelled' && started?.reason !== 'busy') {
-      _lastError = started?.error || 'The feature download could not start.';
+      pushNotification({
+        type: 'warning',
+        message: 'Phone Transfer download could not start.',
+        detail: started?.error || 'Check your internet connection and try again.',
+      });
     }
     await _refresh(grid);
     return;
@@ -137,15 +137,18 @@ async function _handleAction(action, grid) {
 
   if (action === 'install') {
     const approved = await showConfirmModal({
-      title: 'Install Phone Transfer',
-      message: 'ToolCEO needs administrator approval to add two scoped Windows Firewall rules for Phone Transfer.',
-      detail: 'Access is strictly limited to devices on your local network. Windows will show its standard administrator prompt next.',
-      confirmLabel: 'Continue to Windows prompt',
+      title: 'Set Up Phone Transfer',
+      message: 'Allow your phone to connect to ToolCEO over your local Wi-Fi.',
+      detail: 'Windows will ask for permission once to enable a private local connection. Only devices on your own Wi-Fi network can connect.',
+      confirmLabel: 'Allow & Install',
       cancelLabel: 'Not now',
       accentColor: PHONE_ACCENT,
+      icon: `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <path d="M8 1.5 2.5 3.7v4.1c0 3.1 2.3 5.5 5.5 6.7 3.2-1.2 5.5-3.6 5.5-6.7V3.7L8 1.5Z" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round"/>
+        <path d="M5.5 8 7.2 9.7l3.5-3.6" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>`,
     });
     if (!approved) return;
-    _lastError = '';
     _installing = true;
     await _refresh(grid);
     let result;
@@ -157,10 +160,13 @@ async function _handleAction(action, grid) {
       _installing = false;
     }
     if (!result?.ok) {
-      _lastError = result?.error || 'Installation did not finish. You can retry when ready.';
-      pushNotification({ type: 'warning', message: 'Phone Transfer was not installed.', detail: _lastError });
+      pushNotification({
+        type: 'warning',
+        message: 'Phone Transfer setup did not finish.',
+        detail: result?.error || 'Windows permission is required to enable local Wi-Fi transfers. Click Install Feature to try again.',
+      });
     } else {
-      pushNotification({ type: 'success', message: 'Phone Transfer is installed.' });
+      pushNotification({ type: 'success', message: 'Phone Transfer is installed and ready to use.' });
     }
     await _refresh(grid);
     return;
@@ -177,12 +183,18 @@ async function _handleAction(action, grid) {
     });
     if (!approved) return;
     _uninstalling = true;
-    _lastError = '';
     await _refresh(grid);
     const result = await api.uninstallPhoneTransferFeature();
     _uninstalling = false;
-    if (!result?.ok) _lastError = result?.error || 'The feature could not be removed.';
-    else pushNotification({ type: 'success', message: 'Phone Transfer was uninstalled.' });
+    if (!result?.ok) {
+      pushNotification({
+        type: 'warning',
+        message: 'Phone Transfer could not be uninstalled.',
+        detail: result?.error || 'Windows permission was not granted to finish removing Phone Transfer.',
+      });
+    } else {
+      pushNotification({ type: 'success', message: 'Phone Transfer was uninstalled.' });
+    }
     await _refresh(grid);
   }
 }
@@ -195,7 +207,7 @@ export async function renderFeatures(container, activateNav) {
       <button class="fmt-back-btn" title="Back to Dashboard" aria-label="Back to Dashboard">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M10 3 5 8l5 5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </button>
-      <div class="fmt-category-icon phone-feature-page-icon" aria-hidden="true">${_phoneIcon()}</div>
+      <div class="fmt-category-icon phone-feature-page-icon" aria-hidden="true">${_featuresIcon()}</div>
       <div class="feature-page-heading"><span class="explore-title">Features</span><span class="feature-page-subtitle">Optional tools you can add when you need them</span></div>
     </div>
     <div class="feature-grid mod-grid" id="optional-feature-grid"><div class="mod-loading">Loading features…</div></div>`;

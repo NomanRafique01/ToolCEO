@@ -33,7 +33,7 @@ function getPhoneTransferPaths() {
     featureDir,
     downloadsDir,
     stateFile: path.join(featureDir, 'install-state.json'),
-    helperExe: path.join(featureDir, 'PhoneTransferFirewallHelper.exe'),
+    helperExe: path.join(featureDir, 'ToolCEO Phone Transfer Setup.exe'),
   };
 }
 

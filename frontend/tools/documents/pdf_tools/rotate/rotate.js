@@ -9,10 +9,11 @@ import { pushNotification } from '../../../../scripts/notificationStore.js';
 import { getActiveTool, setBgJob, getBgJob, syncBgJobBar, clearBgJob } from '../../../../scripts/toolstate.js';
 import { showProgress, updateProgress, showDownloadBlobCard, showError, resetZoneContent } from '../../../shared/progress.js';
 import { buildConversionMeta } from '../../../../scripts/historyTracker.js';
-import { ensurePdfJs, loadPdfDocument, yieldToMain } from '../../../shared/pdfRenderer.js';
+import { ensurePdfJs, loadPdfDocument } from '../../../shared/pdfRenderer.js';
+import { closePdfPagePreview, openPdfPagePreview, isPreviewOpenFor } from '../../../shared/pdfPagePreview.js';
 
 const BACKEND = 'http://127.0.0.1:8765';
-const THUMBNAIL_SCALE = 1.0; // High definition scale for crisp page previews
+const THUMBNAIL_SCALE = 1.5; // High definition scale for crisp page previews
 
 let _fileInput = null;
 let _selectedFile = null;
@@ -81,11 +82,6 @@ function _showRotateDropzoneThumbnail(file, color, dataUri = null) {
     e.stopPropagation();
     if (_activeContainer) _closeViewer(_activeContainer);
     removeRotatePanel();
-    resetZoneContent(zone);
-    import('../../../../scripts/dropzone.js').then(({ _updateDropZoneForTool }) => {
-      const t = getActiveTool();
-      if (t && _updateDropZoneForTool) _updateDropZoneForTool(t);
-    }).catch(() => {});
   });
 }
 
@@ -196,14 +192,13 @@ function _getSwapParts(container) {
               <span>Back</span>
             </button>
             <div class="rotate-file-meta">
-              <span class="rotate-file-name" title="">No PDF selected</span>
+              <span class="rotate-file-name">No PDF selected</span>
               <span class="rotate-page-count">0 pages</span>
             </div>
           </div>
-
           <div class="rotate-actions">
-            <button class="rotate-action-btn" type="button" data-rotate-all="left" title="Rotate all pages left">&#8634; Left</button>
-            <button class="rotate-action-btn" type="button" data-rotate-all="right" title="Rotate all pages right">Right &#8635;</button>
+            <button class="rotate-action-btn" type="button" data-rotate-all="left">Rotate All Left &#8634;</button>
+            <button class="rotate-action-btn" type="button" data-rotate-all="right">Rotate All Right &#8635;</button>
             <button class="rotate-action-btn rotate-save-btn" type="button">Apply &amp; Save</button>
           </div>
         </div>
@@ -213,7 +208,7 @@ function _getSwapParts(container) {
               <circle cx="7" cy="7" r="5" stroke="currentColor" stroke-width="1.3"/>
               <path d="M11 11L14 14" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
             </svg>
-            <input class="rotate-search-input" type="text" placeholder="Go to page (e.g. 5)…" aria-label="Go to page" />
+            <input class="rotate-search-input" type="text" placeholder="Go to page (e.g. 5)..." aria-label="Go to page" />
             <button class="rotate-search-btn" type="button" title="Find page">Find</button>
           </div>
         </div>
@@ -313,52 +308,6 @@ function _getSwapParts(container) {
   return { swap, cardView, viewer };
 }
 
-/**
- * Ensures the Rotate Pages viewer is scrolled so its top header
- * aligns right below the ToolCEO topbar bottom line, creating the perfect view each time.
- */
-export function ensureRotateViewerAligned({ smooth = true, immediate = false } = {}) {
-  const mainContent = document.getElementById('main-content');
-  const viewer = document.getElementById('rotate-viewer');
-  if (!mainContent || !viewer) return;
-
-  const performAlign = (useSmooth) => {
-    if (!viewer.classList.contains('rotate-viewer--visible')) return;
-
-    const mainRect = mainContent.getBoundingClientRect();
-    const viewerRect = viewer.getBoundingClientRect();
-    const paddingTop = parseFloat(window.getComputedStyle(mainContent).paddingTop) || 8;
-
-    // Distance between viewer's current top and where it should sit (at mainContent's top padding)
-    const currentDiff = viewerRect.top - mainRect.top;
-    const delta = currentDiff - paddingTop;
-
-    if (Math.abs(delta) > 1.5) {
-      const targetScroll = Math.max(0, mainContent.scrollTop + delta);
-      mainContent.scrollTo({
-        top: targetScroll,
-        behavior: useSmooth ? 'smooth' : 'auto',
-      });
-    }
-  };
-
-  performAlign(!immediate && smooth);
-
-  requestAnimationFrame(() => {
-    performAlign(smooth);
-    setTimeout(() => performAlign(smooth), 100);
-    setTimeout(() => performAlign(smooth), 300);
-  });
-}
-
-if (typeof window !== 'undefined') {
-  window.addEventListener('resize', () => {
-    if (document.body.classList.contains('has-rotate-viewer')) {
-      ensureRotateViewerAligned({ immediate: true, smooth: false });
-    }
-  }, { passive: true });
-}
-
 function _showViewer(container) {
   const { cardView, viewer } = _getSwapParts(container);
   if (!cardView || !viewer) return;
@@ -370,9 +319,13 @@ function _showViewer(container) {
     cardView.classList.add('rotate-hidden');
     viewer.classList.add('rotate-viewer--visible');
 
-    // Smoothly position viewer so its top header meets the ToolCEO header bottom line
-    ensureRotateViewerAligned({ smooth: true });
-  }, 240);
+    // Auto scroll `#main-content` to position the viewer at top
+    const mainContent = document.getElementById('main-content');
+    if (mainContent && viewer) {
+      const viewerTop = viewer.getBoundingClientRect().top + mainContent.scrollTop - 70;
+      mainContent.scrollTo({ top: Math.max(0, viewerTop), behavior: 'smooth' });
+    }
+  }, 300);
 }
 
 function _closeViewer(container) {
@@ -380,6 +333,7 @@ function _closeViewer(container) {
   if (!cardView || !viewer) return;
 
   document.body.classList.remove('has-rotate-viewer');
+  closePdfPagePreview(true);
   _renderToken += 1;
   _selectedFile = null;
   _pdfDoc = null;
@@ -394,16 +348,10 @@ function _closeViewer(container) {
     cardView.style.opacity = '1';
     cardView.style.transform = 'translateY(0)';
   });
-
-  const mainContent = document.getElementById('main-content');
-  if (mainContent) {
-    mainContent.scrollTo({ top: 0, behavior: 'smooth' });
-  }
 }
 
 function _showLoading(viewer, file) {
-  const _fnEl = viewer.querySelector('.rotate-file-name');
-  if (_fnEl) { _fnEl.textContent = file.name; _fnEl.title = file.name; }
+  viewer.querySelector('.rotate-file-name').textContent = file.name;
   viewer.querySelector('.rotate-page-count').textContent = 'Loading pages...';
   viewer.querySelector('.rotate-grid').innerHTML = `
     <div class="rotate-empty-state">Preparing PDF preview...</div>`;
@@ -463,12 +411,18 @@ function _buildPageCards(viewer, pageCount) {
   for (let i = 0; i < pageCount; i += 1) {
     const pageNumber = i + 1;
     const card = document.createElement('div');
-    card.className = 'rotate-page-card';
+    card.className = 'rotate-page-card pdf-page-card';
+    card.style.setProperty('--pdf-preview-color', '#00E5C0');
     card.dataset.pageIndex = String(i);
     card.setAttribute('role', 'listitem');
     card.innerHTML = `
       <div class="rotate-thumb-stage">
         <div class="rotate-thumb-skeleton" aria-hidden="true"></div>
+        <button class="pdf-page-expand" type="button" aria-label="Open page ${pageNumber} preview" title="Open clear page preview">
+          <svg viewBox="0 0 20 20" width="16" height="16" fill="none" aria-hidden="true">
+            <path d="M7 3H3v4M13 3h4v4M17 13v4h-4M7 17H3v-4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </button>
         <div class="rotate-deleted-overlay">
           <svg width="22" height="22" viewBox="0 0 16 16" fill="none">
             <path d="M2 4h12M5.333 4V2.667a1.333 1.333 0 0 1 1.334-1.334h2.666a1.333 1.333 0 0 1 1.334 1.334V4m2 0v9.333a1.333 1.333 0 0 1-1.334 1.333H4.667a1.333 1.333 0 0 1-1.334-1.333V4h9.334z" stroke="#FF4D4D" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
@@ -489,10 +443,32 @@ function _buildPageCards(viewer, pageCount) {
 
     const [leftBtn, rightBtn] = card.querySelectorAll('.rotate-rot-btn');
     const deleteBtn = card.querySelector('.rotate-delete-btn');
+    const expandBtn = card.querySelector('.pdf-page-expand');
 
     leftBtn.addEventListener('click', () => _rotatePage(i, -90, viewer));
     rightBtn.addEventListener('click', () => _rotatePage(i, 90, viewer));
     deleteBtn.addEventListener('click', () => _toggleDeletePage(i, viewer));
+    expandBtn.addEventListener('click', async (event) => {
+      event.stopPropagation();
+      // Toggle: if preview is already open for this button, close it
+      if (isPreviewOpenFor(expandBtn)) {
+        closePdfPagePreview();
+        return;
+      }
+      const source = card.querySelector('.rotate-thumb-stage canvas');
+      if (!source) {
+        pushNotification({ type: 'info', message: `Page ${pageNumber} preview is still loading.` });
+        return;
+      }
+      const opened = await openPdfPagePreview({
+        source,
+        pageNumber,
+        color: '#00E5C0',
+        rotation: _rotations[i] || 0,
+        opener: expandBtn,
+      });
+      if (!opened) pushNotification({ type: 'warning', message: `Could not open page ${pageNumber} preview.` });
+    });
 
     grid.appendChild(card);
   }
@@ -569,17 +545,22 @@ async function _renderThumbnailsQueue(viewer, token) {
   if (!pdfDoc) return;
   const numPages = pdfDoc.numPages;
 
-  for (let pageNum = 1; pageNum <= numPages; pageNum++) {
+  const BATCH_SIZE = 4;
+  for (let i = 1; i <= numPages; i += BATCH_SIZE) {
     if (token !== _renderToken) return;
-    await _renderPage(pdfDoc, pageNum, viewer, token).catch(() => {
-      const card = viewer.querySelector(`.rotate-page-card[data-page-index="${pageNum - 1}"]`);
-      const stage = card && card.querySelector('.rotate-thumb-stage');
-      if (stage && !stage.querySelector('canvas, img')) {
-        stage.innerHTML = '<span class="rotate-empty-state">Preview failed</span>';
-      }
-    });
-    // Yield so the browser can paint the new thumbnail and handle input.
-    await yieldToMain();
+    const batch = [];
+    for (let p = i; p < i + BATCH_SIZE && p <= numPages; p += 1) {
+      batch.push(
+        _renderPage(pdfDoc, p, viewer, token).catch(() => {
+          const card = viewer.querySelector(`.rotate-page-card[data-page-index="${p - 1}"]`);
+          const stage = card && card.querySelector('.rotate-thumb-stage');
+          if (stage && !stage.querySelector('canvas')) {
+            stage.innerHTML = '<span class="rotate-empty-state">Preview failed</span>';
+          }
+        })
+      );
+    }
+    await Promise.all(batch);
   }
 }
 
@@ -597,16 +578,6 @@ async function _loadPdfIntoViewer(container, file) {
   _renderToken += 1;
   const token = _renderToken;
 
-  const zone = document.getElementById('drop-zone');
-  if (zone) {
-    removeRotatePanel();
-    resetZoneContent(zone);
-    showProgress(zone, 10, '#00E5C0', 'Reading PDF offline…', 'rotate');
-    zone.querySelectorAll(
-      '.drop-icon, .drop-main-text, .drop-browse, .drop-private, .dz-actions-wrap, .dz-phone-btn, .dz-paste-btn'
-    ).forEach((el) => el.classList.add('dz-processing-hidden'));
-  }
-
   _showViewer(targetContainer);
   _showLoading(viewer, file);
 
@@ -616,13 +587,8 @@ async function _loadPdfIntoViewer(container, file) {
 
     _pdfDoc = pdfDoc;
     _rotations = Array(pdfDoc.numPages).fill(0);
-    if (zone) {
-      updateProgress(zone, 100, '#00E5C0', 'rotate');
-      resetZoneContent(zone);
-    }
     _showRotateDropzoneThumbnail(file, '#00E5C0');
-    const _fnEl = viewer.querySelector('.rotate-file-name');
-  if (_fnEl) { _fnEl.textContent = file.name; _fnEl.title = file.name; }
+    viewer.querySelector('.rotate-file-name').textContent = file.name;
     _updatePageCountMeta(viewer);
     
     // Clear search input on new PDF load
@@ -631,10 +597,7 @@ async function _loadPdfIntoViewer(container, file) {
 
     _buildPageCards(viewer, pdfDoc.numPages);
     _renderThumbnailsQueue(viewer, token);
-    ensureRotateViewerAligned({ smooth: true });
-    return true;
   } catch (err) {
-    if (zone) showError(zone, `Could not read PDF: ${err.message}`, 'rotate');
     viewer.querySelector('.rotate-grid').innerHTML = `
       <div class="rotate-empty-state">Could not preview this PDF.</div>`;
     pushNotification({
@@ -778,17 +741,17 @@ async function _applyAndSave(viewer) {
  * while the Rotate Pages tool is active.
  * @param {File} file
  */
-export async function handleRotateFilePicked(file) {
+export function handleRotateFilePicked(file) {
   if (!file || !_isPdfFile(file)) {
     pushNotification({
       type: 'warning',
       message: 'Invalid File Format. Please select a valid PDF file.',
     });
-    return false;
+    return;
   }
 
   const container = document.getElementById('explore-section') || document.body;
-  return await _loadPdfIntoViewer(container, file);
+  _loadPdfIntoViewer(container, file);
 }
 
 export function openRotateFilePicker(container, tool) {

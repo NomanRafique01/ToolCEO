@@ -158,6 +158,7 @@ export function showScanProgress(zone, color, label = 'Scanning', toolId) {
   const wrap = buildRingWrap(color, 0, label, true, owner);
   zone.appendChild(wrap);
   _wireCancelBtn(wrap, zone);
+  document.getElementById('main-content')?.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 /** Wire the cancel button inside a progress-wrap to abort the active job. */
@@ -712,4 +713,136 @@ export function showDownloadBlobCard(zone, blob, filename, color, onReset, toolI
       showError(zone, `Save failed: ${err.message}`);
     }
   });
+}
+
+const _toolbarAddMeta = new WeakMap();
+
+/**
+ * Create or update the drop-zone header toolbar (.dz-queue-toolbar) for multi-file queues.
+ * Returns the header "+ Add" button so callers can pass it to syncToolbarAddButton().
+ */
+export function renderQueueToolbar(zone, {
+  color,
+  countText,
+  infoText,
+  addId,
+  addLabel,
+  addTitle,
+  clearId,
+  clearTitle,
+  onAdd,
+  onClear,
+}) {
+  if (!zone) return null;
+  zone.querySelector('.dz-queue-toolbar')?.remove();
+
+  const toolbar = document.createElement('div');
+  toolbar.className = 'dz-queue-toolbar';
+  toolbar.innerHTML = `
+    <div class="dz-queue-toolbar-left">
+      <span class="dz-queue-count-pill" style="background:${color}; color:#0A1F1C">
+        ${escHtml(countText)}
+      </span>
+      <span class="dz-queue-info-text">${escHtml(infoText)}</span>
+    </div>
+    <div class="dz-queue-toolbar-actions">
+      <button type="button" class="dz-queue-add-btn" id="${escHtml(addId)}"
+              title="${escHtml(addTitle || addLabel)}"
+              style="color:${color}; border-color:color-mix(in srgb, ${color} 35%, transparent); background:color-mix(in srgb, ${color} 12%, transparent)">
+        <svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M8 2v12M2 8h12" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        ${escHtml(addLabel)}
+      </button>
+      <button type="button" class="dz-queue-clear-btn" id="${escHtml(clearId)}" title="${escHtml(clearTitle || 'Clear all')}">
+        Clear All
+      </button>
+    </div>
+  `;
+
+  const addBtn = toolbar.querySelector(`#${addId}`);
+  const clearBtn = toolbar.querySelector(`#${clearId}`);
+  if (addBtn && onAdd) {
+    addBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onAdd();
+    });
+  }
+  if (clearBtn && onClear) {
+    clearBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      onClear();
+    });
+  }
+
+  zone.appendChild(toolbar);
+  return addBtn;
+}
+
+/**
+ * Show the header "+ Add" button only once 3 full rows of items are filled.
+ * Supports both CSS Grid strips and flex-wrap strips by measuring rendered row count.
+ */
+export function syncToolbarAddButton(strip, addBtn, itemCount) {
+  if (!strip || !addBtn) return;
+
+  const update = () => {
+    if (!strip.isConnected || !addBtn.isConnected) return;
+    const meta = _toolbarAddMeta.get(strip);
+    const count = meta ? meta.count : itemCount;
+
+    let cols = getComputedStyle(strip).gridTemplateColumns
+      .split(' ')
+      .filter((t) => t && t !== 'none')
+      .length;
+
+    if (cols === 0) {
+      const children = Array.from(strip.children);
+      if (children.length === 0) {
+        addBtn.hidden = true;
+        addBtn.style.display = 'none';
+        return;
+      }
+      if (strip.clientWidth === 0) {
+        addBtn.hidden = true;
+        addBtn.style.display = 'none';
+        requestAnimationFrame(update);
+        return;
+      }
+      const firstTop = children[0].offsetTop;
+      let firstRowCount = 0;
+      let hasWrapped = false;
+      for (const child of children) {
+        if (Math.abs(child.offsetTop - firstTop) <= 2) {
+          firstRowCount++;
+        } else {
+          hasWrapped = true;
+          break;
+        }
+      }
+      if (!hasWrapped || firstRowCount === 0) {
+        addBtn.hidden = true;
+        addBtn.style.display = 'none';
+        return;
+      }
+      cols = firstRowCount;
+    }
+
+    const show = count >= cols * 3;
+    addBtn.hidden = !show;
+    addBtn.style.display = show ? '' : 'none';
+  };
+
+  let meta = _toolbarAddMeta.get(strip);
+  if (!meta) {
+    meta = { count: itemCount, addBtn, ro: null };
+    if (typeof ResizeObserver === 'function') {
+      meta.ro = new ResizeObserver(update);
+      meta.ro.observe(strip);
+    }
+    _toolbarAddMeta.set(strip, meta);
+  } else {
+    meta.count = itemCount;
+    meta.addBtn = addBtn;
+  }
+
+  update();
 }

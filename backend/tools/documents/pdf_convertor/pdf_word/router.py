@@ -1,5 +1,5 @@
 """
-PDF → Word (DOCX) router — ToolCEO
+PDF → DOCX router — ToolCEO
 =====================================
 
 Endpoints
@@ -38,7 +38,7 @@ from tools.documents.pdf_convertor.pdf_word.engine import (
     get_pdf_info,
 )
 
-router = APIRouter(prefix="/pdf/word", tags=["PDF to Word"])
+router = APIRouter(prefix="/pdf/word", tags=["PDF to DOCX"])
 _pool  = job_executor
 
 _DOCX_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
@@ -103,7 +103,7 @@ async def pdf_word_info(
 
 @router.post(
     "/convert",
-    summary="Convert a PDF to an editable Word document (.docx)",
+    summary="Convert a PDF to an editable DOCX document",
 )
 async def pdf_to_word(
     file:            UploadFile       = File(...),

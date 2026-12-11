@@ -20,11 +20,12 @@ import { getActiveModuleLabel, isDownloadActive } from './moduleDownload.js';
 const DEFAULT_ACCENT = '#00C4A7';
 
 const MODULE_COLORS = {
-  office:   '#60A5FA',
-  ocr:      '#F472B6',
-  document: '#34D399',
-  ebook:    '#FBBF24',
-  media:    '#FB923C',
+  office:           '#60A5FA',
+  ocr:              '#F472B6',
+  document:         '#34D399',
+  ebook:            '#FBBF24',
+  media:            '#FB923C',
+  'phone-transfer': '#38BDF8',
 };
 
 // ─── STATE ─────────────────────────────────────────────────────────────────────
@@ -124,18 +125,20 @@ function _buildCopy() {
   let quitLabel   = 'Quit Anyway';
   let canSave     = false;
 
-  /* ── Module installing ──────────────────────────────────────────────────── */
+  const isFeature = moduleOp?.id === 'phone-transfer';
+
+  /* ── Module / feature installing ───────────────────────────────────────── */
   if (moduleOp && moduleOp.phase === 'installing') {
     accentColor = MODULE_COLORS[moduleOp.id] || DEFAULT_ACCENT;
     badge       = 'Installing';
-    title       = 'Module installation in progress';
+    title       = isFeature ? `${moduleOp.name} feature installing` : 'Module installation in progress';
     status      = `Closing now may leave ${moduleOp.name} partially installed and require a reinstall.`;
 
-  /* ── Module downloading ─────────────────────────────────────────────────── */
+  /* ── Module / feature downloading ──────────────────────────────────────── */
   } else if (moduleOp) {
     accentColor = MODULE_COLORS[moduleOp.id] || DEFAULT_ACCENT;
     badge       = 'Downloading';
-    title       = 'Module download in progress';
+    title       = isFeature ? `${moduleOp.name} feature downloading` : 'Module download in progress';
     status      = `Closing now will cancel the ${moduleOp.name} download and discard progress.`;
 
   /* ── Multiple active conversions ────────────────────────────────────────── */
