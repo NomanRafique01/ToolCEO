@@ -601,6 +601,16 @@ function _updateDropZone(tool) {
   const pasteButton = document.getElementById('dz-paste-btn');
   if (pasteButton) pasteButton.style.display = '';
 
+  // Hide "From Phone" button for Long Screen Shot tool (desktop-only tool)
+  const phoneButton = document.getElementById('dz-phone-btn');
+  if (phoneButton) {
+    if (tool && tool.id === 'long-screenshot') {
+      phoneButton.style.display = 'none';
+    } else {
+      phoneButton.style.display = '';
+    }
+  }
+
   if (!tool) {
     _resetZoneContent(zone);
     removeSplitPanel();
