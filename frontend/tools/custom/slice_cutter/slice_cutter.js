@@ -190,6 +190,29 @@ function _stemOf(name) {
   return clean || 'slice-cutter';
 }
 
+async function _waitForBackendReady(maxWaitMs = 30000) {
+  try {
+    await window.toolceo?.ensureQuickLaunchBackend?.();
+  } catch (_) {}
+  const started = Date.now();
+  while (Date.now() - started < maxWaitMs) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1500);
+    try {
+      const res = await fetch(`${_backend()}/health`, {
+        signal: controller.signal,
+        cache: 'no-store',
+      });
+      if (res.ok) return true;
+    } catch (_) {
+    } finally {
+      clearTimeout(timer);
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return false;
+}
+
 async function _startUpload(file) {
   _sourceStem = _stemOf(file?.name);
   _setBusy(true);
@@ -202,6 +225,10 @@ async function _startUpload(file) {
   }
 
   try {
+    const ready = await _waitForBackendReady();
+    if (!ready) {
+      throw new Error('Conversion engine is still starting up. Please try again.');
+    }
     const fd = new FormData();
     fd.append('image', file, file.name || 'upload');
     const res = await fetch(`${_backend()}/api/slice-cutter/session`, { method: 'POST', body: fd });
@@ -497,17 +524,19 @@ function _onImageLoad() {
 function _fit() {
   if (!_workspace || !_naturalW || !_scrollEl) return;
   const avW = _scrollEl.clientWidth;
-  if (avW < 40) return;
-  let fitZoom = Math.max(0.05, Math.min(avW / _naturalW, 4));
+  const avH = _scrollEl.clientHeight;
+  if (avW < 40 || avH < 40) return;
+  let fitZoom = Math.max(0.05, Math.min(avW / _naturalW, avH / _naturalH, 4));
   _minZoom  = fitZoom;
   _zoom     = fitZoom;
   _zoomMode = 'fit';
   _applyZoom();
 
-  // Re-fit once if vertical scrollbar appearing changed clientWidth
+  // Re-fit once if scrollbar appearing changed clientWidth/clientHeight
   const postW = _scrollEl.clientWidth;
-  if (postW >= 40 && postW !== avW) {
-    fitZoom  = Math.max(0.05, Math.min(postW / _naturalW, 4));
+  const postH = _scrollEl.clientHeight;
+  if (postW >= 40 && postH >= 40 && (postW !== avW || postH !== avH)) {
+    fitZoom  = Math.max(0.05, Math.min(postW / _naturalW, postH / _naturalH, 4));
     _minZoom = fitZoom;
     _zoom    = fitZoom;
     _applyZoom();

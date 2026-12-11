@@ -62,6 +62,13 @@ const FEATURES = [
     detail: 'Privacy is foundational to ToolCEO. File operations occur exclusively on your hardware. There are no tracking scripts, telemetry collectors, user accounts, or external network requests during conversions. Your data belongs solely to you.',
   },
   {
+    icon: svgIcon('<path d="M7 3h10a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z"/><path d="M8 7h8M8 17h8"/><circle cx="12" cy="12" r="2.5"/>'),
+    color: '#38BDF8', bg: 'rgba(56,189,248,0.12)',
+    name: 'Phone Transfer',
+    desc: 'Pair your phone with a QR code and send files directly to the selected tool.',
+    detail: 'Connect your phone to the same local Wi-Fi network, scan the QR code, and choose files from a mobile-friendly transfer page. Files arrive in the active ToolCEO workspace with live progress and format-aware validation. The transfer session ends when the app is closed.',
+  },
+  {
     icon: svgIcon('<path d="M13 2 6 13h5l-1 9 7-11h-5l1-9Z"/>'),
     color: '#FBBF24', bg: 'rgba(251,191,36,0.12)',
     name: 'High Performance',
@@ -142,7 +149,7 @@ export async function renderAbout(container) {
             <div class="about-hero-badges">
               <span class="about-badge about-badge--version">
                 ${svgIcon('<circle cx="12" cy="12" r="9"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>', 11)}
-                v${window.electronAPI?.appVersion || '2.0.2'}
+                v${window.electronAPI?.appVersion || '3.0.1'}
               </span>
               <span class="about-badge about-badge--offline">
                 ${svgIcon('<path d="M10 2L4 5v5c0 4 2.67 7.4 6 8.5 3.33-1.1 6-4.5 6-8.5V5L10 2Z" stroke-width="1.7"/><polyline points="9 12 11 14 16 9"/>', 11)}
