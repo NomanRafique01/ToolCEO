@@ -59,6 +59,16 @@ body.has-editor-viewer .features-strip {
   transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease, background 160ms ease;
 }
 
+.editor-viewer .editor-page-grid.ed-grid--awaiting-pointer .editor-page-card:hover {
+  border-color: color-mix(in srgb, var(--ed-color) 16%, var(--border, #1A3D38));
+  box-shadow: none;
+  transform: none;
+}
+
+.editor-viewer .editor-page-grid.ed-grid--awaiting-pointer .pdf-page-card:hover .pdf-page-expand {
+  opacity: 0;
+}
+
 .editor-viewer .editor-page-card:hover {
   border-color: var(--ed-color);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--ed-color) 25%, transparent), 0 12px 32px rgba(0, 0, 0, 0.4);
@@ -129,9 +139,53 @@ body.has-editor-viewer .features-strip {
 
 .editor-grid-topbar .extractor-topbar-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
+}
+
+.editor-viewer .extractor-topbar-left,
+.editor-viewer .extractor-file-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.editor-viewer .extractor-topbar-left {
+  align-items: flex-start;
+}
+
+.editor-viewer .extractor-file-meta {
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.editor-viewer .editor-file-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  max-width: min(480px, 100%);
+  min-width: 0;
+  padding: 7px 12px;
+  border: 1px solid color-mix(in srgb, var(--ed-color) 30%, var(--border, #1A3D38));
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--bg-card, #112C28) 88%, var(--ed-color));
+}
+
+.editor-viewer .editor-file-icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  color: var(--ed-color);
+}
+
+.editor-viewer .editor-file-name {
+  flex: 1;
+  min-width: 0;
+  max-width: none;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
 }
 
 .editor-viewer .editor-grid-topbar,

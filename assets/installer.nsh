@@ -6,10 +6,18 @@
   # smoothly once from left to right (0% -> 100%) without Nsis7z resetting it,
   # and streams each extracted filename above the progress bar like Inno Setup.
   !ifndef APP_BUILD_DIR
-    !if /FileExists "${PROJECT_DIR}\dist\${VERSION}\win-unpacked\*"
-      !define APP_BUILD_DIR "${PROJECT_DIR}\dist\${VERSION}\win-unpacked"
+    !if /FileExists "$%TOOLCEO_APP_BUILD_DIR%\*"
+      !define APP_BUILD_DIR "$%TOOLCEO_APP_BUILD_DIR%"
     !else
-      !define APP_BUILD_DIR "${PROJECT_DIR}\dist\win-unpacked"
+      !if /FileExists "${PROJECT_DIR}\dist\featurephone-v${VERSION}\win-unpacked\*"
+        !define APP_BUILD_DIR "${PROJECT_DIR}\dist\featurephone-v${VERSION}\win-unpacked"
+      !else
+        !if /FileExists "${PROJECT_DIR}\dist\${VERSION}\win-unpacked\*"
+          !define APP_BUILD_DIR "${PROJECT_DIR}\dist\${VERSION}\win-unpacked"
+        !else
+          !define APP_BUILD_DIR "${PROJECT_DIR}\dist\win-unpacked"
+        !endif
+      !endif
     !endif
   !endif
 
@@ -251,10 +259,13 @@ Function ReadyPageCreate
   SetDetailsPrint textonly
   DetailPrint "Configuring firewall and shortcuts..."
 
-  # Pre-authorize ToolCEO's offline local backend with Windows Firewall if selected.
+  # Pre-authorize ToolCEO's offline local backend & Phone Transfer ports across all profiles (Private Wi-Fi + Public Hotspot) if selected.
   ${If} $TaskFirewallRule == "1"
-    nsExec::Exec 'netsh advfirewall firewall add rule name="ToolCEO Backend" dir=in action=allow program="$INSTDIR\resources\engines\python\main_backend\main_backend.exe" enable=yes'
-    nsExec::Exec 'netsh advfirewall firewall add rule name="ToolCEO Backend" dir=in action=allow program="$INSTDIR\resources\engines\python\main_backend.exe" enable=yes'
+    nsExec::Exec 'netsh advfirewall firewall delete rule name="ToolCEO Backend"'
+    nsExec::Exec 'netsh advfirewall firewall delete rule name="ToolCEO Mobile Port"'
+    nsExec::Exec 'netsh advfirewall firewall add rule name="ToolCEO Backend" dir=in action=allow program="$INSTDIR\resources\engines\python\main_backend\main_backend.exe" profile=any enable=yes'
+    nsExec::Exec 'netsh advfirewall firewall add rule name="ToolCEO Backend" dir=in action=allow program="$INSTDIR\resources\engines\python\main_backend.exe" profile=any enable=yes'
+    nsExec::Exec 'netsh advfirewall firewall add rule name="ToolCEO Mobile Port" dir=in action=allow protocol=TCP localport=8765,8766 profile=any enable=yes'
   ${EndIf}
 
   # Purge any old/stale shortcuts and pins from previous installs (current and all users)
@@ -390,6 +401,7 @@ Function ReadyPageCreate
   Delete "$INSTDIR\app_icon_*.ico"
   Delete "$INSTDIR\icon.ico"
   nsExec::Exec 'netsh advfirewall firewall delete rule name="ToolCEO Backend"'
+  nsExec::Exec 'netsh advfirewall firewall delete rule name="ToolCEO Mobile Port"'
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.pdf\shell\ToolCEOConvert"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.ppt\shell\ToolCEOConvert"
   DeleteRegKey HKCU "Software\Classes\SystemFileAssociations\.pptx\shell\ToolCEOConvert"

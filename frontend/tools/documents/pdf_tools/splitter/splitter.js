@@ -20,7 +20,7 @@ import {
   showDownload,
   showError,
 } from '../../../shared/progress.js';
-import { getOfflinePdfInfo, loadPdfDocument } from '../../../shared/pdfRenderer.js';
+import { getOfflinePdfInfo, loadPdfDocument, yieldToMain } from '../../../shared/pdfRenderer.js';
 
 const BACKEND = 'http://127.0.0.1:8765';
 const THUMBNAIL_SCALE = 1.5;
@@ -38,6 +38,13 @@ let _activeContainer = null;
 let _parts           = [{ start: null, end: null }];
 let _activePartIndex = 0;
 let _activeSplitPreviewOpener = null; // tracks which expand btn has the preview open
+let _loadingToolId = null;
+
+document.addEventListener('progress-cancelled', (event) => {
+  if (!_loadingToolId || event.detail?.toolId !== _loadingToolId) return;
+  _loadingToolId = null;
+  removeSplitPanel();
+});
 
 // ─── HELPERS ──────────────────────────────────────────────────────────────────
 
@@ -64,6 +71,7 @@ function _escHtml(str) {
 /** Remove the split info panel, page grid viewer, and thumbnail if they exist. */
 export function removeSplitPanel() {
   _scanToken += 1;
+  _loadingToolId = null;
   const existing = document.getElementById('split-info-panel');
   if (existing) existing.remove();
   // Remove thumbnail from drop zone too
@@ -226,13 +234,25 @@ function _getSwapParts(container) {
       <div class="split-topbar">
         <div class="split-topbar-row">
           <div class="split-topbar-left">
-            <button class="split-back-btn" type="button" title="Back to PDF tools">
+            <button class="split-back-btn" type="button" title="Back to PDF tools" data-clear-tool-files>
               <span aria-hidden="true">&larr;</span>
               <span>Back</span>
             </button>
             <div class="split-file-meta">
-              <span class="split-file-name">No PDF selected</span>
-              <span class="split-page-count">0 pages</span>
+              <div class="split-file-pill">
+                <svg class="split-file-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M4 1.5h5.5L13 5v9.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+                  <path d="M9.5 1.5V5H13" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+                </svg>
+                <span class="split-file-name" title="No PDF selected">No PDF selected</span>
+              </div>
+              <span class="split-page-count" title="PDF page count and split selection">
+                <svg class="split-page-count-icon" width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M4 1.5h5.5L13 5v9.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+                  <path d="M9.5 1.5V5H13M5.5 8h5M5.5 10.5h5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span class="split-page-count-text">0 pages</span>
+              </span>
             </div>
           </div>
           <div class="split-actions">
@@ -256,7 +276,17 @@ function _getSwapParts(container) {
       <div class="split-grid" role="list"></div>`;
     swap.appendChild(viewer);
 
-    viewer.querySelector('.split-back-btn').addEventListener('click', () => _closeSplitViewer());
+    viewer.querySelector('.split-back-btn').addEventListener('click', () => {
+      const tool = getActiveTool();
+      removeSplitPanel();
+      resetZoneContent(document.getElementById('drop-zone'));
+      if (tool) {
+        import('../../../../scripts/dropzone.js').then(({ _updateDropZoneForTool }) => {
+          if (_updateDropZoneForTool) _updateDropZoneForTool(tool);
+        }).catch(() => {});
+      }
+      document.getElementById('main-content')?.scrollTo({ top: 0, behavior: 'smooth' });
+    });
 
     viewer.querySelector('#split-add-part-btn').addEventListener('click', () => {
       _parts.push({ start: null, end: null });
@@ -388,25 +418,23 @@ function _getSwapParts(container) {
   return { swap, cardView, viewer };
 }
 
-function _showSplitViewer(container, color, onVisible) {
+function _showSplitViewer(container, color, token) {
   const { cardView, viewer } = _getSwapParts(container);
-  if (!cardView || !viewer) return;
+  if (!cardView || !viewer) return Promise.resolve();
 
   viewer.style.setProperty('--split-color', color);
   document.body.classList.add('has-split-viewer');
   cardView.style.opacity = '0';
   cardView.style.transform = 'translateY(8px)';
-  setTimeout(() => {
+  return new Promise((resolve) => setTimeout(() => {
+    if (token !== _renderToken) {
+      resolve();
+      return;
+    }
     cardView.classList.add('split-hidden');
     viewer.classList.add('split-viewer--visible');
-
-    const mainContent = document.getElementById('main-content');
-    if (mainContent && viewer) {
-      const viewerTop = viewer.getBoundingClientRect().top + mainContent.scrollTop - 70;
-      mainContent.scrollTo({ top: Math.max(0, viewerTop), behavior: 'smooth' });
-    }
-    onVisible?.();
-  }, 300);
+    resolve();
+  }, 300));
 }
 
 function _closeSplitViewer() {
@@ -436,7 +464,7 @@ function _refreshPartsUI(viewer) {
   const total = _pdfDoc ? _pdfDoc.numPages : _splitPageCount;
   const validParts = _getValidParts();
 
-  const meta = viewer.querySelector('.split-page-count');
+  const meta = viewer.querySelector('.split-page-count-text');
   if (meta) {
     meta.textContent = validParts.length > 0
       ? `${total} page${total === 1 ? '' : 's'} · ${validParts.length} part${validParts.length === 1 ? '' : 's'} selected`
@@ -799,7 +827,7 @@ async function _renderSplitThumbnailsQueue(viewer, token) {
   if (!pdfDoc) return false;
   const numPages = pdfDoc.numPages;
 
-  const BATCH_SIZE = 4;
+  const BATCH_SIZE = 2;
   for (let i = 1; i <= numPages; i += BATCH_SIZE) {
     if (token !== _renderToken) return false;
     const batch = [];
@@ -819,6 +847,7 @@ async function _renderSplitThumbnailsQueue(viewer, token) {
       );
     }
     await Promise.all(batch);
+    await yieldToMain();
   }
   return token === _renderToken;
 }
@@ -842,8 +871,11 @@ async function _openSplitViewer(file, color, onVisible) {
   _renderToken += 1;
   const token = _renderToken;
 
-  _showSplitViewer(targetContainer, color, onVisible);
-  viewer.querySelector('.split-file-name').textContent = file.name;
+  const fileNameEl = viewer.querySelector('.split-file-name');
+  if (fileNameEl) {
+    fileNameEl.textContent = file.name;
+    fileNameEl.title = file.name;
+  }
 
   const searchInput = viewer.querySelector('.split-search-input');
   if (searchInput) searchInput.value = '';
@@ -852,12 +884,15 @@ async function _openSplitViewer(file, color, onVisible) {
     _buildSplitPageCards(viewer, _pdfDoc.numPages);
     _refreshPartsUI(viewer);
     if (await _renderSplitThumbnailsQueue(viewer, token)) {
+      const viewerVisible = _showSplitViewer(targetContainer, color, token);
+      await viewerVisible;
+      onVisible?.();
       _scrollSplitViewerIntoView(viewer);
     }
     return;
   }
 
-  viewer.querySelector('.split-page-count').textContent = 'Loading pages...';
+  viewer.querySelector('.split-page-count-text').textContent = 'Loading pages...';
   viewer.querySelector('.split-grid').innerHTML = '<div class="split-empty-state">Preparing PDF preview...</div>';
 
   try {
@@ -868,12 +903,19 @@ async function _openSplitViewer(file, color, onVisible) {
     _buildSplitPageCards(viewer, pdfDoc.numPages);
     _refreshPartsUI(viewer);
     if (await _renderSplitThumbnailsQueue(viewer, token)) {
+      const viewerVisible = _showSplitViewer(targetContainer, color, token);
+      await viewerVisible;
+      onVisible?.();
       _scrollSplitViewerIntoView(viewer);
     }
   } catch (err) {
     viewer.querySelector('.split-grid').innerHTML = '<div class="split-empty-state">Could not preview this PDF.</div>';
-    if (token === _renderToken) _scrollSplitViewerIntoView(viewer);
-    if (token === _renderToken) onVisible?.();
+    if (token === _renderToken) {
+      const viewerVisible = _showSplitViewer(targetContainer, color, token);
+      await viewerVisible;
+      onVisible?.();
+      _scrollSplitViewerIntoView(viewer);
+    }
     pushNotification({
       type: 'error',
       message: 'Could not read PDF',
@@ -958,7 +1000,8 @@ export async function handleSplitFilePicked(file) {
 
   removeSplitPanel();
   const scanToken = ++_scanToken;
-  showScanProgress(zone, color);
+  _loadingToolId = tool?.id || null;
+  showScanProgress(zone, color, 'Preparing PDF pages…', tool?.id);
 
   // Fire page-count + thumbnail renders in parallel — same file, two FormData objects
   const fd1 = new FormData();
@@ -995,6 +1038,7 @@ export async function handleSplitFilePicked(file) {
       thumbnailDataUri = offlineInfo.thumbnail || null;
     } catch (offlineErr) {
       if (scanToken !== _scanToken) return;
+      _loadingToolId = null;
       showError(zone, `Could not read PDF: ${offlineErr.message}`, tool?.id);
       return;
     }
@@ -1010,6 +1054,7 @@ export async function handleSplitFilePicked(file) {
   const clearScan = () => {
     if (scanCleared || scanToken !== _scanToken) return;
     scanCleared = true;
+    _loadingToolId = null;
     resetZoneContent(zone);
     _showPdfThumbnail(zone, file, color, thumbnailDataUri);
   };

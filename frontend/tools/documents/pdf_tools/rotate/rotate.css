@@ -1,4 +1,4 @@
-﻿/* ─────────────────────────────────────────────────────────────
+/* ─────────────────────────────────────────────────────────────
    tools/documents/pdf_tools/rotate/rotate.css
    Full-area PDF page rotation viewer for the Documents PDF panel.
    Teal / Green Theme (#00E5C0).
@@ -6,10 +6,13 @@
 
 .pdf-tools-swap {
   position: relative;
-  min-height: 620px;
   --rotate-color: #00E5C0;
   --rotate-bg: rgba(0, 229, 192, 0.12);
   --rotate-bg-strong: rgba(0, 229, 192, 0.22);
+}
+
+.pdf-tools-swap:has(.rotate-viewer--visible) {
+  min-height: 620px;
 }
 
 .pdf-tools-card-view {
@@ -70,7 +73,7 @@ body.has-rotate-viewer .features-strip {
 
 .rotate-topbar-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
   width: 100%;
@@ -78,8 +81,9 @@ body.has-rotate-viewer .features-strip {
 
 .rotate-topbar-left {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
+  flex: 1;
   min-width: 0;
 }
 
@@ -123,24 +127,48 @@ body.has-rotate-viewer .features-strip {
 
 .rotate-file-meta {
   min-width: 0;
+  flex: 1;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.rotate-file-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  max-width: min(480px, 100%);
+  min-width: 0;
+  padding: 7px 12px;
+  border: 1px solid color-mix(in srgb, var(--rotate-color) 30%, var(--border, #1A3D38));
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--bg-card, #112C28) 88%, var(--rotate-color));
+}
+
+.rotate-file-icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  color: var(--rotate-color);
 }
 
 .rotate-file-name {
   display: block;
+  flex: 1;
+  min-width: 0;
   color: var(--text-primary);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 260px;
 }
 
 .rotate-page-count {
   display: block;
-  margin-top: 1px;
   color: var(--text-muted);
   font-size: 11px;
 }
