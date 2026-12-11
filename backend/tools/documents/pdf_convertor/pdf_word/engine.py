@@ -1,5 +1,5 @@
 """
-PDF → Word (DOCX) conversion engine — ToolCEO
+PDF → DOCX conversion engine — ToolCEO
 ===============================================
 
 Conversion engine: LibreOffice headless

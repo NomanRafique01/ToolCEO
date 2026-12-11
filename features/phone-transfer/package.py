@@ -71,7 +71,7 @@ def create_package():
     
     # Copy executables
     print("Copying executables...")
-    for exe in ["PhoneTransferHost.exe", "PhoneTransferFirewallHelper.exe"]:
+    for exe in ["PhoneTransferHost.exe", "ToolCEO Phone Transfer Setup.exe"]:
         src = dist_dir / exe
         dst = package_dir / exe
         if not src.exists():

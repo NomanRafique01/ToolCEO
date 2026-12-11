@@ -34,6 +34,10 @@ import {
   removeMergePanel,
 } from '../tools/documents/pdf_tools/merger/merger.js';
 import {
+  handleAddPagesFilesPicked,
+  removeAddPagesPanel,
+} from '../tools/documents/pdf_tools/add_pages/add_pages.js';
+import {
   handleCompressFilePicked,
   removeCompressPanel,
 } from '../tools/documents/pdf_tools/compressor/compressor.js';
@@ -268,6 +272,7 @@ let _restoreGuardUntil = 0;
 const ENDPOINT_MAP = {
   // PDF Tools
   merge: { url: `${BACKEND}/api/pdf/merge`, multi: true },
+  'add-pages': { url: `${BACKEND}/api/pdf/add-pages/apply`, multi: true },
   split: { url: `${BACKEND}/api/pdf/split`, multi: false },
   compress: { url: `${BACKEND}/api/pdf/compress`, multi: false },
   rotate: { url: `${BACKEND}/api/pdf/rotate`, multi: false },
@@ -287,7 +292,7 @@ const ENDPOINT_MAP = {
 // ─── WARNING NOTIFICATIONS ──────────────────────────────────────────────────
 
 const PDF_TOOL_IDS = new Set([
-  'merge', 'split', 'compress', 'rotate', 'editor', 'encrypt', 'watermark', 'extractor', 'metadata',
+  'merge', 'split', 'compress', 'rotate', 'editor', 'encrypt', 'watermark', 'extractor', 'metadata', 'add-pages',
   'pdf-docx', 'pdf-html', 'pdf-txt', 'pdf-images', 'pdf-word', 'pdf-excel', 'pdf-ppt',
 ]);
 
@@ -382,6 +387,7 @@ export function _updateDropZoneForTool(tool) { _updateDropZone(tool); }
 function _shouldAppendFilesForTool(toolId) {
   if (!toolId) return false;
   return toolId === 'merge' ||
+    toolId === 'add-pages' ||
     toolId === 'images-pdf' ||
     toolId === 'archive-merge' ||
     toolId === 'image_compressor' ||
@@ -511,7 +517,7 @@ function _isDropZoneControlClick(target) {
   if (!control) return false;
   return !!control.closest(
     '#drop-zone, .hero-card, ' +
-    '#split-panel, #merge-panel, #compress-panel, #encrypt-panel, #rotate-panel, ' +
+    '#split-panel, #merge-panel, #compress-panel, #encrypt-panel, #rotate-panel, #add-pages-panel, ' +
     '#editor-panel, #watermark-panel, #extractor-panel, ' +
     '#archive-create-panel, #archive-extract-panel, #archive-convert-panel, #archive-inspector-panel, #archive-splitter-panel, #archive-merger-panel, #archive-protect-panel, #archive-duplicate-panel, ' +
     '#image-compressor-panel, .split-info-panel, .merge-queue-panel, .compress-settings-panel, .encrypt-settings-panel, ' +
@@ -599,6 +605,7 @@ function _updateDropZone(tool) {
     _resetZoneContent(zone);
     removeSplitPanel();
     removeMergePanel();
+    removeAddPagesPanel();
     removeCompressPanel();
     removeEncryptPanel();
     removeRotatePanel();
@@ -688,6 +695,7 @@ function _updateDropZone(tool) {
   _resetZoneContent(zone);   // clear any previous progress/download/error state
   removeSplitPanel();        // hide previous split info panel if tool changed
   removeMergePanel();        // hide previous merge queue panel if tool changed
+  removeAddPagesPanel();     // hide previous add-pages queue panel if tool changed
   removeCompressPanel();     // hide previous compress settings panel if tool changed
   removeEncryptPanel();      // hide previous encrypt settings panel if tool changed
   removeRotatePanel();       // hide previous rotate thumbnail if tool changed
@@ -1275,6 +1283,7 @@ export function clearPhoneReceiveProgress() {
   const hasViewer = document.body.classList.contains('has-extractor-viewer') ||
     document.body.classList.contains('has-editor-viewer') ||
     document.body.classList.contains('has-rotate-viewer') ||
+    document.body.classList.contains('has-split-viewer') ||
     document.body.classList.contains('has-wm-viewer');
 
   if (!hasOtherProgress && !hasThumb && !hasViewer) {
@@ -1358,6 +1367,7 @@ function _updateProgress(zone, pct, color, toolId) {
 function _removeAllPanels() {
   if (typeof removeSplitPanel === 'function') removeSplitPanel();
   if (typeof removeMergePanel === 'function') removeMergePanel();
+  if (typeof removeAddPagesPanel === 'function') removeAddPagesPanel();
   if (typeof removeCompressPanel === 'function') removeCompressPanel();
   if (typeof removeEncryptPanel === 'function') removeEncryptPanel();
   if (typeof removeRotatePanel === 'function') removeRotatePanel();
@@ -1604,6 +1614,11 @@ async function _submitFile(files, { fromPhone = false } = {}) {
     return await handleMergeFilesPicked(files);
   }
 
+  // Add Pages to PDF has its own target + sources queue flow — delegated to the add_pages module
+  if (tool.id === 'add-pages') {
+    return await handleAddPagesFilesPicked(files);
+  }
+
   // Compress tool has its own settings-panel flow — delegated to the compressor module
   if (tool.id === 'compress') {
     return await handleCompressFilePicked(files[0]);
@@ -1633,13 +1648,13 @@ async function _submitFile(files, { fromPhone = false } = {}) {
     return await handleExtractorFilePicked(files[0]);
   }
 
-  // PDF → Word converter has its own settings-panel flow
+  // PDF → DOCX converter has its own settings-panel flow
   if (tool.id === 'pdf-word') {
     handlePdfWordFilePicked(files[0]);
     return;
   }
 
-  // PDF → Excel converter has its own settings-panel flow
+  // PDF → XLSX converter has its own settings-panel flow
   if (tool.id === 'pdf-excel') {
     handlePdfExcelFilePicked(files[0]);
     return;
@@ -2138,7 +2153,7 @@ export function initDropZone() {
     // Even on the same tool: if the user currently has an active panel or loaded files,
     // NEVER remove those panels or loaded files!
     const hasLoadedPanel = document.querySelector(
-      '#split-panel, #merge-panel, #compress-panel, #encrypt-panel, #rotate-panel, ' +
+      '#split-panel, #merge-panel, #compress-panel, #encrypt-panel, #rotate-panel, #add-pages-panel, ' +
       '#editor-panel, #watermark-panel, #extractor-panel, ' +
       '#archive-create-panel, #archive-extract-panel, #archive-convert-panel, #archive-inspector-panel, #archive-splitter-panel, #archive-merger-panel, #archive-protect-panel, #archive-duplicate-panel, ' +
       '#image-compressor-panel, .split-info-panel, .merge-queue-panel, .compress-settings-panel, .encrypt-settings-panel, ' +

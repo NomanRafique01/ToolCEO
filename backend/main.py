@@ -49,6 +49,8 @@ from tools.documents.pdf_tools.rotate.router      import router as rotate_router
 from tools.documents.pdf_tools.editor.router      import router as editor_router
 from tools.documents.pdf_tools.water_mark.router   import router as watermark_router
 from tools.documents.pdf_tools.extractor.router   import router as extractor_router
+# Add Pages to PDF tool — owns /api/pdf/add-pages/info and /api/pdf/add-pages/apply
+from tools.documents.pdf_tools.add_pages.router   import router as add_pages_router
 # PDF Convertor tools
 from tools.documents.pdf_convertor.pdf_word.router  import router as pdf_word_router
 from tools.documents.pdf_convertor.pdf_excel.router import router as pdf_excel_router
@@ -151,11 +153,13 @@ app.include_router(sse_router, prefix="/api")
 
 # Merger tool — owns /api/pdf/merger/info and /api/pdf/merger/merge
 app.include_router(merger_router, prefix="/api")
+# Add Pages to PDF tool — owns /api/pdf/add-pages/info and /api/pdf/add-pages/apply
+app.include_router(add_pages_router, prefix="/api")
 # Compressor tool — owns /api/pdf/compressor/info and /api/pdf/compressor/compress
 app.include_router(compressor_router, prefix="/api")
-# PDF → Word converter — owns /api/pdf/word/info and /api/pdf/word/convert
+# PDF → DOCX converter — owns /api/pdf/word/info and /api/pdf/word/convert
 app.include_router(pdf_word_router,  prefix="/api")
-# PDF → Excel converter — owns /api/pdf/excel/info and /api/pdf/excel/convert
+# PDF → XLSX converter — owns /api/pdf/excel/info and /api/pdf/excel/convert
 app.include_router(pdf_excel_router, prefix="/api")
 # PDF → HTML converter — owns /api/pdf/html/info and /api/pdf/html/convert
 app.include_router(pdf_html_router,  prefix="/api")

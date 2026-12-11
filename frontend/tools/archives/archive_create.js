@@ -1,6 +1,6 @@
 import { getActiveTool, setBgJob, getBgJob, syncBgJobBar, clearBgJob } from '../../scripts/toolstate.js';
 import { pushNotification } from '../../scripts/notificationStore.js';
-import { showScanProgress, showProgress, updateProgress, resetZoneContent, showDownload, showError } from '../shared/progress.js';
+import { showScanProgress, showProgress, updateProgress, resetZoneContent, showDownload, showError, renderQueueToolbar, syncToolbarAddButton } from '../shared/progress.js';
 import { loadPdfDocument, renderPdfPageToDataUri } from '../shared/pdfRenderer.js';
 import { getArchiveFileIconSvg, getArchiveFolderIconSvg, getArchiveFormatLabel } from '../shared/archiveIcon.js';
 
@@ -178,10 +178,39 @@ function renderQueue() {
   const color = tool?.color || '#84CC16';
 
   zone.classList.add('dz-has-archive-thumbs');
+  const totalBytes = _queue.reduce((sum, item) => sum + (item.file?.size || 0), 0);
+  const toolbarAddBtn = renderQueueToolbar(zone, {
+    color,
+    countText: `${_queue.length} ${_queue.length === 1 ? 'File' : 'Files'}`,
+    infoText: `${formatBytes(totalBytes)} total · Drag to reorder`,
+    addId: 'dz-archive-toolbar-add',
+    addLabel: 'Add Files',
+    addTitle: 'Add more files',
+    clearId: 'dz-archive-toolbar-clear',
+    clearTitle: 'Clear all files',
+    onAdd: openPicker,
+    onClear: () => {
+      removeArchiveCreatePanel();
+      const z = document.getElementById('drop-zone');
+      if (z) {
+        resetZoneContent(z);
+        import('../../scripts/dropzone.js').then(({ _updateDropZoneForTool }) => {
+          const t = getActiveTool();
+          if (t && _updateDropZoneForTool) _updateDropZoneForTool(t);
+        }).catch(() => {});
+      }
+      import('../../scripts/mobileTransferModal.js').then(({ notifyDesktopClearAll }) => {
+        notifyDesktopClearAll?.();
+      }).catch(() => {});
+    },
+  });
+
   let strip = zone.querySelector('.dz-archive-thumb-strip');
   if (!strip) {
     strip = document.createElement('div');
     strip.className = 'dz-archive-thumb-strip';
+    zone.appendChild(strip);
+  } else {
     zone.appendChild(strip);
   }
   strip.style.setProperty('--archive-color', color);
@@ -256,13 +285,14 @@ function renderQueue() {
       card.classList.remove('dz-archive-card--drag-over');
       const target = Number(card.dataset.index);
       if (dragged >= 0 && dragged !== target) {
-        const [item] = _queue.splice(dragged, 1);
-        _queue.splice(target, 0, item);
+        [_queue[dragged], _queue[target]] = [_queue[target], _queue[dragged]];
         renderQueue();
         renderPanel();
       }
     });
   });
+
+  syncToolbarAddButton(strip, toolbarAddBtn, _queue.length);
 }
 
 // ─── RENDER PANEL ─────────────────────────────────────────────────────────────
@@ -275,6 +305,7 @@ function renderPanel() {
   if (!_queue.length) {
     panel?.remove();
     zone.classList.remove('dz-has-archive-thumbs');
+    zone.querySelector('.dz-queue-toolbar')?.remove();
     zone.querySelector('.dz-archive-thumb-strip')?.remove();
     return;
   }
@@ -352,6 +383,7 @@ export function removeArchiveCreatePanel() {
   document.getElementById('archive-create-panel')?.remove();
   const zone = document.getElementById('drop-zone');
   if (zone) {
+    zone.querySelector('.dz-queue-toolbar')?.remove();
     zone.querySelector('.dz-archive-thumb-strip')?.remove();
     zone.classList.remove('dz-has-archive-thumbs');
   }
@@ -383,12 +415,8 @@ export async function handleArchiveFilesPicked(files) {
   const newFiles = incoming.filter((f) => !existing.has(filePath(f)));
   if (!newFiles.length) return;
 
-  const isFirstBatch = _queue.length === 0;
-
-  // ── Show scanning ring only for the very first batch ───────────────────────
-  if (isFirstBatch) {
-    showScanProgress(zone, color, `Scanning ${newFiles.length} file${newFiles.length !== 1 ? 's' : ''}…`);
-  }
+  // ── Show scanning ring for incoming files (first load or added batch) ─────
+  showScanProgress(zone, color, `Scanning ${newFiles.length} file${newFiles.length !== 1 ? 's' : ''}…`);
 
   // ── Resolve thumbnails concurrently in batches of 4 ────────────────────────
   const BATCH_SIZE = 4;
@@ -397,11 +425,9 @@ export async function handleArchiveFilesPicked(files) {
   for (let i = 0; i < newFiles.length; i += BATCH_SIZE) {
     const chunk = newFiles.slice(i, i + BATCH_SIZE);
 
-    // Update label inside the ring (if it exists — first batch only)
-    if (isFirstBatch) {
-      const label = zone?.querySelector('.dz-progress-label');
-      if (label) label.textContent = `Scanning ${processed} of ${newFiles.length}…`;
-    }
+    // Update label inside the ring
+    const label = zone?.querySelector('.dz-progress-label');
+    if (label) label.textContent = `Scanning ${processed} of ${newFiles.length}…`;
 
     await Promise.all(chunk.map(async (file) => {
       let thumbnail = null;
@@ -421,10 +447,8 @@ export async function handleArchiveFilesPicked(files) {
     await new Promise((r) => setTimeout(r, 0));
   }
 
-  // ── Remove scan overlay (first batch only), then render the static strip ───
-  if (isFirstBatch) {
-    resetZoneContent(zone);
-  }
+  // ── Remove scan overlay, then render the static strip ──────────────────────
+  resetZoneContent(zone);
 
   renderQueue();
   renderPanel();

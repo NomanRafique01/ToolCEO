@@ -84,6 +84,7 @@ def detect_image_support(
     # Explicit non-image tool domains (PDFs, Word, Excel, PowerPoint, Text, eBooks, Archives)
     is_doc_pdf = (
         tid == "merge"
+        or tid == "add-pages"
         or tid.startswith("pdf-")
         or tid in ("split", "compress", "encrypt", "watermark", "edit-pdf", "editor", "extract-images", "extractor", "rotate")
         or (tid.endswith("-pdf") and tid != "images-pdf" and not any(tid.startswith(p) for p in ("jpg-", "png-", "webp-", "bmp-", "tiff-", "heic-", "gif-")))
@@ -165,7 +166,7 @@ def _resolve_format_meta(tool_id: Optional[str]) -> Dict[str, Any]:
             "format_label": f"{tid.split('-')[0].upper()} images ({ext})",
             "allows_camera": True,
         }
-    if tid == "merge" or tid.startswith("pdf-") or tid in ("split", "compress", "encrypt", "watermark", "edit-pdf", "editor", "extract-images", "extractor", "rotate") or tid.endswith("-pdf"):
+    if tid == "merge" or tid == "add-pages" or tid.startswith("pdf-") or tid in ("split", "compress", "encrypt", "watermark", "edit-pdf", "editor", "extract-images", "extractor", "rotate") or tid.endswith("-pdf"):
         is_enc = tid == "encrypt"
         return {
             "allowed_exts": [".pdf", ".tceo"] if is_enc else [".pdf"],

@@ -1,0 +1,129 @@
+/* ─────────────────────────────────────────────────────────────
+   tools/documents/pdf_tools/add_pages/add_pages.css
+   Styles for the Add Pages to PDF tool panel (muted-grey theme,
+   matching the Long Screen Shot card accent #9CA3AF).
+   ───────────────────────────────────────────────────────────── */
+
+:root {
+  --ap-color: #9CA3AF;
+}
+
+/* Drop zone picks up a compact layout once the queue panel is shown */
+.drop-zone.dz-has-add-pages {
+  min-height: 200px !important;
+}
+
+/* ─── PANEL ─────────────────────────────────────────────────────────────────── */
+
+.add-pages-panel {
+  position: relative;
+  margin: 14px 22px 18px 22px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--ap-color) 26%, transparent);
+  background:
+    linear-gradient(180deg,
+      color-mix(in srgb, var(--ap-color) 8%, var(--panel-bg, #101b1a)) 0%,
+      color-mix(in srgb, var(--ap-color) 4%, var(--panel-bg, #101b1a)) 100%);
+  opacity: 0;
+  transform: translateY(6px);
+  transition: opacity 220ms ease, transform 220ms ease;
+  contain: layout style;
+}
+
+.add-pages-panel--visible {
+  opacity: 1;
+  transform: none;
+}
+
+/* ─── SUMMARY ───────────────────────────────────────────────────────────────── */
+
+.ap-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.ap-summary-label {
+  display: block;
+  font-family: var(--font-mono, monospace);
+  font-size: var(--fs-subtitle, 11px);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ap-color);
+  margin-bottom: 2px;
+}
+
+.ap-summary-name {
+  display: block;
+  font-size: 13px;
+  color: var(--text-primary, #E8F0EE);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 480px;
+}
+
+/* ─── ACTIONS ───────────────────────────────────────────────────────────────── */
+
+.ap-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ap-add-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 10px;
+  border: 1px dashed color-mix(in srgb, var(--ap-color) 45%, transparent);
+  background: transparent;
+  color: var(--ap-color);
+  font-size: 12px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.ap-add-btn:hover {
+  background: color-mix(in srgb, var(--ap-color) 10%, transparent);
+  border-color: var(--ap-color);
+}
+
+.ap-apply-btn {
+  padding: 9px 22px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--ap-color) 55%, transparent);
+  background: color-mix(in srgb, var(--ap-color) 16%, transparent);
+  color: var(--text-primary, #E8F0EE);
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 160ms ease, transform 120ms ease;
+}
+
+.ap-apply-btn:hover {
+  background: color-mix(in srgb, var(--ap-color) 26%, transparent);
+}
+
+.ap-apply-btn:active {
+  transform: scale(0.98);
+}
+
+/* ─── NOTICE ────────────────────────────────────────────────────────────────── */
+
+.ap-notice {
+  margin-top: 12px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border-left: 3px solid var(--ap-color);
+  background: color-mix(in srgb, var(--ap-color) 9%, transparent);
+  color: var(--text-muted, #7E9E99);
+  font-size: 12px;
+  line-height: 1.45;
+}

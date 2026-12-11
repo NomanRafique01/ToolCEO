@@ -91,6 +91,31 @@ def split_pdf_chunked(data: bytes, chunk_size: int) -> bytes:
     return buf.read()
 
 
+def split_pdf_parts(data: bytes, parts: list[dict]) -> bytes:
+    """
+    Split a PDF into multiple custom page ranges and return a ZIP archive.
+    Each item in *parts* is a dict with 1-based inclusive 'start' and 'end'.
+    """
+    src = _open_bytes(data)
+    total = src.page_count
+    buf = io.BytesIO()
+
+    with zipfile.ZipFile(buf, mode='w', compression=zipfile.ZIP_DEFLATED) as zf:
+        for idx, part in enumerate(parts, start=1):
+            s = max(1, int(part["start"])) - 1
+            e = min(total, int(part["end"])) - 1
+            if e < s:
+                continue
+            part_doc = fitz.open()
+            part_doc.insert_pdf(src, from_page=s, to_page=e)
+            part_bytes = _to_bytes(part_doc)
+            zf.writestr(f"part_{idx}_p{s + 1}-{e + 1}.pdf", part_bytes)
+
+    src.close()
+    buf.seek(0)
+    return buf.read()
+
+
 def split_pdf_to_zip(data: bytes) -> bytes:
     """
     Split every page of the PDF into its own file and return a ZIP archive.

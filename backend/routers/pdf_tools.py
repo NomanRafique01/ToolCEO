@@ -35,6 +35,7 @@ from tools.documents.pdf_tools.splitter.engine import (
     _auto_chunk_size,
     split_pdf,
     split_pdf_chunked,
+    split_pdf_parts,
     split_pdf_to_zip,
 )
 
@@ -137,18 +138,43 @@ async def merge(files: List[UploadFile] = File(...)):
 # 2. Split
 # ---------------------------------------------------------------------------
 
-@router.post("/split", summary="Split a PDF: range → single PDF, no range → auto-chunked ZIP")
+@router.post("/split", summary="Split a PDF: parts/range → PDF or ZIP, no range → auto-chunked ZIP")
 async def split(
     file: UploadFile = File(...),
     start_page: Optional[int] = Form(None, ge=1),
     end_page:   Optional[int] = Form(None, ge=1),
-    chunk_size:  Optional[int] = Form(None, ge=1),
+    chunk_size: Optional[int] = Form(None, ge=1),
+    parts:      Optional[str] = Form(None),
 ):
     raw = await _read(file)
     job = job_store.create_job()
 
+    if parts:
+        import json as _json
+        try:
+            parsed_parts = _json.loads(parts)
+        except Exception:
+            raise HTTPException(status_code=422, detail="Invalid parts JSON.")
+        if not isinstance(parsed_parts, list) or len(parsed_parts) == 0:
+            raise HTTPException(status_code=422, detail="parts must be a non-empty list.")
+        for p in parsed_parts:
+            if not isinstance(p, dict) or "start" not in p or "end" not in p:
+                raise HTTPException(status_code=422, detail="Each part must include start and end.")
+            s = int(p["start"])
+            e = int(p["end"])
+            if s < 1 or e < s:
+                raise HTTPException(status_code=422, detail="Each part must have 1 <= start <= end.")
+
+        if len(parsed_parts) == 1:
+            s = int(parsed_parts[0]["start"])
+            e = int(parsed_parts[0]["end"])
+            _submit(job.id, split_pdf, raw, s, e,
+                    filename=f"split_{s}-{e}.pdf")
+        else:
+            _submit(job.id, split_pdf_parts, raw, parsed_parts,
+                    filename="split_parts.zip", media_type="application/zip")
     # No range provided → auto-chunk split into a ZIP
-    if start_page is None and end_page is None:
+    elif start_page is None and end_page is None:
         import fitz as _fitz
         _src = _fitz.open(stream=raw, filetype="pdf")
         total_pages = _src.page_count

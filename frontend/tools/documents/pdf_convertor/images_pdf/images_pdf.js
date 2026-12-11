@@ -28,6 +28,7 @@ import {
   resetZoneContent,
   showDownload,
   showError,
+  syncToolbarAddButton,
 } from '../../../shared/progress.js';
 
 const BACKEND = 'http://127.0.0.1:8765';
@@ -235,6 +236,7 @@ function _renderThumbStrip() {
   if (_pdfMode === 'single') {
     _initDragReorder(strip, color);
   }
+  syncToolbarAddButton(strip, toolbar.querySelector('#dz-imgpdf-toolbar-add'), _queue.length);
 }
 
 // ─── SINGLE CARD ──────────────────────────────────────────────────────────────
@@ -400,20 +402,18 @@ function _initDragReorder(strip, color) {
       const targetIdx = parseInt(card.dataset.idx, 10);
       if (_dragSrcIdx === targetIdx || _dragSrcIdx < 0) { _dragSrcIdx = -1; return; }
 
-      // Reorder _queue array
-      const moved = _queue.splice(_dragSrcIdx, 1)[0];
-      _queue.splice(targetIdx, 0, moved);
+      // Swap _queue positions without shifting other items
+      [_queue[_dragSrcIdx], _queue[targetIdx]] = [_queue[targetIdx], _queue[_dragSrcIdx]];
 
-      // Move DOM nodes in-place (no full re-render for smooth UX)
+      // Swap DOM nodes in-place (no full re-render for smooth UX)
       const cards   = Array.from(strip.querySelectorAll('.dz-imgpdf-card'));
       const srcCard = cards[_dragSrcIdx];
       const tgtCard = cards[targetIdx];
       if (srcCard && tgtCard) {
-        if (_dragSrcIdx < targetIdx) {
-          tgtCard.after(srcCard);
-        } else {
-          tgtCard.before(srcCard);
-        }
+        const placeholder = document.createTextNode('');
+        srcCard.before(placeholder);
+        tgtCard.before(srcCard);
+        placeholder.replaceWith(tgtCard);
         // Update indices + ordinals
         strip.querySelectorAll('.dz-imgpdf-card').forEach((c, i) => {
           c.dataset.idx = String(i);
@@ -666,8 +666,7 @@ async function _addFiles(fileArray) {
   const newImages = imageFiles.filter((f) => !existing.has(_key(f)));
   if (newImages.length === 0) return;
 
-  const isFirstBatch = _queue.length === 0;
-  if (isFirstBatch && zone) {
+  if (zone) {
     showScanProgress(zone, color, `Loading ${newImages.length} image${newImages.length !== 1 ? 's' : ''}…`);
   }
 
@@ -675,7 +674,7 @@ async function _addFiles(fileArray) {
   for (let i = 0; i < newImages.length; i += BATCH_SIZE) {
     const chunk = newImages.slice(i, i + BATCH_SIZE);
 
-    if (isFirstBatch && zone) {
+    if (zone) {
       const currentCount = Math.min(i + chunk.length, newImages.length);
       const pct = Math.round((currentCount / newImages.length) * 100);
       updateProgress(zone, pct, color, tool ? tool.id : 'images-pdf');
@@ -690,7 +689,7 @@ async function _addFiles(fileArray) {
     }));
   }
 
-  if (isFirstBatch && zone) resetZoneContent(zone);
+  if (zone) resetZoneContent(zone);
 
   _renderThumbStrip();
   _renderQueuePanel();

@@ -131,7 +131,7 @@ All 172 tools work offline out of the box. Tools that need a heavy engine are ma
 | **Total available** | **172** | |
 
 ### Documents — 55 tools
-The complete PDF suite: merge, split, compress, rotate, watermark, encrypt, decrypt, OCR, metadata, page thumbnails, and reorder — plus two-way conversions between PDF, Word (DOCX), Excel (XLSX), PowerPoint (PPTX), HTML, Markdown, plain text, OpenDocument (ODT/ODS/ODP), and CSV.
+The complete PDF suite: merge, split, compress, rotate, watermark, encrypt, decrypt, OCR, metadata, page thumbnails, and reorder — plus two-way conversions between PDF, DOCX, XLSX, PowerPoint (PPTX), HTML, Markdown, plain text, OpenDocument (ODT/ODS/ODP), and CSV.
 
 ### Images — 27 tools
 Convert between JPG, PNG, WebP, and SVG in every direction, plus a smart batch compressor with quality control and a resizer for large queues.

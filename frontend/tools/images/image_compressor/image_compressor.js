@@ -23,6 +23,8 @@ import {
   resetZoneContent,
   showDownload,
   showError,
+  renderQueueToolbar,
+  syncToolbarAddButton,
 } from '../../shared/progress.js';
 
 const BACKEND = 'http://127.0.0.1:8765';
@@ -138,6 +140,7 @@ export function removeImageCompressorPanel({ resetQueue = true, revokePreviews =
 
   const zone = document.getElementById('drop-zone');
   if (zone) {
+    zone.querySelector('.dz-queue-toolbar')?.remove();
     zone.querySelector('.dz-imgcmp-thumb-strip')?.remove();
     zone.classList.remove('dz-has-imgcmp-thumbs');
   }
@@ -182,6 +185,7 @@ function _renderStrip() {
   const tool  = getActiveTool();
   const color = tool ? (tool.color || _COLOR) : _COLOR;
 
+  zone.querySelector('.dz-queue-toolbar')?.remove();
   zone.querySelector('.dz-imgcmp-thumb-strip')?.remove();
 
   if (_queue.length === 0) {
@@ -190,6 +194,33 @@ function _renderStrip() {
   }
 
   zone.classList.add('dz-has-imgcmp-thumbs');
+
+  const totalBytes = _queue.reduce((sum, item) => sum + (item.file?.size || 0), 0);
+  const toolbarAddBtn = renderQueueToolbar(zone, {
+    color,
+    countText: `${_queue.length} ${_queue.length === 1 ? 'Image' : 'Images'}`,
+    infoText: `${_fmtBytes(totalBytes)} total`,
+    addId: 'dz-imgcmp-toolbar-add',
+    addLabel: 'Add Image',
+    addTitle: 'Add more images',
+    clearId: 'dz-imgcmp-toolbar-clear',
+    clearTitle: 'Clear all images',
+    onAdd: _openFilePicker,
+    onClear: () => {
+      removeImageCompressorPanel({ resetQueue: true, revokePreviews: true });
+      const z = document.getElementById('drop-zone');
+      if (z) {
+        resetZoneContent(z);
+        import('../../../scripts/dropzone.js').then(({ _updateDropZoneForTool }) => {
+          const t = getActiveTool();
+          if (t && _updateDropZoneForTool) _updateDropZoneForTool(t);
+        }).catch(() => {});
+      }
+      import('../../../scripts/mobileTransferModal.js').then(({ notifyDesktopClearAll }) => {
+        notifyDesktopClearAll?.();
+      }).catch(() => {});
+    },
+  });
 
   const strip = document.createElement('div');
   strip.className = 'dz-imgcmp-thumb-strip';
@@ -225,6 +256,7 @@ function _renderStrip() {
   strip.appendChild(addBtn);
 
   zone.appendChild(strip);
+  syncToolbarAddButton(strip, toolbarAddBtn, _queue.length);
 }
 
 function _buildSummaryCard(hiddenCount, color) {
@@ -422,11 +454,8 @@ async function _addFiles(fileArray) {
   const tool  = getActiveTool();
   const color = tool ? (tool.color || _COLOR) : _COLOR;
 
-  // Only show scan ring on first load (queue was empty before this batch).
-  const isFirstBatch = _queue.length === 0;
-  if (isFirstBatch) {
-    showScanProgress(zone, color, `Loading ${fresh.length} image${fresh.length !== 1 ? 's' : ''}…`);
-  }
+  // Show scan ring while loading incoming images (first load or added batch).
+  showScanProgress(zone, color, `Loading ${fresh.length} image${fresh.length !== 1 ? 's' : ''}…`);
 
   let processed = 0;
   for (let i = 0; i < fresh.length; i += _BATCH_SIZE) {
@@ -434,10 +463,8 @@ async function _addFiles(fileArray) {
 
     // Only update the label text — do NOT touch stroke-dashoffset via updateProgress()
     // because that fights the CSS @keyframes spin animation and causes it to stutter.
-    if (isFirstBatch) {
-      const label = zone ? zone.querySelector('.dz-progress-label') : null;
-      if (label) label.textContent = `Loading ${processed} of ${fresh.length}…`;
-    }
+    const label = zone ? zone.querySelector('.dz-progress-label') : null;
+    if (label) label.textContent = `Loading ${processed} of ${fresh.length}…`;
 
     await Promise.all(chunk.map(async (file) => {
       const format = await _detectFormat(file);
@@ -452,9 +479,7 @@ async function _addFiles(fileArray) {
   }
 
   // Remove the scan ring once all images are loaded.
-  if (isFirstBatch) {
-    resetZoneContent(zone);
-  }
+  resetZoneContent(zone);
 
   _renderStrip();
   _renderPanel();

@@ -62,7 +62,7 @@ def verify_package():
     else:
         exe_files = [
             (dist_dir / "PhoneTransferHost.exe", "Gateway executable"),
-            (dist_dir / "PhoneTransferFirewallHelper.exe", "Firewall helper executable"),
+            (dist_dir / "ToolCEO Phone Transfer Setup.exe", "Phone Transfer setup executable"),
         ]
         for file_path, desc in exe_files:
             if not check_file(file_path, desc):
@@ -109,7 +109,7 @@ def verify_package():
                 expected_files = [
                     "feature.json",
                     "PhoneTransferHost.exe",
-                    "PhoneTransferFirewallHelper.exe",
+                    "ToolCEO Phone Transfer Setup.exe",
                     "README.md",
                     "frontend/mobile/mobile_upload.css",
                     "frontend/mobile/mobile_upload.js",

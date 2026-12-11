@@ -31,7 +31,7 @@ const { spawn, execFile, execFileSync } = require('child_process');
 const APP_USER_MODEL_ID = 'com.nythris.toolceo';
 const PHONE_TRANSFER_DOWNLOAD_URL = 'https://github.com/NomanRafique01/ToolCEO_Modules/releases/download/v1.0.0/phone-transfer-feature-v2.0.2-win-x64.zip';
 const PHONE_TRANSFER_ARCHIVE_NAME = 'phone-transfer-feature-v2.0.2-win-x64.zip';
-const PHONE_TRANSFER_ARCHIVE_SHA256 = '43d49ff44efe24ad56be838cbac9d1d0a167ff69c32a71b183791da0b603739f';
+const PHONE_TRANSFER_ARCHIVE_SHA256 = '0cc76faddb075430e7b035026535401c0fa8cfa1a45bbcab9d18a28403aa40cb';
 
 // ─── CONSTANTS ─────────────────────────────────────────────────────────────────
 
@@ -1027,7 +1027,7 @@ function _spawnBackend() {
 const PHONE_TRANSFER_PORT = 8766;
 function _phoneTransferPaths() {
   const dir = path.join(app.getPath('userData'), 'features', 'phone-transfer');
-  return { dir, state: path.join(dir, 'install-state.json'), host: path.join(dir, 'PhoneTransferHost.exe'), helper: path.join(dir, 'PhoneTransferFirewallHelper.exe') };
+  return { dir, state: path.join(dir, 'install-state.json'), host: path.join(dir, 'PhoneTransferHost.exe'), helper: path.join(dir, 'ToolCEO Phone Transfer Setup.exe') };
 }
 
 function _getPhoneTransferNetworkInterfaces() {
@@ -1070,7 +1070,7 @@ function _validatePhoneTransferArchive(archivePath) {
   if (!manifest.files || typeof manifest.files !== 'object') throw new Error('The feature package manifest is invalid.');
 
   const required = [
-    'PhoneTransferHost.exe', 'PhoneTransferFirewallHelper.exe', 'README.md',
+    'PhoneTransferHost.exe', 'ToolCEO Phone Transfer Setup.exe', 'README.md',
     'frontend/mobile/mobile_upload.css', 'frontend/mobile/mobile_upload.js', 'assets/icon.png',
   ];
   const normalizedEntries = new Map(archive.getEntries().filter((entry) => !entry.isDirectory)
@@ -1285,7 +1285,12 @@ function runElevatedPhoneTransferHelper(action = 'install') {
   return new Promise((resolve) => execFile('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', command], { windowsHide: true }, (err) => {
     if (err) {
       if (action === 'install' && isPhoneTransferInstalled()) startPhoneTransferHost();
-      return resolve({ ok: false, error: 'Windows administrator approval was canceled or the firewall setup did not complete.' });
+      return resolve({
+        ok: false,
+        error: action === 'install'
+          ? 'Windows permission was canceled or not granted. Click Install Feature whenever you want to try again.'
+          : 'Windows permission was canceled or not granted, so Phone Transfer was not removed.',
+      });
     }
     const files = _phoneTransferPaths();
     try {
