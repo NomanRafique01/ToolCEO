@@ -6,10 +6,13 @@
 
 .pdf-tools-swap {
   position: relative;
-  min-height: 620px;
   --rotate-color: #00E5C0;
   --rotate-bg: rgba(0, 229, 192, 0.12);
   --rotate-bg-strong: rgba(0, 229, 192, 0.22);
+}
+
+.pdf-tools-swap:has(.rotate-viewer--visible) {
+  min-height: 620px;
 }
 
 .pdf-tools-card-view {

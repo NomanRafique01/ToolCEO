@@ -694,7 +694,10 @@ function _showViewer(container, color) {
 }
 
 function _closeViewer(container) {
-  const { cardView, viewer } = _getSwapParts(container || _apActiveContainer);
+  const target = container || _apActiveContainer || document.getElementById('explore-section') || document.body;
+  const swap = target.querySelector('#pdf-tools-swap') || document.getElementById('pdf-tools-swap');
+  const cardView = swap?.querySelector('#pdf-tools-card-view') || target.querySelector('#pdf-tools-card-view');
+  const viewer = swap?.querySelector('#ap-viewer') || target.querySelector('#ap-viewer') || document.getElementById('ap-viewer');
   if (viewer) viewer.classList.remove('wm-viewer--visible');
   if (cardView) {
     cardView.classList.remove('wm-hidden');
