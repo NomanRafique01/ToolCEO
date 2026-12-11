@@ -427,18 +427,6 @@ function _renderPanel() {
   const isPdf    = _toolId === 'jpg-pdf';
   const isMulti  = total > 1;
 
-  // For jpg-pdf with multiple files, hint changes based on _pdfMode
-  let outHint;
-  if (isPdf && isMulti) {
-    outHint = _pdfMode === 'single'
-      ? `<strong>${total}</strong> images → <strong>1</strong> merged PDF`
-      : `<strong>${total}</strong> images → <strong>${total}</strong> PDFs packed in a .zip`;
-  } else if (isMulti) {
-    outHint = `<strong>${total}</strong> images → <strong>${total}</strong> files packed in a .zip`;
-  } else {
-    outHint = `<strong>1</strong> image → converted <strong>.${ext}</strong> file`;
-  }
-
   // Extension shown next to filename input
   const extHint = isPdf && isMulti && _pdfMode === 'single' ? 'pdf' : (isMulti ? 'zip' : ext);
 
@@ -501,21 +489,6 @@ function _renderPanel() {
   panel.style.setProperty('--jpg-color', color);
 
   panel.innerHTML = `
-    <div class="jpg-queue-header">
-      <span class="jpg-queue-badge">
-        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-          <rect x="1" y="2" width="14" height="12" rx="2" stroke="${color}" stroke-width="1.3"/>
-          <circle cx="5.5" cy="6" r="1.3" stroke="${color}" stroke-width="1.1"/>
-          <path d="M1 12l4-4 3 3 2-2 5 4" stroke="${color}" stroke-width="1.2"
-            stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        <span class="jpg-queue-badge-text" id="jpg-queue-hint">
-          ${outHint}
-        </span>
-      </span>
-      <button class="jpg-queue-clear-btn" id="jpg-queue-clear" type="button">Clear all</button>
-    </div>
-
     ${pdfToggleHTML}
     ${bmpWarningHTML}
     ${icoInfoHTML}
@@ -540,15 +513,7 @@ function _renderPanel() {
         panel.querySelectorAll('.jpg-pdf-mode-btn').forEach((b) =>
           b.classList.toggle('jpg-pdf-mode-btn--active', b.dataset.mode === _pdfMode)
         );
-        // Update hint text cleanly without double label
-        const hintEl = panel.querySelector('#jpg-queue-hint');
         const extEl  = panel.querySelector('#jpg-queue-ext');
-        if (hintEl) {
-          const newHint = _pdfMode === 'single'
-            ? `<strong>${total}</strong> images → <strong>1</strong> merged PDF`
-            : `<strong>${total}</strong> images → <strong>${total}</strong> PDFs packed in a .zip`;
-          hintEl.innerHTML = newHint;
-        }
         if (extEl) extEl.textContent = `.${_pdfMode === 'single' ? 'pdf' : 'zip'}`;
 
         // Re-render strip to toggle drag reorder banner, ordinals, and draggable cards
@@ -556,18 +521,6 @@ function _renderPanel() {
       });
     });
   }
-
-  panel.querySelector('#jpg-queue-clear').addEventListener('click', () => {
-    removeJpgPanel();
-    const zone = document.getElementById('drop-zone');
-    if (zone) {
-      resetZoneContent(zone);
-      import('../../../scripts/dropzone.js').then(({ _updateDropZoneForTool }) => {
-        const t = getActiveTool();
-        if (t && _updateDropZoneForTool) _updateDropZoneForTool(t);
-      }).catch(() => {});
-    }
-  });
 
   panel.querySelector('#jpg-queue-convert').addEventListener('click', () => {
     if (_queue.length < 1) return;

@@ -31,8 +31,10 @@ import { resetZoneContent, showProgress, showDownloadBlobCard } from '../../shar
 import { showConfirmModal }           from '../../shared/confirmModal.js';
 
 const _backend    = () => window.TOOLCEO_BACKEND_URL || 'http://127.0.0.1:8765';
-const SLICE_COLOR = '#C49A6C';
-const MIN_CROP_PX = 4;
+const SLICE_COLOR   = '#C49A6C';
+const MIN_CROP_PX   = 4;
+const MAX_ZOOM      = 32;
+const MAX_FRAME_DIM = 32768;
 
 // ── module state ──────────────────────────────────────────────────────────────
 let _sessionId   = null;
@@ -58,6 +60,7 @@ let _sourceStem  = 'slice-cutter';
 // DOM refs — slice cutter workspace (in explore-section)
 let _workspace   = null;
 let _scrollEl    = null;
+let _frameWrap   = null;
 let _frame       = null;
 let _img         = null;
 let _selection   = null;
@@ -402,6 +405,7 @@ function _buildWorkspace() {
 
   // Wire DOM refs
   _scrollEl    = _workspace.querySelector('.sc-canvas-scroll');
+  _frameWrap   = _workspace.querySelector('.sc-frame-wrap');
   _frame       = _workspace.querySelector('.sc-frame');
   _img         = _workspace.querySelector('.sc-source-img');
   _selection   = _workspace.querySelector('.sc-selection');
@@ -489,7 +493,7 @@ function _removeWorkspace() {
   window.removeEventListener('resize',  _onResize);
   _workspace.remove();
   _workspace = _scrollEl = null;
-  _frame = _img = _selection = _lassoSvg = _lassoFill = _lassoStroke = _lassoStart = _assetList = _assetEmpty = null;
+  _frameWrap = _frame = _img = _selection = _lassoSvg = _lassoFill = _lassoStroke = _lassoStart = _assetList = _assetEmpty = null;
   _countEl = _zoomLabel = _zoomInBtn = _zoomOutBtn = _dlBtn = _modal = _modalImg = _modalCap = null;
 }
 
@@ -521,26 +525,22 @@ function _onImageLoad() {
   requestAnimationFrame(_fit);
 }
 
+function _maxZoom() {
+  if (!_naturalW || !_naturalH) return MAX_ZOOM;
+  const dimCap = MAX_FRAME_DIM / Math.max(_naturalW, _naturalH);
+  return Math.max(_minZoom, Math.min(MAX_ZOOM, Math.max(8, dimCap)));
+}
+
 function _fit() {
   if (!_workspace || !_naturalW || !_scrollEl) return;
   const avW = _scrollEl.clientWidth;
   const avH = _scrollEl.clientHeight;
   if (avW < 40 || avH < 40) return;
-  let fitZoom = Math.max(0.05, Math.min(avW / _naturalW, avH / _naturalH, 4));
+  const fitZoom = Math.max(0.05, Math.min(avW / _naturalW, avH / _naturalH, 4));
   _minZoom  = fitZoom;
   _zoom     = fitZoom;
   _zoomMode = 'fit';
   _applyZoom();
-
-  // Re-fit once if scrollbar appearing changed clientWidth/clientHeight
-  const postW = _scrollEl.clientWidth;
-  const postH = _scrollEl.clientHeight;
-  if (postW >= 40 && postH >= 40 && (postW !== avW || postH !== avH)) {
-    fitZoom  = Math.max(0.05, Math.min(postW / _naturalW, postH / _naturalH, 4));
-    _minZoom = fitZoom;
-    _zoom    = fitZoom;
-    _applyZoom();
-  }
   _scrollEl.scrollLeft = 0;
   _scrollEl.scrollTop  = 0;
 }
@@ -552,43 +552,44 @@ function _zoomBy(factor, anchorX = null, anchorY = null) {
 }
 
 function _zoomTo(nextZoom, anchorX = null, anchorY = null) {
-  if (!_imageReady || !_frame) return;
-  const clamped = Math.min(8, Math.max(_minZoom, nextZoom));
+  if (!_imageReady || !_frame || !_frameWrap || !_scrollEl) return;
+  const clamped = Math.min(_maxZoom(), Math.max(_minZoom, nextZoom));
   if (Math.abs(clamped - _zoom) < 0.0005) return;
+
+  const sRect = _scrollEl.getBoundingClientRect();
+  const fRect = _frame.getBoundingClientRect();
+  const targetClientX = anchorX !== null ? anchorX : sRect.left + sRect.width / 2;
+  const targetClientY = anchorY !== null ? anchorY : sRect.top  + sRect.height / 2;
 
   let ratioX = 0.5;
   let ratioY = 0.5;
-  let targetClientX = null;
-  let targetClientY = null;
-
-  if (_scrollEl) {
-    const sRect = _scrollEl.getBoundingClientRect();
-    const fRect = _frame.getBoundingClientRect();
-    targetClientX = anchorX !== null ? anchorX : sRect.left + sRect.width / 2;
-    targetClientY = anchorY !== null ? anchorY : sRect.top  + sRect.height / 2;
-    if (fRect.width > 0 && fRect.height > 0) {
-      ratioX = (targetClientX - fRect.left) / fRect.width;
-      ratioY = (targetClientY - fRect.top)  / fRect.height;
-    }
+  if (fRect.width > 0 && fRect.height > 0) {
+    ratioX = (targetClientX - fRect.left) / fRect.width;
+    ratioY = (targetClientY - fRect.top)  / fRect.height;
   }
 
   _zoom = clamped;
   if (Math.abs(_zoom - _minZoom) < 0.001) _zoomMode = 'fit';
+
   _applyZoom();
 
-  if (_scrollEl && targetClientX !== null && targetClientY !== null) {
-    const nfRect = _frame.getBoundingClientRect();
-    const dx = (nfRect.left + ratioX * nfRect.width)  - targetClientX;
-    const dy = (nfRect.top  + ratioY * nfRect.height) - targetClientY;
-    _scrollEl.scrollLeft += dx;
-    _scrollEl.scrollTop  += dy;
-  }
+  const newW = Math.max(1, Math.round(_naturalW * _zoom));
+  const newH = Math.max(1, Math.round(_naturalH * _zoom));
+  const nextSRect = _scrollEl.getBoundingClientRect();
+  _scrollEl.scrollLeft = Math.max(0, ratioX * newW - (targetClientX - nextSRect.left));
+  _scrollEl.scrollTop  = Math.max(0, ratioY * newH - (targetClientY - nextSRect.top));
 }
 
 function _applyZoom() {
   if (!_frame || !_naturalW) return;
-  _frame.style.width  = `${Math.round(_naturalW * _zoom)}px`;
-  _frame.style.height = `${Math.round(_naturalH * _zoom)}px`;
+  const frameW = Math.max(1, Math.round(_naturalW * _zoom));
+  const frameH = Math.max(1, Math.round(_naturalH * _zoom));
+  if (_frameWrap) {
+    _frameWrap.style.width  = `${frameW}px`;
+    _frameWrap.style.height = `${frameH}px`;
+  }
+  _frame.style.width  = `${frameW}px`;
+  _frame.style.height = `${frameH}px`;
   if (_img) {
     _img.style.imageRendering = _zoom > 1.5 ? 'pixelated' : '';
   }
@@ -597,7 +598,7 @@ function _applyZoom() {
     _zoomLabel.textContent = `${displayPct}%`;
   }
   if (_zoomOutBtn) _zoomOutBtn.disabled = _zoom <= _minZoom + 0.001;
-  if (_zoomInBtn)  _zoomInBtn.disabled  = _zoom >= 7.99;
+  if (_zoomInBtn)  _zoomInBtn.disabled  = _zoom >= _maxZoom() - 0.001;
 }
 
 function _onCanvasWheel(e) {
