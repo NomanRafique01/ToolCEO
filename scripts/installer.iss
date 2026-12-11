@@ -1,9 +1,9 @@
-; ToolCEO Inno Setup Script (v3.0.1)
+; ToolCEO Inno Setup Script (v2.0.2)
 ; Pre-authorizes Windows Defender Firewall rules (Private + Public Wi-Fi)
 ; during elevated installation so no firewall warning appears on first launch.
 
 #define MyAppName "ToolCEO"
-#define MyAppVersion "3.0.1"
+#define MyAppVersion "2.0.2"
 #define MyAppPublisher "ToolCEO"
 #define MyAppExeName "ToolCEO.exe"
 #define UnpackedDir "..\dist\featurephone-v" + MyAppVersion + "\win-unpacked"

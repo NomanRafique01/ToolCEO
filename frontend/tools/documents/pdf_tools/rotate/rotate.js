@@ -9,7 +9,7 @@ import { pushNotification } from '../../../../scripts/notificationStore.js';
 import { getActiveTool, setBgJob, getBgJob, syncBgJobBar, clearBgJob } from '../../../../scripts/toolstate.js';
 import { showScanProgress, showProgress, updateProgress, showDownloadBlobCard, showError, resetZoneContent } from '../../../shared/progress.js';
 import { buildConversionMeta } from '../../../../scripts/historyTracker.js';
-import { ensurePdfJs, loadPdfDocument } from '../../../shared/pdfRenderer.js';
+import { ensurePdfJs, loadPdfDocument, yieldToMain } from '../../../shared/pdfRenderer.js';
 import { closePdfPagePreview, openPdfPagePreview, isPreviewOpenFor } from '../../../shared/pdfPagePreview.js';
 
 const BACKEND = 'http://127.0.0.1:8765';
@@ -557,7 +557,7 @@ async function _renderThumbnailsQueue(viewer, token) {
   if (!pdfDoc) return false;
   const numPages = pdfDoc.numPages;
 
-  const BATCH_SIZE = 4;
+  const BATCH_SIZE = 2;
   for (let i = 1; i <= numPages; i += BATCH_SIZE) {
     if (token !== _renderToken) return false;
     const batch = [];
@@ -573,6 +573,7 @@ async function _renderThumbnailsQueue(viewer, token) {
       );
     }
     await Promise.all(batch);
+    await yieldToMain();
   }
   return token === _renderToken;
 }
@@ -605,9 +606,9 @@ async function _loadPdfIntoViewer(container, file) {
   const zone = document.getElementById('drop-zone');
   _loadingToolId = tool?.id || null;
   showScanProgress(zone, color, 'Preparing PDF pages…', tool?.id);
-  const scanRing = zone?.querySelector('.dz-ring-fill--indeterminate');
-  scanRing?.classList.add('dz-page-grid-scan-ring');
-  scanRing?.closest('.dz-progress-wrap')?.classList.add('dz-page-grid-scan');
+
+
+
   _showLoading(viewer, file);
 
   try {

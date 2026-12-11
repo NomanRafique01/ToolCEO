@@ -8,13 +8,14 @@
 import { pushNotification } from '../../../../scripts/notificationStore.js';
 import { getActiveTool, setBgJob, getBgJob, syncBgJobBar, clearBgJob } from '../../../../scripts/toolstate.js';
 import {
+  showScanProgress,
   showProgress,
   updateProgress,
   resetZoneContent,
   showDownloadBlobCard,
   showError,
 } from '../../../shared/progress.js';
-import { ensurePdfJs, loadPdfDocument, getOfflinePdfInfo } from '../../../shared/pdfRenderer.js';
+import { ensurePdfJs, loadPdfDocument, getOfflinePdfInfo, yieldToMain } from '../../../shared/pdfRenderer.js';
 import { showConfirmModal } from '../../../shared/confirmModal.js';
 import { closePdfPagePreview, openPdfPagePreview, isPreviewOpenFor } from '../../../shared/pdfPagePreview.js';
 import {
@@ -128,6 +129,13 @@ let _pdfDoc = null;
 let _pdfLoadPromise = null;
 let _renderToken = 0;
 let _pageInitToken = 0;
+let _loadingToolId = null;
+
+document.addEventListener('progress-cancelled', (event) => {
+  if (!_loadingToolId || event.detail?.toolId !== _loadingToolId) return;
+  _loadingToolId = null;
+  removeEditorPanel();
+});
 
 function _isPdfFile(file) {
   if (!file) return false;
@@ -348,12 +356,18 @@ function _buildViewerHTML() {
     <div class="extractor-topbar editor-grid-topbar">
       <div class="extractor-topbar-row">
         <div class="extractor-topbar-left">
-          <button class="extractor-back-btn editor-back-btn" type="button" title="Back to PDF tools">
+          <button class="extractor-back-btn editor-back-btn" type="button" title="Back to PDF tools" data-clear-tool-files>
             <span aria-hidden="true">&larr;</span>
             <span>Back</span>
           </button>
           <div class="extractor-file-meta">
-            <span class="extractor-file-name">No PDF selected</span>
+            <div class="editor-file-pill">
+              <svg class="editor-file-icon" width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M4 1.5h5.5L13 5v9.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-12a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+                <path d="M9.5 1.5V5H13" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+              </svg>
+              <span class="extractor-file-name editor-file-name" title="No PDF selected">No PDF selected</span>
+            </div>
             <span class="extractor-page-count">0 pages</span>
           </div>
         </div>
@@ -478,7 +492,17 @@ function _getSwapParts(container) {
     viewer.innerHTML = _buildViewerHTML();
     swap.appendChild(viewer);
 
-    viewer.querySelector('.editor-back-btn').addEventListener('click', () => _closeViewer(container));
+    viewer.querySelector('.editor-back-btn').addEventListener('click', () => {
+      const tool = getActiveTool();
+      removeEditorPanel();
+      resetZoneContent(document.getElementById('drop-zone'));
+      if (tool) {
+        import('../../../../scripts/dropzone.js').then(({ _updateDropZoneForTool }) => {
+          if (_updateDropZoneForTool) _updateDropZoneForTool(tool);
+        }).catch(() => {});
+      }
+      document.getElementById('main-content')?.scrollTo({ top: 0, behavior: 'smooth' });
+    });
     viewer.querySelectorAll('[data-editor-save]').forEach((btn) => {
       btn.addEventListener('click', () => _saveEditedPdf(viewer));
     });
@@ -544,9 +568,9 @@ function _getSwapParts(container) {
   return { swap, cardView, viewer };
 }
 
-function _showViewer(container, color) {
+function _showViewer(container, color, token) {
   const { cardView, viewer } = _getSwapParts(container);
-  if (!cardView || !viewer) return;
+  if (!cardView || !viewer) return Promise.resolve();
 
   viewer.style.setProperty('--extractor-color', color);
   viewer.style.setProperty('--extractor-bg', `color-mix(in srgb, ${color} 11%, transparent)`);
@@ -555,16 +579,15 @@ function _showViewer(container, color) {
   document.body.classList.add('has-extractor-viewer', 'has-editor-viewer');
   cardView.style.opacity = '0';
   cardView.style.transform = 'translateY(8px)';
-  setTimeout(() => {
+  return new Promise((resolve) => setTimeout(() => {
+    if (token !== _renderToken) {
+      resolve();
+      return;
+    }
     cardView.classList.add('extractor-hidden');
     viewer.classList.add('extractor-viewer--visible');
-
-    const mainContent = document.getElementById('main-content');
-    if (mainContent) {
-      const viewerTop = viewer.getBoundingClientRect().top + mainContent.scrollTop - 70;
-      mainContent.scrollTo({ top: Math.max(0, viewerTop), behavior: 'smooth' });
-    }
-  }, 300);
+    resolve();
+  }, 300));
 }
 
 function _closeViewer(container) {
@@ -847,12 +870,12 @@ async function _loadPdfJsDocument(file, viewer, token) {
 
 async function _renderThumbnailsQueue(viewer, token) {
   const pdfDoc = _pdfDoc;
-  if (!pdfDoc) return;
+  if (!pdfDoc) return false;
   const numPages = pdfDoc.numPages;
 
-  const BATCH_SIZE = 4;
+  const BATCH_SIZE = 2;
   for (let i = 1; i <= numPages; i += BATCH_SIZE) {
-    if (token !== _renderToken) return;
+    if (token !== _renderToken) return false;
     const batch = [];
     for (let p = i; p < i + BATCH_SIZE && p <= numPages; p += 1) {
       batch.push(
@@ -866,7 +889,9 @@ async function _renderThumbnailsQueue(viewer, token) {
       );
     }
     await Promise.all(batch);
+    await yieldToMain();
   }
+  return token === _renderToken;
 }
 
 async function _loadPdfIntoViewer(container, file) {
@@ -876,7 +901,8 @@ async function _loadPdfIntoViewer(container, file) {
   if (!zone) return;
 
   removeEditorPanel();
-  showProgress(zone, 10, color, 'Reading PDF offline…', tool?.id);
+  _loadingToolId = tool?.id || null;
+  showScanProgress(zone, color, 'Preparing PDF pages…', tool?.id);
   _renderToken += 1;
   const token = _renderToken;
 
@@ -889,6 +915,7 @@ async function _loadPdfIntoViewer(container, file) {
       pdfDoc: offlineInfo.pdfDoc,
     };
   } catch (offlineErr) {
+    _loadingToolId = null;
     showError(zone, `Could not read PDF: ${offlineErr.message}`, tool?.id);
     return;
   }
@@ -903,29 +930,64 @@ async function _loadPdfIntoViewer(container, file) {
   _activeContainer = container || document.getElementById('explore-section') || document.body;
   _pdfDoc = info.pdfDoc || null;
 
-  updateProgress(zone, 100, color, tool.id);
-  resetZoneContent(zone);
-  _showPdfThumbnail(zone, file, color, info.thumbnail);
-
   const { viewer: activeViewer } = _getSwapParts(_activeContainer);
-  if (!activeViewer) return;
+  if (!activeViewer) {
+    _loadingToolId = null;
+    showError(zone, 'Could not open the PDF page grid.', tool?.id);
+    return;
+  }
 
-  _showViewer(_activeContainer, color);
-  activeViewer.querySelector('.extractor-file-name').textContent = file.name;
+  const fileName = activeViewer.querySelector('.extractor-file-name');
+  fileName.textContent = file.name;
+  fileName.title = file.name;
   activeViewer.querySelector('.extractor-page-count').textContent =
     `${_pageCount} page${_pageCount === 1 ? '' : 's'} ready to edit`;
   _buildPageCards(activeViewer, _pages);
 
   _pdfLoadPromise = (_pdfDoc ? Promise.resolve(_pdfDoc) : loadPdfDocument(file))
-    .then((doc) => {
-      if (token !== _renderToken) return;
+    .then(async (doc) => {
+      if (token !== _renderToken) return false;
       _pdfDoc = doc;
-      _renderThumbnailsQueue(activeViewer, token);
+      return _renderThumbnailsQueue(activeViewer, token);
     })
-    .catch(() => {})
+    .catch((err) => {
+      if (token === _renderToken) {
+        activeViewer.querySelectorAll('.extractor-thumb-skeleton').forEach((skeleton) => {
+          const message = document.createElement('span');
+          message.className = 'extractor-empty-state';
+          message.textContent = 'Preview failed';
+          skeleton.replaceWith(message);
+        });
+        pushNotification({
+          type: 'warning',
+          message: 'PDF preview is limited',
+          detail: err.message || 'Some page previews could not be rendered.',
+        });
+      }
+      return false;
+    })
     .finally(() => {
       if (token === _renderToken) _pdfLoadPromise = null;
     });
+
+  const thumbnailsReady = await _pdfLoadPromise;
+  if (token !== _renderToken) return;
+  if (thumbnailsReady) {
+    const viewerVisible = _showViewer(_activeContainer, color, token);
+    await viewerVisible;
+    resetZoneContent(zone);
+    _showPdfThumbnail(zone, file, color, info.thumbnail);
+    _loadingToolId = null;
+    await viewerVisible;
+    _scrollToViewer(activeViewer);
+  } else {
+    const viewerVisible = _showViewer(_activeContainer, color, token);
+    await viewerVisible;
+    _loadingToolId = null;
+    showError(zone, 'Could not finish rendering the PDF pages.', tool?.id);
+    await viewerVisible;
+    _scrollToViewer(activeViewer);
+  }
 }
 
 function _defaultEditorState(viewer) {
@@ -2956,6 +3018,7 @@ function _backToGrid(viewer) {
 }
 
 export function removeEditorPanel() {
+  _loadingToolId = null;
   const zone = document.getElementById('drop-zone');
   if (zone) {
     zone.querySelectorAll('.dz-editor-thumb-wrap').forEach((thumb) => thumb.remove());

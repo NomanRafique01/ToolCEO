@@ -58,7 +58,7 @@
   margin-top: -2px;
 }
 
-.hero-header-right:has(.dz-phone-live-badge) .hero-hint {
+.hero-header-right:has(.dz-phone-live-badge:not([hidden])) .hero-hint {
   display: none;
 }
 
@@ -571,26 +571,9 @@
   filter: none;
 }
 
-.dz-ring-fill--indeterminate.dz-page-grid-scan-ring {
-  transform-box: view-box;
-  transform-origin: center;
-  will-change: transform;
-  animation-duration: 1.1s !important;
-  animation-timing-function: linear !important;
-  animation-iteration-count: infinite !important;
-}
-
-.dz-progress-wrap.dz-page-grid-scan .dz-ring-svg {
-  filter: none;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .dz-progress-wrap.dz-scan-active,
   .dz-ring-fill--indeterminate {
-    animation: none !important;
-  }
-
-  .dz-ring-fill--indeterminate.dz-page-grid-scan-ring {
     animation: none !important;
   }
 }

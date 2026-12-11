@@ -78,7 +78,6 @@ function _renderCard(grid, status) {
       <ul class="mod-card-unlocks phone-feature-details">
         <li>Pair with a QR code on the same local network</li>
         <li>Upload directly to the active ToolCEO tool</li>
-        <li>Firewall access stays limited to your local network</li>
       </ul>
       <div class="mod-card-actions phone-feature-actions">${buttons}</div>
     </article>`;

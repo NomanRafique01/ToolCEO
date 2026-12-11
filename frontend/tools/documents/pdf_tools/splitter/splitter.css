@@ -279,7 +279,7 @@ body.has-split-viewer .features-strip {
 
 .split-topbar-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
   width: 100%;
@@ -287,8 +287,9 @@ body.has-split-viewer .features-strip {
 
 .split-topbar-left {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 12px;
+  flex: 1;
   min-width: 0;
 }
 
@@ -333,26 +334,75 @@ body.has-split-viewer .features-strip {
 
 .split-file-meta {
   min-width: 0;
+  flex: 1;
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+}
+
+.split-file-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  max-width: min(480px, 100%);
+  padding: 7px 12px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--bg-card, #112C28) 88%, var(--split-color, #E8924A));
+  border: 1px solid color-mix(in srgb, var(--split-color, #E8924A) 30%, var(--border, #1A3D38));
+  min-width: 0;
+}
+
+.split-file-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--split-color, #E8924A);
 }
 
 .split-file-name {
   display: block;
+  flex: 1;
+  min-width: 0;
   color: var(--text-primary);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 260px;
 }
 
 .split-page-count {
-  display: block;
-  margin-top: 1px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  max-width: min(480px, 100%);
+  min-width: 0;
+  padding: 3px 10px;
+  border: 1px solid color-mix(in srgb, var(--border, #1A3D38) 82%, transparent);
+  border-radius: 7px;
+  background: var(--bg-card, #112C28);
   color: var(--text-muted);
   font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+}
+
+.split-page-count-icon {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 auto;
+  color: color-mix(in srgb, var(--text-muted) 72%, var(--split-color, #E8924A));
+}
+
+.split-page-count-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .split-actions {

@@ -207,6 +207,8 @@ export async function openMobileTransferModal() {
   // Set active class on dropzone
   zone.classList.add('dz-has-phone-transfer');
 
+  const isLongScreenshotTool = tool.id === 'long-screen-shot';
+  const toolBadge = `<div class="dz-phone-tool-badge${isLongScreenshotTool ? ' dz-phone-tool-badge--reserved-hidden' : ''}"${isLongScreenshotTool ? ' aria-hidden="true"' : ''}>${toolName}</div>`;
   const panelHtml = `
     <div class="dz-phone-panel" id="dz-phone-panel">
       <!-- Header -->
@@ -216,7 +218,7 @@ export async function openMobileTransferModal() {
           <p>Scan to transfer ${formatLabel} directly to this tool</p>
         </div>
         <div class="dz-phone-header-right">
-          <div class="dz-phone-tool-badge">${toolName}</div>
+          ${toolBadge}
           <button type="button" class="dz-phone-close-btn" id="dz-phone-close-btn" title="Back to dropzone">
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
               <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -828,6 +830,7 @@ function _ensureConnectedBadge(mode = 'connected') {
   }
 
   const tool = getActiveTool();
+  badge.hidden = tool?.id === 'long-screen-shot';
   if (tool?.color) _applyToolAccent(tool.color);
 
   badge.classList.remove('is-uploading', 'is-waiting');
