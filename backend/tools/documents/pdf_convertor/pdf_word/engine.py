@@ -66,7 +66,13 @@ from typing import Optional
 
 import fitz  # PyMuPDF
 
-from platform_tools import find_libreoffice, find_tesseract, install_message, get_subprocess_kwargs
+from platform_tools import (
+    find_libreoffice,
+    find_tesseract,
+    install_message,
+    get_subprocess_kwargs,
+    libreoffice_user_installation_arg,
+)
 
 _log = logging.getLogger(__name__)
 
@@ -208,6 +214,7 @@ def _run_libreoffice(soffice: str, input_path: Path, out_dir: Path) -> None:
     """
     cmd = [
         soffice,
+        libreoffice_user_installation_arg(out_dir / "_lo_profile"),
         "--headless",
         "--norestore",
         "--nofirststartwizard",

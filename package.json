@@ -1,6 +1,6 @@
 {
   "name": "toolceo",
-  "version": "2.0.2",
+  "version": "3.0.1",
   "description": "ToolCEO Desktop Application",
   "author": "ToolCEO Team",
   "license": "MIT",
@@ -34,7 +34,6 @@
       "icon": "assets/icon.ico"
     },
     "nsis": {
-      "artifactName": "ToolCEO-Setup-${version}.exe",
       "installerLanguages": [
         "en_US"
       ],

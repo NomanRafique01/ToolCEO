@@ -830,16 +830,24 @@ async function arrayBufferToBase64(buffer) {
   return btoa(binary);
 }
 
-async function waitForBackendReady(maxWaitMs = 12000) {
+async function waitForBackendReady(maxWaitMs = 30000) {
   try {
     await window.toolceo?.ensureQuickLaunchBackend?.();
   } catch (_) {}
   const started = Date.now();
   while (Date.now() - started < maxWaitMs) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1500);
     try {
-      const res = await fetch(`${backendUrl}/health`);
+      const res = await fetch(`${backendUrl}/health`, {
+        signal: controller.signal,
+        cache: 'no-store',
+      });
       if (res.ok) return true;
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      clearTimeout(timer);
+    }
     await new Promise((r) => setTimeout(r, 250));
   }
   return false;
@@ -852,13 +860,18 @@ function trackJobAndSave({ tool, fd, primaryFilePath, defaultOutName }) {
     let jobId;
     try {
       const res = await fetch(`${backendUrl}${tool.endpoint}`, { method: 'POST', body: fd });
-      const json = await res.json();
+      const rawText = await res.text();
+      let json = {};
+      try { json = rawText ? JSON.parse(rawText) : {}; } catch (_) {}
       if (!res.ok) {
         const detail = json.detail;
         const msg = Array.isArray(detail)
           ? detail.map((d) => d.msg || JSON.stringify(d)).join('; ')
-          : (typeof detail === 'string' ? detail : `Server error ${res.status}`);
+          : (typeof detail === 'string' ? detail : (rawText || `Server error ${res.status}`));
         throw new Error(msg);
+      }
+      if (!json.job_id) {
+        throw new Error('Server did not return a job ID.');
       }
       jobId = json.job_id;
     } catch (err) {
@@ -873,6 +886,8 @@ function trackJobAndSave({ tool, fd, primaryFilePath, defaultOutName }) {
     const sse = new EventSource(`${backendUrl}/api/progress/${jobId}`);
     activeSse = sse;
     let lastPct = 12;
+    let sseFinished = false;
+    let sseErrors = 0;
 
     sse.onmessage = async (event) => {
       let data;
@@ -883,10 +898,12 @@ function trackJobAndSave({ tool, fd, primaryFilePath, defaultOutName }) {
       lastPct = pct;
 
       if (state === 'running' || state === 'pending') {
+        sseErrors = 0;
         setCenterProgress(Math.max(12, Math.min(92, pct)));
         return;
       }
 
+      sseFinished = true;
       sse.close();
       activeSse = null;
 
@@ -932,6 +949,12 @@ function trackJobAndSave({ tool, fd, primaryFilePath, defaultOutName }) {
     };
 
     sse.onerror = () => {
+      if (sseFinished) return;
+      sseErrors += 1;
+      if (sseErrors <= 2 && sse.readyState !== EventSource.CLOSED) {
+        return;
+      }
+      sseFinished = true;
       sse.close();
       activeSse = null;
       window.toolceo?.showQuickLaunchNotice?.({

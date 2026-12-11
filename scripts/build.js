@@ -8,6 +8,7 @@ const { spawn } = require('child_process');
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
+const rootDir = path.join(__dirname, '..');
 
 if (process.platform === 'win32') {
   const userTemp = process.env.LOCALAPPDATA
@@ -22,28 +23,25 @@ if (process.platform === 'win32') {
 const args = process.argv.slice(2);
 const builderArgs = args.length > 0 ? args : ['--win', '--x64'];
 
-// Each build gets its own dist/<version>/ folder so releases do not pile up or
-// overwrite one another. Clean any stale temporary unpack folders from previous runs.
-const appVersion = require('../package.json').version;
-const versionDist = path.join(__dirname, '..', 'dist', appVersion);
-if (fs.existsSync(versionDist)) {
-  const tmpStage = path.join(versionDist, 'win-unpacked.tmp');
-  if (fs.existsSync(tmpStage)) {
-    try {
-      fs.rmSync(tmpStage, { recursive: true, force: true });
-    } catch (_) {}
-  }
-}
-
-if (!builderArgs.some((arg) => arg.includes('directories.output'))) {
-  builderArgs.push(`--config.directories.output=dist/${appVersion}`);
+// Never reuse a previous appOutDir: Windows cannot remove its files while a
+// ToolCEO instance launched from that directory is still running.
+const outputOverride = builderArgs.some((arg) => arg.startsWith('--config.directories.output'));
+if (!outputOverride) {
+  let version = '3.0.0';
+  try {
+    const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
+    if (pkg && pkg.version) version = pkg.version;
+  } catch (_) {}
+  const folderName = `featurephone-v${version}`;
+  const buildOutput = path.join(rootDir, 'dist', folderName);
+  builderArgs.push(`--config.directories.output=${buildOutput}`);
+  console.log(`[build] Writing artifacts to ${buildOutput}`);
 }
 
 // Ensure NSIS streams extracted filenames above the progress bar and runs
 // customCheckAppRunning even when elevated via UAC_RunElevated (perMachine: false).
 const installSectionPath = path.join(
-  __dirname,
-  '..',
+  rootDir,
   'node_modules',
   'app-builder-lib',
   'templates',
@@ -65,8 +63,7 @@ if (fs.existsSync(installSectionPath)) {
 }
 
 const electronBuilderCli = path.join(
-  __dirname,
-  '..',
+  rootDir,
   'node_modules',
   'electron-builder',
   'cli.js'
