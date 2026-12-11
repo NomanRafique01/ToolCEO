@@ -95,7 +95,7 @@ export function buildRingWrap(color, pct, label, indeterminate, toolId) {
     : `${_RING_CIRC} ${_RING_CIRC}`;
 
   const wrap = document.createElement('div');
-  wrap.className = 'dz-progress-wrap';
+  wrap.className = `dz-progress-wrap${indeterminate ? ' dz-scan-active' : ''}`;
   const owner = toolId || getActiveTool()?.id;
   if (owner) wrap.dataset.toolId = owner;
   wrap.style.setProperty('--dz-ring-color', color);
@@ -143,8 +143,10 @@ export function showProgress(zone, pct, color, label, toolId) {
   _wireCancelBtn(wrap, zone);
 }
 
-/** Show an indeterminate scanning ring — spinning arc. */
-export function showScanProgress(zone, color, label = 'Scanning', toolId) {
+/** Show an indeterminate scanning ring — spinning arc.
+ * @param {{ preserveContent?: boolean }} [options]
+ */
+export function showScanProgress(zone, color, label, toolId, { preserveContent = false } = {}) {
   if (shouldSuppressRestoreScan()) {
     return;
   }
@@ -152,14 +154,35 @@ export function showScanProgress(zone, color, label = 'Scanning', toolId) {
   const activeTool = getActiveTool();
   if (!activeTool) return;
   if (toolId && activeTool.id !== toolId) return;
+  if (!zone) return;
 
-  resetZoneContent(zone);
+  const owner = toolId || activeTool.id;
+  const existingScan = zone.querySelector('.dz-progress-wrap.dz-scan-active');
+  if (existingScan && existingScan.dataset.toolId === owner) {
+    if (label !== undefined) {
+      const labelEl = existingScan.querySelector('.dz-progress-label');
+      if (labelEl) labelEl.textContent = label || 'Scanning';
+    }
+    existingScan.style.setProperty('--dz-ring-color', color);
+    existingScan.querySelector('.dz-ring-fill--indeterminate')?.setAttribute('stroke', color);
+    zone.classList.add('dz-state-scanning');
+    return existingScan;
+  }
+
+  if (preserveContent) {
+    zone.querySelectorAll('.dz-progress-wrap, .dz-download-wrap, .dz-error-wrap').forEach((el) => el.remove());
+    zone.querySelectorAll('.dz-processing-hidden').forEach((el) => el.classList.remove('dz-processing-hidden'));
+    zone.classList.remove('dz-state-processing', 'dz-state-done', 'dz-state-error');
+  } else {
+    resetZoneContent(zone);
+  }
   zone.classList.add('dz-state-scanning');
-  const owner = toolId || activeTool?.id;
-  const wrap = buildRingWrap(color, 0, label, true, owner);
+  const wrap = buildRingWrap(color, 0, label || 'Scanning', true, owner);
   zone.appendChild(wrap);
   _wireCancelBtn(wrap, zone);
-  document.getElementById('main-content')?.scrollTo({ top: 0, behavior: 'smooth' });
+  if (!preserveContent) {
+    document.getElementById('main-content')?.scrollTo({ top: 0, behavior: 'smooth' });
+  }
 }
 
 /** Wire the cancel button inside a progress-wrap to abort the active job. */

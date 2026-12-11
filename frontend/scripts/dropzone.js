@@ -1186,7 +1186,7 @@ function _buildRingWrap(color, pct, label, indeterminate, toolId) {
     : `${_RING_CIRC} ${_RING_CIRC}`;
 
   const wrap = document.createElement('div');
-  wrap.className = 'dz-progress-wrap';
+  wrap.className = `dz-progress-wrap${indeterminate ? ' dz-scan-active' : ''}`;
   const owner = toolId || getActiveTool()?.id;
   if (owner) wrap.dataset.toolId = owner;
   // Set ring colour as CSS var so the SVG filter + glow use it
@@ -1302,10 +1302,14 @@ function _showScanProgress(zone, color, toolId) {
   const activeTool = getActiveTool();
   if (!activeTool) return;
   if (toolId && activeTool.id !== toolId) return;
+  if (!zone) return;
+
+  const owner = toolId || activeTool.id;
+  const existingScan = zone.querySelector('.dz-progress-wrap.dz-scan-active');
+  if (existingScan && existingScan.dataset.toolId === owner) return existingScan;
 
   _resetZoneContent(zone);
   zone.classList.add('dz-state-scanning');
-  const owner = toolId || activeTool?.id;
   const wrap = _buildRingWrap(color, 0, 'Scanning', true, owner);
   zone.appendChild(wrap);
   _wireDzCancelBtn(wrap, zone);
