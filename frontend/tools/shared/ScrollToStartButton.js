@@ -47,8 +47,17 @@ export class ScrollToStartButton {
     // Store initial scroll position
     this.initialScrollTop = this.scrollContainer ? this.scrollContainer.scrollTop : 0;
     
-    // Append to body for fixed positioning
-    document.body.appendChild(this.button);
+    // Append to grid container for relative positioning within grid
+    if (this.gridContainer) {
+      // Ensure grid has position relative for absolute child
+      const position = window.getComputedStyle(this.gridContainer).position;
+      if (position === 'static') {
+        this.gridContainer.style.position = 'relative';
+      }
+      
+      // Insert as first child so it floats above grid content
+      this.gridContainer.insertBefore(this.button, this.gridContainer.firstChild);
+    }
     
     // Attach listeners
     if (this.scrollContainer) {
