@@ -1344,14 +1344,35 @@ function waitForBackend(url, retries, delay, callback) {
 // ─── WINDOW CREATION ──────────────────────────────────────────────────────────
 
 function computeInitialWindowBounds() {
-  const { workArea } = screen.getPrimaryDisplay();
+  // Get the display under the mouse cursor
+  const cursorPoint = screen.getCursorScreenPoint();
+  const display = screen.getDisplayNearestPoint(cursorPoint);
+  const { workArea } = display;
 
-  const width = Math.max(Math.min(1000, workArea.width), Math.round(workArea.width * 0.9));
-  const height = Math.max(Math.min(650, workArea.height), Math.round(workArea.height * 0.92));
+  // Define minimum dimensions
+  const minWidth = 1000;
+  const minHeight = 650;
 
-  const minWidth = Math.min(1000, width);
-  const minHeight = Math.min(650, height);
+  // Compute size as proportion of work area (scales to any screen size)
+  // Uses 78% of width and 96% of height as proportions
+  let width = Math.round(workArea.width * 0.78);
+  let height = Math.round(workArea.height * 0.96);
 
+  // Cap width at height * 1.51 to maintain aspect ratio
+  const maxWidthForHeight = Math.round(height * 1.51);
+  if (width > maxWidthForHeight) {
+    width = maxWidthForHeight;
+  }
+
+  // Ensure we don't go below minimum size
+  width = Math.max(minWidth, width);
+  height = Math.max(minHeight, height);
+
+  // Ensure we don't exceed work area
+  width = Math.min(width, workArea.width);
+  height = Math.min(height, workArea.height);
+
+  // Center the window
   const x = workArea.x + Math.round((workArea.width - width) / 2);
   const y = workArea.y + Math.round((workArea.height - height) / 2);
 

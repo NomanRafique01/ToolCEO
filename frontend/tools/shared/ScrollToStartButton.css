@@ -1,0 +1,123 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   ScrollToStartButton.css
+   Floating "scroll to start" button that appears when user scrolls away
+   from the initial position and scroll has stopped.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   ScrollToStartButton.css
+   Floating "scroll to start" button that appears when user scrolls away
+   from the initial position and scroll has stopped.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+.scroll-to-start-btn {
+  --scroll-btn-color: #E8924A;
+  
+  position: fixed;
+  top: var(--scroll-btn-top, calc(var(--header-height, 0px) + 12px));
+  left: var(--scroll-btn-left, 50%);
+  transform: translateX(-50%) translateY(-8px);
+  z-index: 15;
+  
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  margin: 0;
+  padding: 0;
+  
+  background: var(--scroll-btn-color);
+  border: none;
+  border-radius: 50%;
+  
+  color: #ffffff;
+  cursor: pointer;
+  
+  box-shadow: 
+    0 4px 12px rgba(0, 0, 0, 0.35),
+    0 2px 6px rgba(0, 0, 0, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  
+  opacity: 0;
+  pointer-events: none;
+  visibility: hidden;
+  
+  /* Smooth rendering optimizations */
+  will-change: opacity, transform;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  -webkit-font-smoothing: antialiased;
+  
+  transition: 
+    opacity 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 150ms ease,
+    background-color 150ms ease;
+  
+  /* Prevent text selection */
+  user-select: none;
+  -webkit-user-select: none;
+  
+  flex-shrink: 0;
+}
+
+.scroll-to-start-btn.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+  visibility: visible;
+  transform: translateX(-50%) translateY(0);
+}
+
+.scroll-to-start-btn svg {
+  display: block;
+  flex-shrink: 0;
+  stroke: currentColor;
+}
+
+.scroll-to-start-btn:hover {
+  background: color-mix(in srgb, var(--scroll-btn-color) 88%, #000000);
+  box-shadow: 
+    0 6px 18px rgba(0, 0, 0, 0.42),
+    0 3px 8px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  transform: translateX(-50%) translateY(-2px);
+}
+
+.scroll-to-start-btn:active {
+  transform: translateX(-50%) translateY(0) scale(0.96);
+  box-shadow: 
+    0 2px 8px rgba(0, 0, 0, 0.3),
+    0 1px 4px rgba(0, 0, 0, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+.scroll-to-start-btn:focus-visible {
+  outline: 2px solid var(--scroll-btn-color);
+  outline-offset: 3px;
+}
+
+/* Responsive adjustments */
+@media (max-width: 860px) {
+  .scroll-to-start-btn {
+    width: 36px;
+    height: 36px;
+  }
+  
+  .scroll-to-start-btn svg {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+/* Reduced motion support */
+@media (prefers-reduced-motion: reduce) {
+  .scroll-to-start-btn {
+    transition: opacity 100ms ease;
+  }
+  
+  .scroll-to-start-btn:hover {
+    transform: translateX(-50%) translateY(0);
+  }
+  
+}

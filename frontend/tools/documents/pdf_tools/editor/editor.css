@@ -47,6 +47,9 @@ body.has-editor-viewer .features-strip {
 .editor-viewer .editor-page-card {
   position: relative;
   min-width: 0;
+  contain: layout paint;
+  content-visibility: auto;
+  contain-intrinsic-size: 420px 420px;
   padding: 14px;
   display: grid;
   grid-template-rows: minmax(360px, 1fr) auto;

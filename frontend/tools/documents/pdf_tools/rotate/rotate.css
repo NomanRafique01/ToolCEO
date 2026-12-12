@@ -311,6 +311,9 @@ body.has-rotate-viewer .features-strip {
 }
 
 .rotate-page-card {
+  contain: layout paint;
+  content-visibility: auto;
+  contain-intrinsic-size: 420px 420px;
   min-width: 0;
   background: var(--bg-card, #112C28);
   border: 1px solid color-mix(in srgb, var(--rotate-color) 16%, var(--border, #1A3D38));

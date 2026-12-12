@@ -21,6 +21,7 @@ import {
   showError,
 } from '../../../shared/progress.js';
 import { getOfflinePdfInfo, loadPdfDocument, yieldToMain } from '../../../shared/pdfRenderer.js';
+import { ScrollToStartButton } from '../../../shared/ScrollToStartButton.js';
 
 const BACKEND = 'http://127.0.0.1:8765';
 const THUMBNAIL_SCALE = 1.5;
@@ -39,6 +40,7 @@ let _parts           = [{ start: null, end: null }];
 let _activePartIndex = 0;
 let _activeSplitPreviewOpener = null; // tracks which expand btn has the preview open
 let _loadingToolId = null;
+let _scrollToStartBtn = null; // ScrollToStartButton instance
 
 document.addEventListener('progress-cancelled', (event) => {
   if (!_loadingToolId || event.detail?.toolId !== _loadingToolId) return;
@@ -433,6 +435,22 @@ function _showSplitViewer(container, color, token) {
     }
     cardView.classList.add('split-hidden');
     viewer.classList.add('split-viewer--visible');
+    
+    // Initialize scroll-to-start button for the grid
+    const grid = viewer.querySelector('.split-grid');
+    if (grid && !_scrollToStartBtn) {
+      _scrollToStartBtn = new ScrollToStartButton(grid, {
+        accentColor: color,
+        scrollContainer: document.getElementById('main-content') || document.documentElement,
+        rowsBeforeShowing: 3,
+        debounceMs: 180
+      });
+    } else if (_scrollToStartBtn) {
+      // Update color if button already exists
+      _scrollToStartBtn.setAccentColor(color);
+      _scrollToStartBtn.resetInitialPosition();
+    }
+    
     resolve();
   }, 300));
 }
@@ -447,6 +465,12 @@ function _closeSplitViewer() {
   document.body.classList.remove('has-split-viewer');
   _closeSplitPagePreview();
   _renderToken += 1;
+  
+  // Destroy scroll-to-start button
+  if (_scrollToStartBtn) {
+    _scrollToStartBtn.destroy();
+    _scrollToStartBtn = null;
+  }
 
   if (viewer) viewer.classList.remove('split-viewer--visible');
   if (cardView) {
@@ -827,11 +851,29 @@ async function _renderSplitThumbnailsQueue(viewer, token) {
   if (!pdfDoc) return false;
   const numPages = pdfDoc.numPages;
 
-  const BATCH_SIZE = 2;
-  for (let i = 1; i <= numPages; i += BATCH_SIZE) {
+  // Progressive loading: for large PDFs (300+ pages), load first 100 immediately,
+  // then continue loading the rest with skeleton placeholders
+  const LARGE_PDF_THRESHOLD = 300;
+  const INITIAL_LOAD_COUNT = 100;
+  // Keep thumbnail work out of the active scroll path. Rendering one page at
+  // a time and waiting for an idle slot lets input/scroll frames win priority.
+  const BATCH_SIZE = 1;
+
+  const yieldForThumbnailWork = () => {
+    if (typeof requestIdleCallback === 'function') {
+      return new Promise((resolve) => requestIdleCallback(resolve));
+    }
+    return yieldToMain();
+  };
+
+  const isLargePdf = numPages >= LARGE_PDF_THRESHOLD;
+  const firstPhasePages = isLargePdf ? INITIAL_LOAD_COUNT : numPages;
+
+  // Phase 1: Load initial pages (100 for large PDFs, all for smaller PDFs)
+  for (let i = 1; i <= firstPhasePages; i += BATCH_SIZE) {
     if (token !== _renderToken) return false;
     const batch = [];
-    for (let p = i; p < i + BATCH_SIZE && p <= numPages; p += 1) {
+    for (let p = i; p < i + BATCH_SIZE && p <= firstPhasePages; p += 1) {
       batch.push(
         _renderSplitPage(pdfDoc, p, viewer, token).catch(() => {
           const card = viewer.querySelector(`.split-page-card[data-page-index="${p - 1}"]`);
@@ -847,8 +889,34 @@ async function _renderSplitThumbnailsQueue(viewer, token) {
       );
     }
     await Promise.all(batch);
-    await yieldToMain();
+    await yieldForThumbnailWork();
   }
+
+  // Phase 2: For large PDFs, continue loading remaining pages in background
+  if (isLargePdf && firstPhasePages < numPages) {
+    for (let i = firstPhasePages + 1; i <= numPages; i += BATCH_SIZE) {
+      if (token !== _renderToken) return false;
+      const batch = [];
+      for (let p = i; p < i + BATCH_SIZE && p <= numPages; p += 1) {
+        batch.push(
+          _renderSplitPage(pdfDoc, p, viewer, token).catch(() => {
+            const card = viewer.querySelector(`.split-page-card[data-page-index="${p - 1}"]`);
+            const stage = card && card.querySelector('.split-thumb-stage');
+            if (stage && !stage.querySelector('canvas')) {
+              stage.querySelector('.split-thumb-skeleton')?.remove();
+              const err = document.createElement('span');
+              err.className = 'split-empty-state';
+              err.textContent = 'Preview failed';
+              stage.appendChild(err);
+            }
+          })
+        );
+      }
+      await Promise.all(batch);
+      await yieldForThumbnailWork();
+    }
+  }
+
   return token === _renderToken;
 }
 
@@ -858,7 +926,9 @@ function _scrollSplitViewerIntoView(viewer) {
 
   requestAnimationFrame(() => {
     const viewerTop = viewer.getBoundingClientRect().top + mainContent.scrollTop - 70;
-    mainContent.scrollTo({ top: Math.max(0, viewerTop), behavior: 'smooth' });
+    const targetScrollTop = Math.max(0, viewerTop);
+    _scrollToStartBtn?.setInitialPosition(targetScrollTop);
+    mainContent.scrollTo({ top: targetScrollTop, behavior: 'smooth' });
   });
 }
 
@@ -883,12 +953,14 @@ async function _openSplitViewer(file, color, onVisible) {
   if (_pdfDoc && _splitFile === file) {
     _buildSplitPageCards(viewer, _pdfDoc.numPages);
     _refreshPartsUI(viewer);
-    if (await _renderSplitThumbnailsQueue(viewer, token)) {
-      const viewerVisible = _showSplitViewer(targetContainer, color, token);
-      await viewerVisible;
-      onVisible?.();
-      _scrollSplitViewerIntoView(viewer);
-    }
+    
+    // Show viewer immediately with skeleton placeholders
+    await _showSplitViewer(targetContainer, color, token);
+    onVisible?.();
+    _scrollSplitViewerIntoView(viewer);
+    
+    // Then render thumbnails progressively
+    await _renderSplitThumbnailsQueue(viewer, token);
     return;
   }
 
@@ -900,14 +972,20 @@ async function _openSplitViewer(file, color, onVisible) {
     if (token !== _renderToken) return;
 
     _pdfDoc = pdfDoc;
-    _buildSplitPageCards(viewer, pdfDoc.numPages);
+    const numPages = pdfDoc.numPages;
+    
+    // Build all page cards with skeleton placeholders
+    _buildSplitPageCards(viewer, numPages);
     _refreshPartsUI(viewer);
-    if (await _renderSplitThumbnailsQueue(viewer, token)) {
-      const viewerVisible = _showSplitViewer(targetContainer, color, token);
-      await viewerVisible;
-      onVisible?.();
-      _scrollSplitViewerIntoView(viewer);
-    }
+    
+    // Show the viewer immediately - don't wait for thumbnails
+    await _showSplitViewer(targetContainer, color, token);
+    onVisible?.();
+    _scrollSplitViewerIntoView(viewer);
+    
+    // Now start progressive thumbnail rendering in background
+    // For large PDFs (300+), first 100 pages load, then viewer shows, then rest load
+    await _renderSplitThumbnailsQueue(viewer, token);
   } catch (err) {
     viewer.querySelector('.split-grid').innerHTML = '<div class="split-empty-state">Could not preview this PDF.</div>';
     if (token === _renderToken) {
