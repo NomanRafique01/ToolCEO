@@ -827,11 +827,20 @@ async function _renderSplitThumbnailsQueue(viewer, token) {
   if (!pdfDoc) return false;
   const numPages = pdfDoc.numPages;
 
+  // Progressive loading: for large PDFs (300+ pages), load first 100 immediately,
+  // then continue loading the rest with skeleton placeholders
+  const LARGE_PDF_THRESHOLD = 300;
+  const INITIAL_LOAD_COUNT = 100;
   const BATCH_SIZE = 2;
-  for (let i = 1; i <= numPages; i += BATCH_SIZE) {
+
+  const isLargePdf = numPages >= LARGE_PDF_THRESHOLD;
+  const firstPhasePages = isLargePdf ? INITIAL_LOAD_COUNT : numPages;
+
+  // Phase 1: Load initial pages (100 for large PDFs, all for smaller PDFs)
+  for (let i = 1; i <= firstPhasePages; i += BATCH_SIZE) {
     if (token !== _renderToken) return false;
     const batch = [];
-    for (let p = i; p < i + BATCH_SIZE && p <= numPages; p += 1) {
+    for (let p = i; p < i + BATCH_SIZE && p <= firstPhasePages; p += 1) {
       batch.push(
         _renderSplitPage(pdfDoc, p, viewer, token).catch(() => {
           const card = viewer.querySelector(`.split-page-card[data-page-index="${p - 1}"]`);
@@ -849,6 +858,32 @@ async function _renderSplitThumbnailsQueue(viewer, token) {
     await Promise.all(batch);
     await yieldToMain();
   }
+
+  // Phase 2: For large PDFs, continue loading remaining pages in background
+  if (isLargePdf && firstPhasePages < numPages) {
+    for (let i = firstPhasePages + 1; i <= numPages; i += BATCH_SIZE) {
+      if (token !== _renderToken) return false;
+      const batch = [];
+      for (let p = i; p < i + BATCH_SIZE && p <= numPages; p += 1) {
+        batch.push(
+          _renderSplitPage(pdfDoc, p, viewer, token).catch(() => {
+            const card = viewer.querySelector(`.split-page-card[data-page-index="${p - 1}"]`);
+            const stage = card && card.querySelector('.split-thumb-stage');
+            if (stage && !stage.querySelector('canvas')) {
+              stage.querySelector('.split-thumb-skeleton')?.remove();
+              const err = document.createElement('span');
+              err.className = 'split-empty-state';
+              err.textContent = 'Preview failed';
+              stage.appendChild(err);
+            }
+          })
+        );
+      }
+      await Promise.all(batch);
+      await yieldToMain();
+    }
+  }
+
   return token === _renderToken;
 }
 
@@ -883,12 +918,14 @@ async function _openSplitViewer(file, color, onVisible) {
   if (_pdfDoc && _splitFile === file) {
     _buildSplitPageCards(viewer, _pdfDoc.numPages);
     _refreshPartsUI(viewer);
-    if (await _renderSplitThumbnailsQueue(viewer, token)) {
-      const viewerVisible = _showSplitViewer(targetContainer, color, token);
-      await viewerVisible;
-      onVisible?.();
-      _scrollSplitViewerIntoView(viewer);
-    }
+    
+    // Show viewer immediately with skeleton placeholders
+    await _showSplitViewer(targetContainer, color, token);
+    onVisible?.();
+    _scrollSplitViewerIntoView(viewer);
+    
+    // Then render thumbnails progressively
+    await _renderSplitThumbnailsQueue(viewer, token);
     return;
   }
 
@@ -900,14 +937,20 @@ async function _openSplitViewer(file, color, onVisible) {
     if (token !== _renderToken) return;
 
     _pdfDoc = pdfDoc;
-    _buildSplitPageCards(viewer, pdfDoc.numPages);
+    const numPages = pdfDoc.numPages;
+    
+    // Build all page cards with skeleton placeholders
+    _buildSplitPageCards(viewer, numPages);
     _refreshPartsUI(viewer);
-    if (await _renderSplitThumbnailsQueue(viewer, token)) {
-      const viewerVisible = _showSplitViewer(targetContainer, color, token);
-      await viewerVisible;
-      onVisible?.();
-      _scrollSplitViewerIntoView(viewer);
-    }
+    
+    // Show the viewer immediately - don't wait for thumbnails
+    await _showSplitViewer(targetContainer, color, token);
+    onVisible?.();
+    _scrollSplitViewerIntoView(viewer);
+    
+    // Now start progressive thumbnail rendering in background
+    // For large PDFs (300+), first 100 pages load, then viewer shows, then rest load
+    await _renderSplitThumbnailsQueue(viewer, token);
   } catch (err) {
     viewer.querySelector('.split-grid').innerHTML = '<div class="split-empty-state">Could not preview this PDF.</div>';
     if (token === _renderToken) {
