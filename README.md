@@ -67,12 +67,28 @@ Web converters force you to upload private documents to someone else's server, q
     <img src="assets/btn-download-v2.0.2.svg" alt="Download ToolCEO v2.0.2 (latest stable)" height="74" />
   </a>
   &nbsp;&nbsp;
+  <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v2.0.1/ToolCEO-Setup-2.0.1.exe" title="Download ToolCEO v2.0.1">
+    <img src="assets/btn-download-v2.0.1.svg" alt="Download ToolCEO v2.0.1" height="74" />
+  </a>
+  &nbsp;&nbsp;
+  <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v_2.0.0/ToolCEO.Setup.2.0.0.exe" title="Download ToolCEO v2.0.0">
+    <img src="assets/btn-download-v2.svg" alt="Download ToolCEO v2.0.0" height="74" />
+  </a>
+  &nbsp;&nbsp;
+  <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v_1.0.0/ToolCEO.Setup.1.0.0.exe" title="Download ToolCEO v1.0.0">
+    <img src="assets/btn-download-v1.svg" alt="Download ToolCEO v1.0.0" height="74" />
+  </a>
+  &nbsp;&nbsp;
+  <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v1.0.0-beta.1/ToolCEO.Setup.1.0.0.exe" title="Download ToolCEO v1.0.0 Beta">
+    <img src="assets/btn-download-beta.svg" alt="Download ToolCEO v1.0.0 Beta" height="74" />
+  </a>
+  &nbsp;&nbsp;
   <a href="https://github.com/NomanRafique01/ToolCEO/releases/latest">
     <img src="https://img.shields.io/badge/All%20Releases-GitHub-64748b?style=for-the-badge&logo=github&logoColor=white&labelColor=1a1a24" alt="All releases"/>
   </a>
 </p>
 
-> **Recommended:** ToolCEO v2.0.2 is the latest stable release for Windows x64. Click the badge above to start downloading the installer.
+> **Recommended:** ToolCEO v2.0.2 is the latest stable release for Windows x64. Click the first badge to start downloading the installer.
 
 The latest version is always available on the [releases page](https://github.com/NomanRafique01/ToolCEO/releases/latest). The Windows installer (`ToolCEO.Setup.*.exe`, ~250 MB) includes the full app with all 172 tools; optional conversion engines download on demand from inside the app.
 
