@@ -873,11 +873,20 @@ async function _renderThumbnailsQueue(viewer, token) {
   if (!pdfDoc) return false;
   const numPages = pdfDoc.numPages;
 
+  // Progressive loading: for large PDFs (300+ pages), load first 100 immediately,
+  // then continue loading the rest with skeleton placeholders
+  const LARGE_PDF_THRESHOLD = 300;
+  const INITIAL_LOAD_COUNT = 100;
   const BATCH_SIZE = 2;
-  for (let i = 1; i <= numPages; i += BATCH_SIZE) {
+
+  const isLargePdf = numPages >= LARGE_PDF_THRESHOLD;
+  const firstPhasePages = isLargePdf ? INITIAL_LOAD_COUNT : numPages;
+
+  // Phase 1: Load initial pages (100 for large PDFs, all for smaller PDFs)
+  for (let i = 1; i <= firstPhasePages; i += BATCH_SIZE) {
     if (token !== _renderToken) return false;
     const batch = [];
-    for (let p = i; p < i + BATCH_SIZE && p <= numPages; p += 1) {
+    for (let p = i; p < i + BATCH_SIZE && p <= firstPhasePages; p += 1) {
       batch.push(
         _renderPageThumbnail(p, viewer, token).catch(() => {
           const card = viewer.querySelector(`.editor-page-card[data-page-index="${p - 1}"]`);
@@ -891,6 +900,28 @@ async function _renderThumbnailsQueue(viewer, token) {
     await Promise.all(batch);
     await yieldToMain();
   }
+
+  // Phase 2: For large PDFs, continue loading remaining pages in background
+  if (isLargePdf && firstPhasePages < numPages) {
+    for (let i = firstPhasePages + 1; i <= numPages; i += BATCH_SIZE) {
+      if (token !== _renderToken) return false;
+      const batch = [];
+      for (let p = i; p < i + BATCH_SIZE && p <= numPages; p += 1) {
+        batch.push(
+          _renderPageThumbnail(p, viewer, token).catch(() => {
+            const card = viewer.querySelector(`.editor-page-card[data-page-index="${p - 1}"]`);
+            const stage = card?.querySelector('.extractor-thumb-stage');
+            if (stage && !stage.querySelector('canvas, img')) {
+              stage.innerHTML = '<span class="extractor-empty-state">Preview failed</span>';
+            }
+          })
+        );
+      }
+      await Promise.all(batch);
+      await yieldToMain();
+    }
+  }
+
   return token === _renderToken;
 }
 
@@ -942,12 +973,26 @@ async function _loadPdfIntoViewer(container, file) {
   fileName.title = file.name;
   activeViewer.querySelector('.extractor-page-count').textContent =
     `${_pageCount} page${_pageCount === 1 ? '' : 's'} ready to edit`;
+  
+  // Build all page cards with skeleton placeholders
   _buildPageCards(activeViewer, _pages);
 
+  // Show the viewer immediately - don't wait for thumbnails
+  const viewerVisible = _showViewer(_activeContainer, color, token);
+  await viewerVisible;
+  _scrollToViewer(activeViewer);
+  
+  // Clear scan progress and show thumbnail
+  resetZoneContent(zone);
+  _showPdfThumbnail(zone, file, color, info.thumbnail);
+  _loadingToolId = null;
+
+  // Now start progressive thumbnail rendering in background
   _pdfLoadPromise = (_pdfDoc ? Promise.resolve(_pdfDoc) : loadPdfDocument(file))
     .then(async (doc) => {
       if (token !== _renderToken) return false;
       _pdfDoc = doc;
+      // For large PDFs (300+), first 100 pages load, then rest load in background
       return _renderThumbnailsQueue(activeViewer, token);
     })
     .catch((err) => {
@@ -970,24 +1015,8 @@ async function _loadPdfIntoViewer(container, file) {
       if (token === _renderToken) _pdfLoadPromise = null;
     });
 
-  const thumbnailsReady = await _pdfLoadPromise;
-  if (token !== _renderToken) return;
-  if (thumbnailsReady) {
-    const viewerVisible = _showViewer(_activeContainer, color, token);
-    await viewerVisible;
-    resetZoneContent(zone);
-    _showPdfThumbnail(zone, file, color, info.thumbnail);
-    _loadingToolId = null;
-    await viewerVisible;
-    _scrollToViewer(activeViewer);
-  } else {
-    const viewerVisible = _showViewer(_activeContainer, color, token);
-    await viewerVisible;
-    _loadingToolId = null;
-    showError(zone, 'Could not finish rendering the PDF pages.', tool?.id);
-    await viewerVisible;
-    _scrollToViewer(activeViewer);
-  }
+  // Start rendering in background, don't block
+  _pdfLoadPromise.catch(() => {});
 }
 
 function _defaultEditorState(viewer) {

@@ -557,11 +557,20 @@ async function _renderThumbnailsQueue(viewer, token) {
   if (!pdfDoc) return false;
   const numPages = pdfDoc.numPages;
 
+  // Progressive loading: for large PDFs (300+ pages), load first 100 immediately,
+  // then continue loading the rest with skeleton placeholders
+  const LARGE_PDF_THRESHOLD = 300;
+  const INITIAL_LOAD_COUNT = 100;
   const BATCH_SIZE = 2;
-  for (let i = 1; i <= numPages; i += BATCH_SIZE) {
+
+  const isLargePdf = numPages >= LARGE_PDF_THRESHOLD;
+  const firstPhasePages = isLargePdf ? INITIAL_LOAD_COUNT : numPages;
+
+  // Phase 1: Load initial pages (100 for large PDFs, all for smaller PDFs)
+  for (let i = 1; i <= firstPhasePages; i += BATCH_SIZE) {
     if (token !== _renderToken) return false;
     const batch = [];
-    for (let p = i; p < i + BATCH_SIZE && p <= numPages; p += 1) {
+    for (let p = i; p < i + BATCH_SIZE && p <= firstPhasePages; p += 1) {
       batch.push(
         _renderPage(pdfDoc, p, viewer, token).catch(() => {
           const card = viewer.querySelector(`.rotate-page-card[data-page-index="${p - 1}"]`);
@@ -575,6 +584,28 @@ async function _renderThumbnailsQueue(viewer, token) {
     await Promise.all(batch);
     await yieldToMain();
   }
+
+  // Phase 2: For large PDFs, continue loading remaining pages in background
+  if (isLargePdf && firstPhasePages < numPages) {
+    for (let i = firstPhasePages + 1; i <= numPages; i += BATCH_SIZE) {
+      if (token !== _renderToken) return false;
+      const batch = [];
+      for (let p = i; p < i + BATCH_SIZE && p <= numPages; p += 1) {
+        batch.push(
+          _renderPage(pdfDoc, p, viewer, token).catch(() => {
+            const card = viewer.querySelector(`.rotate-page-card[data-page-index="${p - 1}"]`);
+            const stage = card && card.querySelector('.rotate-thumb-stage');
+            if (stage && !stage.querySelector('canvas')) {
+              stage.innerHTML = '<span class="rotate-empty-state">Preview failed</span>';
+            }
+          })
+        );
+      }
+      await Promise.all(batch);
+      await yieldToMain();
+    }
+  }
+
   return token === _renderToken;
 }
 
@@ -626,13 +657,15 @@ async function _loadPdfIntoViewer(container, file) {
     const searchInput = viewer.querySelector('.rotate-search-input');
     if (searchInput) searchInput.value = '';
 
+    // Build all page cards with skeleton placeholders
     _buildPageCards(viewer, pdfDoc.numPages);
-    const thumbnailsReady = await _renderThumbnailsQueue(viewer, token);
-    if (token !== _renderToken) return;
-    if (!thumbnailsReady) throw new Error('Could not finish rendering the PDF pages.');
-
+    
+    // Show the viewer immediately - don't wait for thumbnails
     const viewerVisible = _showViewer(targetContainer, token);
     await viewerVisible;
+    _scrollRotateViewerIntoView(viewer);
+    
+    // Clear scan progress and show thumbnail
     const firstPageCanvas = viewer.querySelector('.rotate-page-card[data-page-index="0"] .rotate-thumb-stage canvas');
     resetZoneContent(zone);
     _showRotateDropzoneThumbnail(
@@ -641,8 +674,20 @@ async function _loadPdfIntoViewer(container, file) {
       firstPageCanvas ? firstPageCanvas.toDataURL('image/jpeg', 0.95) : null,
     );
     _loadingToolId = null;
-    await viewerVisible;
-    _scrollRotateViewerIntoView(viewer);
+    
+    // Now start progressive thumbnail rendering in background
+    // For large PDFs (300+), first 100 pages load, then viewer shows, then rest load
+    await _renderThumbnailsQueue(viewer, token);
+    
+    // Update thumbnail after first page renders
+    const updatedCanvas = viewer.querySelector('.rotate-page-card[data-page-index="0"] .rotate-thumb-stage canvas');
+    if (updatedCanvas && updatedCanvas !== firstPageCanvas) {
+      _showRotateDropzoneThumbnail(
+        file,
+        color,
+        updatedCanvas.toDataURL('image/jpeg', 0.95),
+      );
+    }
   } catch (err) {
     if (token !== _renderToken) return;
     viewer.querySelector('.rotate-grid').innerHTML = `
