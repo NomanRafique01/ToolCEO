@@ -10,12 +10,13 @@ export class ScrollToStartButton {
     this.gridContainer = gridContainer;
     this.accentColor = options.accentColor || '#E8924A';
     this.threshold = options.threshold || 150; // pixels scrolled before showing
-    this.debounceMs = options.debounceMs || 180;
+    this.debounceMs = options.debounceMs || 150;
     
     this.initialScrollTop = null;
     this.isVisible = false;
     this.scrollTimeout = null;
     this.isScrolling = false;
+    this.rafId = null;
     
     this.button = null;
     this.scrollContainer = null;
@@ -43,30 +44,17 @@ export class ScrollToStartButton {
         <path d="m18 15-6-6-6 6"/>
       </svg>`;
     
-    // Initially hidden
-    this.button.style.opacity = '0';
-    this.button.style.pointerEvents = 'none';
+    // Store initial scroll position
+    this.initialScrollTop = this.scrollContainer ? this.scrollContainer.scrollTop : 0;
     
-    // Add to grid container
-    if (this.gridContainer) {
-      // Ensure grid is positioned for absolute child
-      const position = window.getComputedStyle(this.gridContainer).position;
-      if (position === 'static') {
-        this.gridContainer.style.position = 'relative';
-      }
-      
-      // Store initial scroll position
-      this.initialScrollTop = this.scrollContainer ? this.scrollContainer.scrollTop : 0;
-      
-      // Insert button as first child so it floats above content
-      this.gridContainer.insertBefore(this.button, this.gridContainer.firstChild);
-      
-      // Attach listeners
-      if (this.scrollContainer) {
-        this.scrollContainer.addEventListener('scroll', this.boundHandleScroll, { passive: true });
-      }
-      this.button.addEventListener('click', this.boundHandleClick);
+    // Append to body for fixed positioning
+    document.body.appendChild(this.button);
+    
+    // Attach listeners
+    if (this.scrollContainer) {
+      this.scrollContainer.addEventListener('scroll', this.boundHandleScroll, { passive: true });
     }
+    this.button.addEventListener('click', this.boundHandleClick);
   }
 
   _findScrollContainer() {
@@ -96,7 +84,7 @@ export class ScrollToStartButton {
   }
 
   _handleScroll() {
-    // Hide button while actively scrolling
+    // Hide button while actively scrolling (smooth scroll performance)
     if (!this.isScrolling) {
       this.isScrolling = true;
       this._hideButton();
@@ -131,9 +119,10 @@ export class ScrollToStartButton {
     if (this.isVisible || !this.button) return;
     this.isVisible = true;
     
-    requestAnimationFrame(() => {
-      this.button.style.opacity = '1';
-      this.button.style.pointerEvents = 'auto';
+    // Use RAF for smooth animation
+    if (this.rafId) cancelAnimationFrame(this.rafId);
+    this.rafId = requestAnimationFrame(() => {
+      this.button.classList.add('is-visible');
     });
   }
 
@@ -141,9 +130,10 @@ export class ScrollToStartButton {
     if (!this.isVisible || !this.button) return;
     this.isVisible = false;
     
-    requestAnimationFrame(() => {
-      this.button.style.opacity = '0';
-      this.button.style.pointerEvents = 'none';
+    // Use RAF for smooth animation
+    if (this.rafId) cancelAnimationFrame(this.rafId);
+    this.rafId = requestAnimationFrame(() => {
+      this.button.classList.remove('is-visible');
     });
   }
 
@@ -194,6 +184,11 @@ export class ScrollToStartButton {
     if (this.scrollTimeout) {
       clearTimeout(this.scrollTimeout);
       this.scrollTimeout = null;
+    }
+    
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = null;
     }
     
     if (this.scrollContainer && this.boundHandleScroll) {
