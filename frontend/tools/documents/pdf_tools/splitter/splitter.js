@@ -21,6 +21,7 @@ import {
   showError,
 } from '../../../shared/progress.js';
 import { getOfflinePdfInfo, loadPdfDocument, yieldToMain } from '../../../shared/pdfRenderer.js';
+import { ScrollToStartButton } from '../../../shared/ScrollToStartButton.js';
 
 const BACKEND = 'http://127.0.0.1:8765';
 const THUMBNAIL_SCALE = 1.5;
@@ -39,6 +40,7 @@ let _parts           = [{ start: null, end: null }];
 let _activePartIndex = 0;
 let _activeSplitPreviewOpener = null; // tracks which expand btn has the preview open
 let _loadingToolId = null;
+let _scrollToStartBtn = null; // ScrollToStartButton instance
 
 document.addEventListener('progress-cancelled', (event) => {
   if (!_loadingToolId || event.detail?.toolId !== _loadingToolId) return;
@@ -433,6 +435,21 @@ function _showSplitViewer(container, color, token) {
     }
     cardView.classList.add('split-hidden');
     viewer.classList.add('split-viewer--visible');
+    
+    // Initialize scroll-to-start button for the grid
+    const grid = viewer.querySelector('.split-grid');
+    if (grid && !_scrollToStartBtn) {
+      _scrollToStartBtn = new ScrollToStartButton(grid, {
+        accentColor: color,
+        threshold: 150,
+        debounceMs: 180
+      });
+    } else if (_scrollToStartBtn) {
+      // Update color if button already exists
+      _scrollToStartBtn.setAccentColor(color);
+      _scrollToStartBtn.resetInitialPosition();
+    }
+    
     resolve();
   }, 300));
 }
@@ -447,6 +464,12 @@ function _closeSplitViewer() {
   document.body.classList.remove('has-split-viewer');
   _closeSplitPagePreview();
   _renderToken += 1;
+  
+  // Destroy scroll-to-start button
+  if (_scrollToStartBtn) {
+    _scrollToStartBtn.destroy();
+    _scrollToStartBtn = null;
+  }
 
   if (viewer) viewer.classList.remove('split-viewer--visible');
   if (cardView) {
