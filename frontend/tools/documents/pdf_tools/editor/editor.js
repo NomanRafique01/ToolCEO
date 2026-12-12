@@ -18,6 +18,7 @@ import {
 import { ensurePdfJs, loadPdfDocument, getOfflinePdfInfo, yieldToMain } from '../../../shared/pdfRenderer.js';
 import { showConfirmModal } from '../../../shared/confirmModal.js';
 import { closePdfPagePreview, openPdfPagePreview, isPreviewOpenFor } from '../../../shared/pdfPagePreview.js';
+import { ScrollToStartButton } from '../../../shared/ScrollToStartButton.js';
 import {
   Canvas as FabricCanvas,
   Circle,
@@ -130,6 +131,7 @@ let _pdfLoadPromise = null;
 let _renderToken = 0;
 let _pageInitToken = 0;
 let _loadingToolId = null;
+let _scrollToStartBtn = null;
 
 document.addEventListener('progress-cancelled', (event) => {
   if (!_loadingToolId || event.detail?.toolId !== _loadingToolId) return;
@@ -586,6 +588,21 @@ function _showViewer(container, color, token) {
     }
     cardView.classList.add('extractor-hidden');
     viewer.classList.add('extractor-viewer--visible');
+
+    const grid = viewer.querySelector('.editor-page-grid');
+    if (grid && !_scrollToStartBtn) {
+      _scrollToStartBtn = new ScrollToStartButton(grid, {
+        accentColor: color,
+        scrollContainer: document.getElementById('main-content') || document.documentElement,
+        rowsBeforeShowing: 3,
+        debounceMs: 180,
+      });
+    } else if (_scrollToStartBtn) {
+      _scrollToStartBtn.setAccentColor(color);
+      _scrollToStartBtn.resetInitialPosition();
+      _scrollToStartBtn.setEnabled(true);
+    }
+
     resolve();
   }, 300));
 }
@@ -596,6 +613,8 @@ function _closeViewer(container) {
 
   document.body.classList.remove('has-extractor-viewer', 'has-editor-viewer');
   closePdfPagePreview(true);
+  _scrollToStartBtn?.destroy();
+  _scrollToStartBtn = null;
   viewer.classList.remove('extractor-viewer--visible', 'editor-viewer--canvas-mode');
   cardView.classList.remove('extractor-hidden');
   requestAnimationFrame(() => {
@@ -604,11 +623,15 @@ function _closeViewer(container) {
   });
 }
 
-function _scrollToViewer(viewer) {
+function _scrollToViewer(viewer, captureInitialPosition = false) {
   const mainContent = document.getElementById('main-content');
   if (mainContent && viewer) {
     const top = viewer.getBoundingClientRect().top + mainContent.scrollTop - 70;
-    mainContent.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    const targetScrollTop = Math.max(0, top);
+    if (captureInitialPosition && _scrollToStartBtn?.scrollContainer === mainContent) {
+      _scrollToStartBtn.setInitialPosition(targetScrollTop);
+    }
+    mainContent.scrollTo({ top: targetScrollTop, behavior: 'smooth' });
   }
 }
 
@@ -663,6 +686,7 @@ async function _openPageEditor(pageNumber, viewer) {
   _selectedPage = pageNumber;
   _updateSelection(viewer, pageNumber);
   viewer.classList.add('editor-viewer--canvas-mode');
+  _scrollToStartBtn?.setEnabled(false);
   viewer.querySelector('#ed-page-editor').setAttribute('aria-hidden', 'false');
   _syncPageEditorHeader(viewer, pageNumber);
   _scrollToViewer(viewer);
@@ -873,11 +897,26 @@ async function _renderThumbnailsQueue(viewer, token) {
   if (!pdfDoc) return false;
   const numPages = pdfDoc.numPages;
 
-  const BATCH_SIZE = 2;
-  for (let i = 1; i <= numPages; i += BATCH_SIZE) {
+  // Progressive loading: for large PDFs (300+ pages), load first 100 immediately,
+  // then continue loading the rest with skeleton placeholders
+  const LARGE_PDF_THRESHOLD = 300;
+  const INITIAL_LOAD_COUNT = 100;
+  const BATCH_SIZE = 1;
+  const yieldForThumbnailWork = () => {
+    if (typeof requestIdleCallback === 'function') {
+      return new Promise((resolve) => requestIdleCallback(resolve));
+    }
+    return yieldToMain();
+  };
+
+  const isLargePdf = numPages >= LARGE_PDF_THRESHOLD;
+  const firstPhasePages = isLargePdf ? INITIAL_LOAD_COUNT : numPages;
+
+  // Phase 1: Load initial pages (100 for large PDFs, all for smaller PDFs)
+  for (let i = 1; i <= firstPhasePages; i += BATCH_SIZE) {
     if (token !== _renderToken) return false;
     const batch = [];
-    for (let p = i; p < i + BATCH_SIZE && p <= numPages; p += 1) {
+    for (let p = i; p < i + BATCH_SIZE && p <= firstPhasePages; p += 1) {
       batch.push(
         _renderPageThumbnail(p, viewer, token).catch(() => {
           const card = viewer.querySelector(`.editor-page-card[data-page-index="${p - 1}"]`);
@@ -889,8 +928,30 @@ async function _renderThumbnailsQueue(viewer, token) {
       );
     }
     await Promise.all(batch);
-    await yieldToMain();
+    await yieldForThumbnailWork();
   }
+
+  // Phase 2: For large PDFs, continue loading remaining pages in background
+  if (isLargePdf && firstPhasePages < numPages) {
+    for (let i = firstPhasePages + 1; i <= numPages; i += BATCH_SIZE) {
+      if (token !== _renderToken) return false;
+      const batch = [];
+      for (let p = i; p < i + BATCH_SIZE && p <= numPages; p += 1) {
+        batch.push(
+          _renderPageThumbnail(p, viewer, token).catch(() => {
+            const card = viewer.querySelector(`.editor-page-card[data-page-index="${p - 1}"]`);
+            const stage = card?.querySelector('.extractor-thumb-stage');
+            if (stage && !stage.querySelector('canvas, img')) {
+              stage.innerHTML = '<span class="extractor-empty-state">Preview failed</span>';
+            }
+          })
+        );
+      }
+      await Promise.all(batch);
+      await yieldForThumbnailWork();
+    }
+  }
+
   return token === _renderToken;
 }
 
@@ -942,12 +1003,26 @@ async function _loadPdfIntoViewer(container, file) {
   fileName.title = file.name;
   activeViewer.querySelector('.extractor-page-count').textContent =
     `${_pageCount} page${_pageCount === 1 ? '' : 's'} ready to edit`;
+  
+  // Build all page cards with skeleton placeholders
   _buildPageCards(activeViewer, _pages);
 
+  // Show the viewer immediately - don't wait for thumbnails
+  const viewerVisible = _showViewer(_activeContainer, color, token);
+  await viewerVisible;
+  _scrollToViewer(activeViewer, true);
+  
+  // Clear scan progress and show thumbnail
+  resetZoneContent(zone);
+  _showPdfThumbnail(zone, file, color, info.thumbnail);
+  _loadingToolId = null;
+
+  // Now start progressive thumbnail rendering in background
   _pdfLoadPromise = (_pdfDoc ? Promise.resolve(_pdfDoc) : loadPdfDocument(file))
     .then(async (doc) => {
       if (token !== _renderToken) return false;
       _pdfDoc = doc;
+      // For large PDFs (300+), first 100 pages load, then rest load in background
       return _renderThumbnailsQueue(activeViewer, token);
     })
     .catch((err) => {
@@ -970,24 +1045,8 @@ async function _loadPdfIntoViewer(container, file) {
       if (token === _renderToken) _pdfLoadPromise = null;
     });
 
-  const thumbnailsReady = await _pdfLoadPromise;
-  if (token !== _renderToken) return;
-  if (thumbnailsReady) {
-    const viewerVisible = _showViewer(_activeContainer, color, token);
-    await viewerVisible;
-    resetZoneContent(zone);
-    _showPdfThumbnail(zone, file, color, info.thumbnail);
-    _loadingToolId = null;
-    await viewerVisible;
-    _scrollToViewer(activeViewer);
-  } else {
-    const viewerVisible = _showViewer(_activeContainer, color, token);
-    await viewerVisible;
-    _loadingToolId = null;
-    showError(zone, 'Could not finish rendering the PDF pages.', tool?.id);
-    await viewerVisible;
-    _scrollToViewer(activeViewer);
-  }
+  // Start rendering in background, don't block
+  _pdfLoadPromise.catch(() => {});
 }
 
 function _defaultEditorState(viewer) {
@@ -2998,6 +3057,7 @@ function _backToGrid(viewer) {
   const pageNumber = _selectedPage;
   _saveCurrentPageEdit(viewer);
   viewer.classList.remove('editor-viewer--canvas-mode');
+  _scrollToStartBtn?.setEnabled(true);
   viewer.querySelector('#ed-page-editor').setAttribute('aria-hidden', 'true');
   const grid = viewer.querySelector('.editor-page-grid');
   if (grid) {

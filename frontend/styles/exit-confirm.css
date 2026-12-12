@@ -46,10 +46,7 @@
   border: 1px solid color-mix(in srgb, var(--ecf-accent) 38%, rgba(45, 85, 78, 0.45));
   border-radius: 16px;
   overflow: hidden;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.06),
-    0 24px 64px rgba(0, 0, 0, 0.62),
-    0 4px 16px rgba(0, 0, 0, 0.35);
+  box-shadow: none;
 
   animation: ecf-card-in 240ms var(--ease-out, cubic-bezier(0.16, 1, 0.3, 1)) both;
 }
@@ -209,12 +206,12 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   border-radius: 9px;
   padding: 9px 18px;
-  box-shadow: 0 1px 3px rgba(220, 38, 38, 0.32);
+  box-shadow: none;
 }
 
 .exit-confirm-quit:hover {
   background: #B91C1C;
-  box-shadow: 0 3px 10px rgba(220, 38, 38, 0.42);
+  box-shadow: none;
 }
 
 .exit-confirm-quit:focus-visible {
