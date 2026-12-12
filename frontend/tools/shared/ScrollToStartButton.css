@@ -13,11 +13,11 @@
 .scroll-to-start-btn {
   --scroll-btn-color: #E8924A;
   
-  position: absolute;
-  top: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 100;
+  position: fixed;
+  top: var(--scroll-btn-top, calc(var(--header-height, 0px) + 12px));
+  left: var(--scroll-btn-left, 50%);
+  transform: translateX(-50%) translateY(-8px);
+  z-index: 15;
   
   display: inline-flex;
   align-items: center;
@@ -66,6 +66,7 @@
   opacity: 1;
   pointer-events: auto;
   visibility: visible;
+  transform: translateX(-50%) translateY(0);
 }
 
 .scroll-to-start-btn svg {

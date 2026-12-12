@@ -625,6 +625,9 @@ body.has-split-viewer .features-strip {
 .split-page-card {
   position: relative;
   min-width: 0;
+  contain: layout paint;
+  content-visibility: auto;
+  contain-intrinsic-size: 420px 420px;
   background: var(--bg-card, #112C28);
   border: 1px solid color-mix(in srgb, var(--split-color, #E8924A) 16%, var(--border, #1A3D38));
   border-radius: 10px;

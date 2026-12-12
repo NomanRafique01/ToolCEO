@@ -11,6 +11,7 @@ import { showScanProgress, showProgress, updateProgress, showDownloadBlobCard, s
 import { buildConversionMeta } from '../../../../scripts/historyTracker.js';
 import { ensurePdfJs, loadPdfDocument, yieldToMain } from '../../../shared/pdfRenderer.js';
 import { closePdfPagePreview, openPdfPagePreview, isPreviewOpenFor } from '../../../shared/pdfPagePreview.js';
+import { ScrollToStartButton } from '../../../shared/ScrollToStartButton.js';
 
 const BACKEND = 'http://127.0.0.1:8765';
 const THUMBNAIL_SCALE = 1.5; // High definition scale for crisp page previews
@@ -23,6 +24,7 @@ let _deletedPages = new Set();
 let _renderToken = 0;
 let _activeContainer = null;
 let _loadingToolId = null;
+let _scrollToStartBtn = null;
 
 document.addEventListener('progress-cancelled', (event) => {
   if (!_loadingToolId || event.detail?.toolId !== _loadingToolId) return;
@@ -338,6 +340,21 @@ function _showViewer(container, token) {
     }
     cardView.classList.add('rotate-hidden');
     viewer.classList.add('rotate-viewer--visible');
+
+    const grid = viewer.querySelector('.rotate-grid');
+    if (grid && !_scrollToStartBtn) {
+      _scrollToStartBtn = new ScrollToStartButton(grid, {
+        accentColor: '#00E5C0',
+        scrollContainer: grid,
+        rowsBeforeShowing: 3,
+        debounceMs: 180,
+      });
+    } else if (_scrollToStartBtn) {
+      _scrollToStartBtn.setAccentColor('#00E5C0');
+      _scrollToStartBtn.resetInitialPosition();
+      _scrollToStartBtn.setEnabled(true);
+    }
+
     resolve();
   }, 300));
 }
@@ -354,6 +371,8 @@ function _closeViewer(container) {
   _pdfDoc = null;
   _rotations = [];
   _deletedPages.clear();
+  _scrollToStartBtn?.destroy();
+  _scrollToStartBtn = null;
   removeRotatePanel();
 
   viewer.classList.remove('rotate-viewer--visible');
@@ -561,7 +580,13 @@ async function _renderThumbnailsQueue(viewer, token) {
   // then continue loading the rest with skeleton placeholders
   const LARGE_PDF_THRESHOLD = 300;
   const INITIAL_LOAD_COUNT = 100;
-  const BATCH_SIZE = 2;
+  const BATCH_SIZE = 1;
+  const yieldForThumbnailWork = () => {
+    if (typeof requestIdleCallback === 'function') {
+      return new Promise((resolve) => requestIdleCallback(resolve));
+    }
+    return yieldToMain();
+  };
 
   const isLargePdf = numPages >= LARGE_PDF_THRESHOLD;
   const firstPhasePages = isLargePdf ? INITIAL_LOAD_COUNT : numPages;
@@ -582,7 +607,7 @@ async function _renderThumbnailsQueue(viewer, token) {
       );
     }
     await Promise.all(batch);
-    await yieldToMain();
+    await yieldForThumbnailWork();
   }
 
   // Phase 2: For large PDFs, continue loading remaining pages in background
@@ -602,7 +627,7 @@ async function _renderThumbnailsQueue(viewer, token) {
         );
       }
       await Promise.all(batch);
-      await yieldToMain();
+      await yieldForThumbnailWork();
     }
   }
 
@@ -615,7 +640,11 @@ function _scrollRotateViewerIntoView(viewer) {
 
   requestAnimationFrame(() => {
     const viewerTop = viewer.getBoundingClientRect().top + mainContent.scrollTop - 70;
-    mainContent.scrollTo({ top: Math.max(0, viewerTop), behavior: 'smooth' });
+    const targetScrollTop = Math.max(0, viewerTop);
+    if (_scrollToStartBtn?.scrollContainer === mainContent) {
+      _scrollToStartBtn.setInitialPosition(targetScrollTop);
+    }
+    mainContent.scrollTo({ top: targetScrollTop, behavior: 'smooth' });
   });
 }
 

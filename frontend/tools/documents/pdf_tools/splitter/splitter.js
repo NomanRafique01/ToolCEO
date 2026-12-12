@@ -441,7 +441,8 @@ function _showSplitViewer(container, color, token) {
     if (grid && !_scrollToStartBtn) {
       _scrollToStartBtn = new ScrollToStartButton(grid, {
         accentColor: color,
-        threshold: 150,
+        scrollContainer: document.getElementById('main-content') || document.documentElement,
+        rowsBeforeShowing: 3,
         debounceMs: 180
       });
     } else if (_scrollToStartBtn) {
@@ -854,7 +855,16 @@ async function _renderSplitThumbnailsQueue(viewer, token) {
   // then continue loading the rest with skeleton placeholders
   const LARGE_PDF_THRESHOLD = 300;
   const INITIAL_LOAD_COUNT = 100;
-  const BATCH_SIZE = 2;
+  // Keep thumbnail work out of the active scroll path. Rendering one page at
+  // a time and waiting for an idle slot lets input/scroll frames win priority.
+  const BATCH_SIZE = 1;
+
+  const yieldForThumbnailWork = () => {
+    if (typeof requestIdleCallback === 'function') {
+      return new Promise((resolve) => requestIdleCallback(resolve));
+    }
+    return yieldToMain();
+  };
 
   const isLargePdf = numPages >= LARGE_PDF_THRESHOLD;
   const firstPhasePages = isLargePdf ? INITIAL_LOAD_COUNT : numPages;
@@ -879,7 +889,7 @@ async function _renderSplitThumbnailsQueue(viewer, token) {
       );
     }
     await Promise.all(batch);
-    await yieldToMain();
+    await yieldForThumbnailWork();
   }
 
   // Phase 2: For large PDFs, continue loading remaining pages in background
@@ -903,7 +913,7 @@ async function _renderSplitThumbnailsQueue(viewer, token) {
         );
       }
       await Promise.all(batch);
-      await yieldToMain();
+      await yieldForThumbnailWork();
     }
   }
 
@@ -916,7 +926,9 @@ function _scrollSplitViewerIntoView(viewer) {
 
   requestAnimationFrame(() => {
     const viewerTop = viewer.getBoundingClientRect().top + mainContent.scrollTop - 70;
-    mainContent.scrollTo({ top: Math.max(0, viewerTop), behavior: 'smooth' });
+    const targetScrollTop = Math.max(0, viewerTop);
+    _scrollToStartBtn?.setInitialPosition(targetScrollTop);
+    mainContent.scrollTo({ top: targetScrollTop, behavior: 'smooth' });
   });
 }
 
