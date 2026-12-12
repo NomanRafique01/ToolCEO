@@ -1,217 +1,254 @@
 /**
  * frontend/tools/shared/ScrollToStartButton.js
  *
- * Reusable floating "scroll to start" button component.
- * Appears when user scrolls away from initial position, hides on scroll completion.
+ * Reusable viewport-fixed "scroll to start" button component.
+ * It appears after a downward scroll pauses and returns the active
+ * scroll container to the position it had when the component was created.
  */
 
 export class ScrollToStartButton {
   constructor(gridContainer, options = {}) {
     this.gridContainer = gridContainer;
     this.accentColor = options.accentColor || '#E8924A';
-    this.threshold = options.threshold || 150; // pixels scrolled before showing
-    this.debounceMs = options.debounceMs || 150;
-    
+    this.preferredScrollContainer = options.scrollContainer || null;
+    this.rowsBeforeShowing = options.rowsBeforeShowing ?? 3;
+    this.topGap = options.topGap ?? 12;
+    this.debounceMs = options.debounceMs || 180;
+
     this.initialScrollTop = null;
+    this.lastScrollTop = null;
+    this.lastScrollDirection = null;
     this.isVisible = false;
-    this.scrollTimeout = null;
+    this.isEnabled = true;
     this.isScrolling = false;
+    this.scrollTimeout = null;
+    this.returnTimeout = null;
     this.rafId = null;
-    
+
     this.button = null;
     this.scrollContainer = null;
     this.boundHandleScroll = this._handleScroll.bind(this);
     this.boundHandleClick = this._handleClick.bind(this);
-    
+    this.boundHandleResize = this._handleResize.bind(this);
+    this.boundHandleGridResize = this._handleGridResize.bind(this);
+    this.gridResizeObserver = null;
+
     this._init();
   }
 
   _init() {
-    // Find the actual scroll container (main-content or parent with overflow)
-    this.scrollContainer = this._findScrollContainer();
-    
-    // Create the button element
+    this.scrollContainer = this.preferredScrollContainer || this._findScrollContainer();
+
     this.button = document.createElement('button');
     this.button.className = 'scroll-to-start-btn';
     this.button.type = 'button';
     this.button.setAttribute('aria-label', 'Scroll to start');
     this.button.setAttribute('title', 'Back to start');
     this.button.style.setProperty('--scroll-btn-color', this.accentColor);
-    
-    // Upward chevron icon
     this.button.innerHTML = `
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <path d="m18 15-6-6-6 6"/>
       </svg>`;
-    
-    // Store initial scroll position
+
     this.initialScrollTop = this.scrollContainer ? this.scrollContainer.scrollTop : 0;
-    
-    // Append to grid container for relative positioning within grid
+    this.lastScrollTop = this.initialScrollTop;
+
+    // Portal to the document root so fixed positioning is never scoped to
+    // the grid's scroll, overflow, or transform context.
     if (this.gridContainer) {
-      // Ensure grid has position relative for absolute child
-      const position = window.getComputedStyle(this.gridContainer).position;
-      if (position === 'static') {
-        this.gridContainer.style.position = 'relative';
+      (document.body || document.documentElement).appendChild(this.button);
+      this._updateViewportPosition();
+      if (typeof ResizeObserver === 'function') {
+        this.gridResizeObserver = new ResizeObserver(this.boundHandleGridResize);
+        this.gridResizeObserver.observe(this.gridContainer);
       }
-      
-      // Insert as first child so it floats above grid content
-      this.gridContainer.insertBefore(this.button, this.gridContainer.firstChild);
     }
-    
-    // Attach listeners
+
     if (this.scrollContainer) {
       this.scrollContainer.addEventListener('scroll', this.boundHandleScroll, { passive: true });
     }
+    window.addEventListener('resize', this.boundHandleResize, { passive: true });
     this.button.addEventListener('click', this.boundHandleClick);
   }
 
   _findScrollContainer() {
-    // Check if grid itself scrolls
     if (this.gridContainer && this._isScrollable(this.gridContainer)) {
       return this.gridContainer;
     }
-    
-    // Check parent elements
+
     let parent = this.gridContainer?.parentElement;
     while (parent && parent !== document.body) {
-      if (this._isScrollable(parent)) {
-        return parent;
-      }
+      if (this._isScrollable(parent)) return parent;
       parent = parent.parentElement;
     }
-    
-    // Fall back to main-content or document element
+
     return document.getElementById('main-content') || document.documentElement;
   }
 
   _isScrollable(element) {
     if (!element) return false;
     const style = window.getComputedStyle(element);
-    const overflowY = style.overflowY;
-    return (overflowY === 'scroll' || overflowY === 'auto') && element.scrollHeight > element.clientHeight;
+    return (style.overflowY === 'scroll' || style.overflowY === 'auto')
+      && element.scrollHeight > element.clientHeight;
+  }
+
+  _updateViewportPosition() {
+    if (!this.button) return;
+
+    const rootStyle = window.getComputedStyle(document.documentElement);
+    const cssHeaderHeight = parseFloat(rootStyle.getPropertyValue('--header-height')) || 0;
+    const headerBottom = document.getElementById('topbar')?.getBoundingClientRect().bottom || cssHeaderHeight;
+    const gridRect = this.gridContainer?.getBoundingClientRect();
+    const gridCenter = gridRect?.width ? gridRect.left + (gridRect.width / 2) : null;
+
+    this.button.style.setProperty('--scroll-btn-top', `${headerBottom + this.topGap}px`);
+    if (gridCenter !== null) {
+      this.button.style.setProperty('--scroll-btn-left', `${gridCenter}px`);
+    }
+  }
+
+  _handleResize() {
+    this._updateViewportPosition();
+    if (!this.isScrolling) this._checkScrollPosition();
+  }
+
+  _handleGridResize() {
+    this._updateViewportPosition();
+    if (!this.isScrolling) this._checkScrollPosition();
+  }
+
+  _measureRowHeight() {
+    const firstGridItem = this.gridContainer?.firstElementChild;
+    if (!firstGridItem) return 0;
+
+    const itemHeight = firstGridItem.getBoundingClientRect().height || firstGridItem.offsetHeight;
+    const gridStyle = window.getComputedStyle(this.gridContainer);
+    const rowGap = parseFloat(gridStyle.rowGap) || 0;
+    return itemHeight + rowGap;
+  }
+
+  _getScrollThreshold() {
+    const rowHeight = this._measureRowHeight();
+    return rowHeight > 0 ? rowHeight * this.rowsBeforeShowing : Infinity;
   }
 
   _handleScroll() {
-    // Hide button while actively scrolling (smooth scroll performance)
+    if (!this.isEnabled) return;
+
+    const currentScroll = this.scrollContainer?.scrollTop ?? 0;
+    if (this.lastScrollTop !== null && currentScroll !== this.lastScrollTop) {
+      this.lastScrollDirection = currentScroll > this.lastScrollTop ? 'down' : 'up';
+    }
+    this.lastScrollTop = currentScroll;
+
+    // Keep scroll handling passive and cheap: hide once, then only debounce.
     if (!this.isScrolling) {
       this.isScrolling = true;
       this._hideButton();
     }
-    
-    // Clear existing timeout
-    if (this.scrollTimeout) {
-      clearTimeout(this.scrollTimeout);
-    }
-    
-    // Debounce: show button after scroll stops
+
+    if (this.scrollTimeout) clearTimeout(this.scrollTimeout);
     this.scrollTimeout = setTimeout(() => {
+      this.scrollTimeout = null;
       this.isScrolling = false;
       this._checkScrollPosition();
     }, this.debounceMs);
   }
 
   _checkScrollPosition() {
-    if (!this.scrollContainer) return;
-    
+    if (!this.isEnabled || !this.scrollContainer || this.initialScrollTop === null || this.isScrolling) return;
+
     const currentScroll = this.scrollContainer.scrollTop;
-    const scrolledAway = Math.abs(currentScroll - this.initialScrollTop) > this.threshold;
-    
-    if (scrolledAway && !this.isScrolling) {
-      this._showButton();
-    } else {
-      this._hideButton();
-    }
+    const pastRowThreshold = currentScroll - this.initialScrollTop >= this._getScrollThreshold();
+    if (pastRowThreshold) this._showButton();
+    else this._hideButton();
   }
 
   _showButton() {
-    if (this.isVisible || !this.button) return;
+    if (!this.isEnabled || this.isVisible || !this.button) return;
     this.isVisible = true;
-    
-    // Use RAF for smooth animation
+
     if (this.rafId) cancelAnimationFrame(this.rafId);
     this.rafId = requestAnimationFrame(() => {
-      this.button.classList.add('is-visible');
+      this.rafId = null;
+      this.button?.classList.add('is-visible');
     });
   }
 
   _hideButton() {
     if (!this.isVisible || !this.button) return;
     this.isVisible = false;
-    
-    // Use RAF for smooth animation
+
     if (this.rafId) cancelAnimationFrame(this.rafId);
     this.rafId = requestAnimationFrame(() => {
-      this.button.classList.remove('is-visible');
+      this.rafId = null;
+      this.button?.classList.remove('is-visible');
     });
   }
 
   _handleClick() {
     if (!this.scrollContainer) return;
-    
-    // Smooth scroll back to initial position
+
     this.scrollContainer.scrollTo({
       top: this.initialScrollTop,
       behavior: 'smooth'
     });
-    
-    // Hide button immediately on click
     this._hideButton();
-    
-    // Keep button hidden after scroll animation completes
-    setTimeout(() => {
-      if (this.scrollContainer && Math.abs(this.scrollContainer.scrollTop - this.initialScrollTop) < 10) {
-        this._hideButton();
-      }
-    }, 600); // Allow time for smooth scroll animation
+
+    if (this.returnTimeout) clearTimeout(this.returnTimeout);
+    this.returnTimeout = setTimeout(() => {
+      this.returnTimeout = null;
+      this._checkScrollPosition();
+    }, this.debounceMs + 500);
   }
 
-  /**
-   * Update the accent color dynamically
-   */
   setAccentColor(color) {
     this.accentColor = color;
-    if (this.button) {
-      this.button.style.setProperty('--scroll-btn-color', color);
-    }
+    this.button?.style.setProperty('--scroll-btn-color', color);
   }
 
-  /**
-   * Reset initial scroll position (call when content reloads)
-   */
-  resetInitialPosition() {
-    if (this.scrollContainer) {
-      this.initialScrollTop = this.scrollContainer.scrollTop || 0;
+  setEnabled(enabled) {
+    this.isEnabled = Boolean(enabled);
+    if (!this.isEnabled) {
+      if (this.scrollTimeout) clearTimeout(this.scrollTimeout);
+      this.scrollTimeout = null;
+      this.isScrolling = false;
       this._hideButton();
     }
   }
 
-  /**
-   * Clean up listeners and remove button
-   */
+  resetInitialPosition() {
+    this.setInitialPosition(this.scrollContainer?.scrollTop || 0);
+  }
+
+  setInitialPosition(scrollTop) {
+    if (!this.scrollContainer) return;
+
+    this.initialScrollTop = Math.max(0, Number(scrollTop) || 0);
+    this.lastScrollTop = this.scrollContainer.scrollTop || 0;
+    this.lastScrollDirection = null;
+    this._hideButton();
+    this._updateViewportPosition();
+  }
+
   destroy() {
-    if (this.scrollTimeout) {
-      clearTimeout(this.scrollTimeout);
-      this.scrollTimeout = null;
-    }
-    
-    if (this.rafId) {
-      cancelAnimationFrame(this.rafId);
-      this.rafId = null;
-    }
-    
-    if (this.scrollContainer && this.boundHandleScroll) {
-      this.scrollContainer.removeEventListener('scroll', this.boundHandleScroll);
-    }
-    
-    if (this.button) {
-      this.button.removeEventListener('click', this.boundHandleClick);
-      this.button.remove();
-      this.button = null;
-    }
-    
+    if (this.scrollTimeout) clearTimeout(this.scrollTimeout);
+    if (this.returnTimeout) clearTimeout(this.returnTimeout);
+    if (this.rafId) cancelAnimationFrame(this.rafId);
+
+    this.scrollContainer?.removeEventListener('scroll', this.boundHandleScroll);
+    window.removeEventListener('resize', this.boundHandleResize);
+    this.gridResizeObserver?.disconnect();
+    this.button?.removeEventListener('click', this.boundHandleClick);
+    this.button?.remove();
+
     this.gridContainer = null;
     this.scrollContainer = null;
+    this.button = null;
+    this.isEnabled = false;
+    this.scrollTimeout = null;
+    this.returnTimeout = null;
+    this.rafId = null;
     this.isVisible = false;
   }
 }

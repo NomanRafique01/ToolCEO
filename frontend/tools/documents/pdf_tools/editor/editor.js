@@ -18,6 +18,7 @@ import {
 import { ensurePdfJs, loadPdfDocument, getOfflinePdfInfo, yieldToMain } from '../../../shared/pdfRenderer.js';
 import { showConfirmModal } from '../../../shared/confirmModal.js';
 import { closePdfPagePreview, openPdfPagePreview, isPreviewOpenFor } from '../../../shared/pdfPagePreview.js';
+import { ScrollToStartButton } from '../../../shared/ScrollToStartButton.js';
 import {
   Canvas as FabricCanvas,
   Circle,
@@ -130,6 +131,7 @@ let _pdfLoadPromise = null;
 let _renderToken = 0;
 let _pageInitToken = 0;
 let _loadingToolId = null;
+let _scrollToStartBtn = null;
 
 document.addEventListener('progress-cancelled', (event) => {
   if (!_loadingToolId || event.detail?.toolId !== _loadingToolId) return;
@@ -586,6 +588,21 @@ function _showViewer(container, color, token) {
     }
     cardView.classList.add('extractor-hidden');
     viewer.classList.add('extractor-viewer--visible');
+
+    const grid = viewer.querySelector('.editor-page-grid');
+    if (grid && !_scrollToStartBtn) {
+      _scrollToStartBtn = new ScrollToStartButton(grid, {
+        accentColor: color,
+        scrollContainer: document.getElementById('main-content') || document.documentElement,
+        rowsBeforeShowing: 3,
+        debounceMs: 180,
+      });
+    } else if (_scrollToStartBtn) {
+      _scrollToStartBtn.setAccentColor(color);
+      _scrollToStartBtn.resetInitialPosition();
+      _scrollToStartBtn.setEnabled(true);
+    }
+
     resolve();
   }, 300));
 }
@@ -596,6 +613,8 @@ function _closeViewer(container) {
 
   document.body.classList.remove('has-extractor-viewer', 'has-editor-viewer');
   closePdfPagePreview(true);
+  _scrollToStartBtn?.destroy();
+  _scrollToStartBtn = null;
   viewer.classList.remove('extractor-viewer--visible', 'editor-viewer--canvas-mode');
   cardView.classList.remove('extractor-hidden');
   requestAnimationFrame(() => {
@@ -604,11 +623,15 @@ function _closeViewer(container) {
   });
 }
 
-function _scrollToViewer(viewer) {
+function _scrollToViewer(viewer, captureInitialPosition = false) {
   const mainContent = document.getElementById('main-content');
   if (mainContent && viewer) {
     const top = viewer.getBoundingClientRect().top + mainContent.scrollTop - 70;
-    mainContent.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+    const targetScrollTop = Math.max(0, top);
+    if (captureInitialPosition && _scrollToStartBtn?.scrollContainer === mainContent) {
+      _scrollToStartBtn.setInitialPosition(targetScrollTop);
+    }
+    mainContent.scrollTo({ top: targetScrollTop, behavior: 'smooth' });
   }
 }
 
@@ -663,6 +686,7 @@ async function _openPageEditor(pageNumber, viewer) {
   _selectedPage = pageNumber;
   _updateSelection(viewer, pageNumber);
   viewer.classList.add('editor-viewer--canvas-mode');
+  _scrollToStartBtn?.setEnabled(false);
   viewer.querySelector('#ed-page-editor').setAttribute('aria-hidden', 'false');
   _syncPageEditorHeader(viewer, pageNumber);
   _scrollToViewer(viewer);
@@ -877,7 +901,13 @@ async function _renderThumbnailsQueue(viewer, token) {
   // then continue loading the rest with skeleton placeholders
   const LARGE_PDF_THRESHOLD = 300;
   const INITIAL_LOAD_COUNT = 100;
-  const BATCH_SIZE = 2;
+  const BATCH_SIZE = 1;
+  const yieldForThumbnailWork = () => {
+    if (typeof requestIdleCallback === 'function') {
+      return new Promise((resolve) => requestIdleCallback(resolve));
+    }
+    return yieldToMain();
+  };
 
   const isLargePdf = numPages >= LARGE_PDF_THRESHOLD;
   const firstPhasePages = isLargePdf ? INITIAL_LOAD_COUNT : numPages;
@@ -898,7 +928,7 @@ async function _renderThumbnailsQueue(viewer, token) {
       );
     }
     await Promise.all(batch);
-    await yieldToMain();
+    await yieldForThumbnailWork();
   }
 
   // Phase 2: For large PDFs, continue loading remaining pages in background
@@ -918,7 +948,7 @@ async function _renderThumbnailsQueue(viewer, token) {
         );
       }
       await Promise.all(batch);
-      await yieldToMain();
+      await yieldForThumbnailWork();
     }
   }
 
@@ -980,7 +1010,7 @@ async function _loadPdfIntoViewer(container, file) {
   // Show the viewer immediately - don't wait for thumbnails
   const viewerVisible = _showViewer(_activeContainer, color, token);
   await viewerVisible;
-  _scrollToViewer(activeViewer);
+  _scrollToViewer(activeViewer, true);
   
   // Clear scan progress and show thumbnail
   resetZoneContent(zone);
@@ -3027,6 +3057,7 @@ function _backToGrid(viewer) {
   const pageNumber = _selectedPage;
   _saveCurrentPageEdit(viewer);
   viewer.classList.remove('editor-viewer--canvas-mode');
+  _scrollToStartBtn?.setEnabled(true);
   viewer.querySelector('#ed-page-editor').setAttribute('aria-hidden', 'true');
   const grid = viewer.querySelector('.editor-page-grid');
   if (grid) {
