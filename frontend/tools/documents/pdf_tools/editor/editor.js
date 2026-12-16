@@ -590,7 +590,7 @@ function _showViewer(container, color, token) {
     viewer.classList.add('extractor-viewer--visible');
 
     const grid = viewer.querySelector('.editor-page-grid');
-    if (grid && !_scrollToStartBtn) {
+    if (grid && (!_scrollToStartBtn || _scrollToStartBtn.isDestroyed)) {
       _scrollToStartBtn = new ScrollToStartButton(grid, {
         accentColor: color,
         scrollContainer: document.getElementById('main-content') || document.documentElement,
