@@ -2,12 +2,17 @@
  * frontend/tools/shared/ScrollToStartButton.js
  *
  * Reusable viewport-fixed "scroll to start" button component.
- * It appears after a downward scroll pauses and returns the active
- * scroll container to the position it had when the component was created.
+ * It appears after scrolling pauses beyond the dynamic row threshold and
+ * returns the active scroll container to its stored opening position.
  */
+
+let activeInstance = null;
 
 export class ScrollToStartButton {
   constructor(gridContainer, options = {}) {
+    activeInstance?.destroy();
+    activeInstance = this;
+
     this.gridContainer = gridContainer;
     this.accentColor = options.accentColor || '#E8924A';
     this.preferredScrollContainer = options.scrollContainer || null;
@@ -20,6 +25,7 @@ export class ScrollToStartButton {
     this.lastScrollDirection = null;
     this.isVisible = false;
     this.isEnabled = true;
+    this.isDestroyed = false;
     this.isScrolling = false;
     this.scrollTimeout = null;
     this.returnTimeout = null;
@@ -232,6 +238,8 @@ export class ScrollToStartButton {
   }
 
   destroy() {
+    if (this.isDestroyed) return;
+
     if (this.scrollTimeout) clearTimeout(this.scrollTimeout);
     if (this.returnTimeout) clearTimeout(this.returnTimeout);
     if (this.rafId) cancelAnimationFrame(this.rafId);
@@ -250,5 +258,7 @@ export class ScrollToStartButton {
     this.returnTimeout = null;
     this.rafId = null;
     this.isVisible = false;
+    this.isDestroyed = true;
+    if (activeInstance === this) activeInstance = null;
   }
 }
