@@ -48,29 +48,13 @@ function _baseName(filename) {
   return String(filename || 'document').replace(/\.[^.]+$/, '');
 }
 
-function _fallbackPdfIcon(color) {
-  return `<svg class="dz-pdf-thumb-icon" viewBox="0 0 90 116" xmlns="http://www.w3.org/2000/svg">
-    <rect x="0" y="0" width="90" height="116" fill="#ffffff"/>
-    <polygon points="62,0 90,28 62,28" fill="#e0e0e0"/>
-    <polyline points="62,0 62,28 90,28" fill="none" stroke="#cccccc" stroke-width="1"/>
-    <rect x="0" y="42" width="90" height="26" fill="${color}"/>
-    <text x="45" y="60" font-family="Arial,sans-serif" font-size="14" font-weight="bold"
-          fill="#ffffff" text-anchor="middle" dominant-baseline="middle">PDF</text>
-    <line x1="12" y1="80" x2="78" y2="80" stroke="#dddddd" stroke-width="2" stroke-linecap="round"/>
-    <line x1="12" y1="89" x2="78" y2="89" stroke="#dddddd" stroke-width="2" stroke-linecap="round"/>
-    <line x1="12" y1="98" x2="55" y2="98" stroke="#dddddd" stroke-width="2" stroke-linecap="round"/>
-  </svg>`;
-}
-
 function _showRotateDropzoneThumbnail(file, color, dataUri = null) {
   const zone = document.getElementById('drop-zone');
-  if (!zone || !file) return;
+  if (!zone || !file || !dataUri || _selectedFile !== file) return;
 
   removeRotatePanel();
 
-  const thumbContent = dataUri
-    ? `<img class="dz-pdf-thumb-img" src="${dataUri}" alt="PDF preview" draggable="false" />`
-    : _fallbackPdfIcon(color);
+  const thumbContent = `<img class="dz-pdf-thumb-img" src="${dataUri}" alt="PDF preview" draggable="false" />`;
 
   const wrap = document.createElement('div');
   wrap.className = 'dz-pdf-thumb-wrap dz-rotate-thumb-wrap';
@@ -342,10 +326,9 @@ function _showViewer(container, token) {
     viewer.classList.add('rotate-viewer--visible');
 
     const grid = viewer.querySelector('.rotate-grid');
-    if (grid && !_scrollToStartBtn) {
+    if (grid && (!_scrollToStartBtn || _scrollToStartBtn.isDestroyed)) {
       _scrollToStartBtn = new ScrollToStartButton(grid, {
         accentColor: '#00E5C0',
-        scrollContainer: grid,
         rowsBeforeShowing: 3,
         debounceMs: 180,
       });
@@ -571,7 +554,7 @@ async function _renderPage(pdfDoc, pageNumber, viewer, token) {
 
 }
 
-async function _renderThumbnailsQueue(viewer, token) {
+async function _renderThumbnailsQueue(viewer, token, startPage = 1) {
   const pdfDoc = _pdfDoc;
   if (!pdfDoc) return false;
   const numPages = pdfDoc.numPages;
@@ -592,7 +575,7 @@ async function _renderThumbnailsQueue(viewer, token) {
   const firstPhasePages = isLargePdf ? INITIAL_LOAD_COUNT : numPages;
 
   // Phase 1: Load initial pages (100 for large PDFs, all for smaller PDFs)
-  for (let i = 1; i <= firstPhasePages; i += BATCH_SIZE) {
+  for (let i = Math.max(1, startPage); i <= firstPhasePages; i += BATCH_SIZE) {
     if (token !== _renderToken) return false;
     const batch = [];
     for (let p = i; p < i + BATCH_SIZE && p <= firstPhasePages; p += 1) {
@@ -694,19 +677,26 @@ async function _loadPdfIntoViewer(container, file) {
     await viewerVisible;
     _scrollRotateViewerIntoView(viewer);
     
-    // Clear scan progress and show thumbnail
+    // Render page 1 before creating the drop-zone thumbnail. The thumbnail must
+    // always come from the PDF canvas, never from a generic SVG placeholder.
+    await _renderPage(pdfDoc, 1, viewer, token);
+    if (token !== _renderToken || _selectedFile !== file) return;
+
     const firstPageCanvas = viewer.querySelector('.rotate-page-card[data-page-index="0"] .rotate-thumb-stage canvas');
-    resetZoneContent(zone);
-    _showRotateDropzoneThumbnail(
-      file,
-      color,
-      firstPageCanvas ? firstPageCanvas.toDataURL('image/jpeg', 0.95) : null,
-    );
+    if (firstPageCanvas) {
+      resetZoneContent(zone);
+      _showRotateDropzoneThumbnail(
+        file,
+        color,
+        firstPageCanvas.toDataURL('image/jpeg', 0.95),
+      );
+    }
     _loadingToolId = null;
     
     // Now start progressive thumbnail rendering in background
     // For large PDFs (300+), first 100 pages load, then viewer shows, then rest load
-    await _renderThumbnailsQueue(viewer, token);
+    await _renderThumbnailsQueue(viewer, token, 2);
+    if (token !== _renderToken || _selectedFile !== file) return;
     
     // Update thumbnail after first page renders
     const updatedCanvas = viewer.querySelector('.rotate-page-card[data-page-index="0"] .rotate-thumb-stage canvas');

@@ -438,7 +438,7 @@ function _showSplitViewer(container, color, token) {
     
     // Initialize scroll-to-start button for the grid
     const grid = viewer.querySelector('.split-grid');
-    if (grid && !_scrollToStartBtn) {
+    if (grid && (!_scrollToStartBtn || _scrollToStartBtn.isDestroyed)) {
       _scrollToStartBtn = new ScrollToStartButton(grid, {
         accentColor: color,
         scrollContainer: document.getElementById('main-content') || document.documentElement,

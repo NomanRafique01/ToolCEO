@@ -1349,9 +1349,9 @@ function computeInitialWindowBounds() {
   const display = screen.getDisplayNearestPoint(cursorPoint);
   const { workArea } = display;
 
-  // Define minimum dimensions
-  const minWidth = 1000;
-  const minHeight = 650;
+  // Define minimum dimensions (clamped so small or high-DPI screens never overflow)
+  const minWidth = Math.min(1000, workArea.width);
+  const minHeight = Math.min(650, workArea.height);
 
   // Compute size as proportion of work area (scales to any screen size)
   // Uses 78% of width and 96% of height as proportions
@@ -1372,9 +1372,9 @@ function computeInitialWindowBounds() {
   width = Math.min(width, workArea.width);
   height = Math.min(height, workArea.height);
 
-  // Center the window
-  const x = workArea.x + Math.round((workArea.width - width) / 2);
-  const y = workArea.y + Math.round((workArea.height - height) / 2);
+  // Attach cleanly to the top-left corner of the active display's work area
+  const x = workArea.x;
+  const y = workArea.y;
 
   return { x, y, width, height, minWidth, minHeight };
 }
