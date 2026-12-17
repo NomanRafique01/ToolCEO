@@ -42,15 +42,21 @@ let _isSilentUpdateCheck = false;
 let _autoStartDownloadOnAvailable = false;
 let _hasCheckedWithUpdater = false;
 let _isDownloadingUpdate = false;
+let _isUpdatePaused = false;
+let _lastTransferredBytes = 0;
+let _lastTotalBytes = 0;
+let _lastPercent = 0;
 let _updateCancellationToken = null;
 let _updateMonitorTimer = null;
 let _lastDownloadProgressAt = 0;
 let _disconnectDetectedAt = 0;
 let _updaterState = {
-  status: 'idle', // 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'aborted' | 'offline-available' | 'offline' | 'error'
+  status: 'idle', // 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'paused' | 'downloaded' | 'aborted' | 'offline-available' | 'offline' | 'error'
   currentVersion: app.getVersion(),
   availableVersion: null,
   percent: 0,
+  transferred: 0,
+  total: 0,
   bytesPerSecond: 0,
   offline: false,
   connectionLost: false,
@@ -128,22 +134,24 @@ function _sendUpdaterEvent(patch) {
   }
 }
 
-function _abortAppUpdateDownload(reasonMessage) {
-  _stopUpdateMonitor();
+function _pauseAppUpdateDownload() {
   _isDownloadingUpdate = false;
+  _isUpdatePaused = true;
   const token = _updateCancellationToken;
   _updateCancellationToken = null;
   if (token) {
     try { token.cancel(); } catch (_) {}
   }
   _sendUpdaterEvent({
-    status: 'aborted',
+    status: 'paused',
     availableVersion: _updaterState.availableVersion,
-    percent: 0,
+    percent: _lastPercent,
+    transferred: _lastTransferredBytes,
+    total: _lastTotalBytes,
     bytesPerSecond: 0,
-    offline: !net.isOnline(),
-    connectionLost: false,
-    error: reasonMessage || 'Internet connection lost. Update download was stopped.',
+    offline: true,
+    connectionLost: true,
+    error: null,
   });
 }
 
@@ -154,7 +162,7 @@ function _startUpdateMonitor() {
   let checking = false;
 
   _updateMonitorTimer = setInterval(async () => {
-    if (!_isDownloadingUpdate) {
+    if (!_isDownloadingUpdate && !_isUpdatePaused) {
       _stopUpdateMonitor();
       return;
     }
@@ -162,7 +170,7 @@ function _startUpdateMonitor() {
     checking = true;
     try {
       const msSinceProgress = Date.now() - _lastDownloadProgressAt;
-      if (net.isOnline() && msSinceProgress < 4000) {
+      if (_isDownloadingUpdate && net.isOnline() && msSinceProgress < 4000) {
         if (_disconnectDetectedAt !== 0) {
           _disconnectDetectedAt = 0;
           _sendUpdaterEvent({ connectionLost: false, offline: false });
@@ -171,13 +179,14 @@ function _startUpdateMonitor() {
       }
 
       const online = await _isAppOnline();
-      if (!_isDownloadingUpdate) return;
+      if (!_isDownloadingUpdate && !_isUpdatePaused) return;
 
       if (online) {
-        if (_disconnectDetectedAt !== 0) {
+        if (_disconnectDetectedAt !== 0 || _isUpdatePaused) {
           _disconnectDetectedAt = 0;
+          _isUpdatePaused = false;
           _sendUpdaterEvent({ connectionLost: false, offline: false });
-          // If the underlying download promise dropped on socket disconnect, resume it
+          // If the underlying download promise dropped or was paused on disconnect, resume automatically
           if (!autoUpdater.downloadPromise) {
             _startAppUpdateDownload().catch(() => {});
           }
@@ -185,11 +194,15 @@ function _startUpdateMonitor() {
         return;
       }
 
+      if (_isUpdatePaused) {
+        return;
+      }
+
       if (_disconnectDetectedAt === 0) {
         _disconnectDetectedAt = Date.now();
         _sendUpdaterEvent({ connectionLost: true, offline: true });
       } else if (Date.now() - _disconnectDetectedAt >= UPDATE_DISCONNECT_ABORT_MS) {
-        _abortAppUpdateDownload('Internet connection lost for more than 12 seconds. Update download stopped.');
+        _pauseAppUpdateDownload();
       }
     } finally {
       checking = false;
@@ -247,11 +260,14 @@ async function _startAppUpdateDownload() {
     const token = new CancellationToken();
     _updateCancellationToken = token;
     _isDownloadingUpdate = true;
+    _isUpdatePaused = false;
     _startUpdateMonitor();
 
     _sendUpdaterEvent({
       status: 'downloading',
-      percent: 0,
+      percent: _lastPercent,
+      transferred: _lastTransferredBytes,
+      total: _lastTotalBytes,
       bytesPerSecond: 0,
       offline: false,
       connectionLost: false,
@@ -346,14 +362,18 @@ function _initAutoUpdater() {
 
   autoUpdater.on('download-progress', (progress) => {
     _lastDownloadProgressAt = Date.now();
+    _isUpdatePaused = false;
     if (_disconnectDetectedAt !== 0) {
       _disconnectDetectedAt = 0;
     }
+    _lastPercent = Math.max(_lastPercent, progress?.percent || 0);
+    _lastTransferredBytes = Math.max(_lastTransferredBytes, progress?.transferred || 0);
+    _lastTotalBytes = progress?.total || _lastTotalBytes;
     _sendUpdaterEvent({
       status: 'downloading',
-      percent: progress?.percent || 0,
-      transferred: progress?.transferred || 0,
-      total: progress?.total || 0,
+      percent: _lastPercent,
+      transferred: _lastTransferredBytes,
+      total: _lastTotalBytes,
       bytesPerSecond: progress?.bytesPerSecond || 0,
       offline: false,
       connectionLost: false,
@@ -364,6 +384,10 @@ function _initAutoUpdater() {
   autoUpdater.on('update-downloaded', (info) => {
     _stopUpdateMonitor();
     _isDownloadingUpdate = false;
+    _isUpdatePaused = false;
+    _lastTransferredBytes = 0;
+    _lastTotalBytes = 0;
+    _lastPercent = 0;
     _updateCancellationToken = null;
     _writeUpdaterCache(null);
     _sendUpdaterEvent({
