@@ -25,6 +25,7 @@ import { setBreadcrumb } from './navigation.js';
 import { getOfflinePdfInfo } from '../tools/shared/pdfRenderer.js';
 import { getArchiveFileIconSvg, getArchiveFormatLabel } from '../tools/shared/archiveIcon.js';
 import { getToolFamily, getToolFamilyColor } from './toolFamily.js';
+import { buildAudioThumbSvg } from './audio.js';
 
 // Cache for generated data URLs to avoid re-rendering
 const THUMB_CACHE = new Map();
@@ -260,6 +261,10 @@ export function getDropZoneDocThumbSvg(format, color) {
   if (fmt.length >= 5) fontSize = 10;
   else if (fmt.length <= 3) fontSize = 13;
 
+  if (['MP3', 'WAV', 'FLAC', 'AAC', 'OGG', 'WMA', 'M4A', 'OPUS', 'AUDIO'].includes(fmt)) {
+    return buildAudioThumbSvg(fmt, safeColor, 'win-doc-thumb-icon');
+  }
+
   let contentGraphics = '';
   if (['CSV', 'XLS', 'XLSX', 'ODS'].includes(fmt)) {
     // Spreadsheet / table grid lines (matching drop zone)
@@ -276,18 +281,6 @@ export function getDropZoneDocThumbSvg(format, color) {
       <rect x="12" y="80" width="40" height="28" rx="2" fill="none" stroke="#dddddd" stroke-width="1.5"/>
       <line x1="12" y1="89" x2="52" y2="89" stroke="#eeeeee" stroke-width="1"/>
       <line x1="22" y1="80" x2="22" y2="108" stroke="#eeeeee" stroke-width="1"/>
-    `;
-  } else if (['MP3', 'WAV', 'FLAC', 'AAC', 'OGG', 'WMA', 'M4A', 'AUDIO'].includes(fmt)) {
-    // Audio waveform bars
-    contentGraphics = `
-      <line x1="16" y1="92" x2="16" y2="98" stroke="#cccccc" stroke-width="2" stroke-linecap="round"/>
-      <line x1="24" y1="85" x2="24" y2="105" stroke="#cccccc" stroke-width="2" stroke-linecap="round"/>
-      <line x1="32" y1="80" x2="32" y2="110" stroke="#cccccc" stroke-width="2" stroke-linecap="round"/>
-      <line x1="40" y1="88" x2="40" y2="102" stroke="#cccccc" stroke-width="2" stroke-linecap="round"/>
-      <line x1="48" y1="78" x2="48" y2="112" stroke="#cccccc" stroke-width="2" stroke-linecap="round"/>
-      <line x1="56" y1="84" x2="56" y2="106" stroke="#cccccc" stroke-width="2" stroke-linecap="round"/>
-      <line x1="64" y1="89" x2="64" y2="101" stroke="#cccccc" stroke-width="2" stroke-linecap="round"/>
-      <line x1="72" y1="93" x2="72" y2="97" stroke="#cccccc" stroke-width="2" stroke-linecap="round"/>
     `;
   } else if (['MP4', 'WEBM', 'MKV', 'AVI', 'MOV', 'FLV', 'VIDEO'].includes(fmt)) {
     // Video play box
