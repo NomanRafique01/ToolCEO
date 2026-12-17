@@ -44,6 +44,13 @@ export const AUDIO_TOOL_IDS = new Set([
   'audio-mp3-to-m4a',
   'audio-mp3-to-opus',
   'audio-mp3-to-wma',
+  'audio-wav-to-mp3',
+  'audio-wav-to-flac',
+  'audio-wav-to-aac',
+  'audio-wav-to-ogg',
+  'audio-wav-to-m4a',
+  'audio-wav-to-opus',
+  'audio-wav-to-wma',
 ]);
 
 let _audioFile     = null;
