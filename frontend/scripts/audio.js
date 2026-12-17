@@ -173,6 +173,12 @@ const AUDIO_CONVERSIONS = {
       label: 'MP3 to FLAC',
       desc: 'Free Lossless Audio Codec',
     },
+    {
+      id: 'audio-mp3-to-aac',
+      target: 'aac',
+      label: 'MP3 to AAC',
+      desc: 'Advanced Audio Coding stream',
+    },
   ],
 };
 
