@@ -248,6 +248,50 @@ const AUDIO_CONVERSIONS = {
       desc: 'Windows Media Audio format',
     },
   ],
+  flac: [
+    {
+      id: 'audio-flac-to-mp3',
+      target: 'mp3',
+      label: 'FLAC to MP3',
+      desc: 'MPEG Audio Layer III',
+    },
+    {
+      id: 'audio-flac-to-wav',
+      target: 'wav',
+      label: 'FLAC to WAV',
+      desc: 'Uncompressed lossless Waveform audio',
+    },
+    {
+      id: 'audio-flac-to-aac',
+      target: 'aac',
+      label: 'FLAC to AAC',
+      desc: 'Advanced Audio Coding stream',
+    },
+    {
+      id: 'audio-flac-to-ogg',
+      target: 'ogg',
+      label: 'FLAC to OGG',
+      desc: 'Ogg Vorbis open audio',
+    },
+    {
+      id: 'audio-flac-to-m4a',
+      target: 'm4a',
+      label: 'FLAC to M4A',
+      desc: 'MPEG-4 AAC container audio',
+    },
+    {
+      id: 'audio-flac-to-opus',
+      target: 'opus',
+      label: 'FLAC to OPUS',
+      desc: 'Opus high-efficiency interactive audio',
+    },
+    {
+      id: 'audio-flac-to-wma',
+      target: 'wma',
+      label: 'FLAC to WMA',
+      desc: 'Windows Media Audio format',
+    },
+  ],
 };
 
 function _formatById(id) {
