@@ -1,7 +1,7 @@
 /**
  * allTools.js
  * Master All Tools directory rendering all conversion and utility tool cards
- * from Documents, Images, eBooks, and Archives ordered family-wise.
+ * from Documents, Images, Audio, eBooks, and Archives ordered family-wise.
  */
 
 import { setBreadcrumb } from './navigation.js';
@@ -10,6 +10,7 @@ import { getLockedModuleId } from './modulelock.js';
 import { isFavourite } from './favourites.js';
 import { getAllDocumentTools } from './documents.js';
 import { getAllImageTools } from './images.js';
+import { getAllAudioTools } from './audio.js';
 import { getAllEbookTools } from './ebooks.js';
 import { getAllArchiveTools } from './archives.js';
 import { getAllCustomTools } from './customTools.js';
@@ -76,6 +77,28 @@ const FAMILIES = [
     getTools: getAllImageTools,
   },
   {
+    id: 'audio',
+    name: 'Audio',
+    color: '#FB923C',
+    bg: 'rgba(251, 146, 60, 0.12)',
+    desc: 'Cross-format audio conversions across lossless & compressed codecs',
+    highlights: [
+      'MP3 & WAV Studio',
+      'FLAC Lossless Audio',
+      'AAC & M4A Streams',
+      'OGG Vorbis & OPUS',
+      'WMA Format Converter',
+    ],
+    icon: `<svg width="20" height="20" viewBox="0 0 16 16" fill="none">
+      <line x1="8"  y1="2"  x2="8"  y2="14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+      <line x1="5"  y1="4"  x2="5"  y2="12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+      <line x1="11" y1="4"  x2="11" y2="12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+      <line x1="2"  y1="6"  x2="2"  y2="10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+      <line x1="14" y1="6"  x2="14" y2="10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+    </svg>`,
+    getTools: getAllAudioTools,
+  },
+  {
     id: 'ebook',
     name: 'eBooks',
     color: '#FBBF24',
@@ -107,13 +130,10 @@ const FAMILIES = [
       'Password Encryption',
       'TAR & Compression Engines',
     ],
-    icon: `<svg width="20" height="20" viewBox="0 0 16 16" fill="none">
-      <rect x="2" y="5" width="12" height="9" rx="1.5" stroke="currentColor" stroke-width="1.3"/>
-      <path d="M1 5h14v2H1V5Z" stroke="currentColor" stroke-width="1.1"/>
-      <line x1="8" y1="2"  x2="8"  y2="5"  stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-      <line x1="6" y1="3"  x2="10" y2="3"  stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
-      <line x1="7" y1="8"  x2="9"  y2="8"  stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
-      <line x1="7" y1="10" x2="9"  y2="10" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="2.5" y="4" width="19" height="4.5" rx="1.4" fill="currentColor" fill-opacity="0.14"/>
+      <path d="M4.5 8.5v9.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8.5"/>
+      <path d="M9.5 13h5"/>
     </svg>`,
     getTools: getAllArchiveTools,
   },
@@ -196,11 +216,11 @@ export function renderAllTools(container, activateNav) {
           </svg>
         </button>
         <div class="fmt-category-icon" style="background:rgba(0,229,192,0.15);color:#00E5C0">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-            <rect x="1" y="1" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.3"/>
-            <rect x="9" y="1" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.3"/>
-            <rect x="1" y="9" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.3"/>
-            <rect x="9" y="9" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.3"/>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 6V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V6"/>
+            <rect x="3" y="6" width="18" height="14" rx="2.5" fill="currentColor" fill-opacity="0.14"/>
+            <path d="M3 11.5h18"/>
+            <path d="M9.5 11.5v2a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-2"/>
           </svg>
         </div>
         <div>

@@ -19,8 +19,8 @@ function _handleLockedClick(moduleId, toolLabel) {
   if (_navigateToModule) _navigateToModule(moduleId, toolLabel);
 }
 
-/** Scroll #main-content so the drop-zone is visible. */
-function _scrollToDropZone() {
+/** Scroll #main-content to the top of the explore/format view. */
+function _scrollToTop() {
   const mainContent = document.getElementById('main-content');
   if (mainContent) smoothScrollTo(mainContent, 0, 220);
 }
@@ -145,18 +145,540 @@ const AUDIO_FORMATS = [
   },
 ];
 
+function formatCardHTML(item) {
+  return `
+    <div class="fmt-card fmt-card--audio-fmt" data-fmt="${item.id}" data-id="audio-${item.id}"
+         style="--fmt-color:${item.color};--fmt-bg:${item.bg}">
+      <div class="fmt-card-top">
+        <div class="fmt-icon-box">${item.icon}</div>
+        <span class="fmt-arrow">›</span>
+      </div>
+      <div class="fmt-label">${item.label}</div>
+      <div class="fmt-desc">${item.desc}</div>
+      <div class="fmt-tag fmt-tag--tool">Convert</div>
+    </div>`;
+}
+
+const AUDIO_CONVERSIONS = {
+  mp3: [
+    {
+      id: 'audio-mp3-to-wav',
+      target: 'wav',
+      label: 'MP3 to WAV',
+      desc: 'Uncompressed lossless Waveform audio',
+    },
+    {
+      id: 'audio-mp3-to-flac',
+      target: 'flac',
+      label: 'MP3 to FLAC',
+      desc: 'Free Lossless Audio Codec',
+    },
+    {
+      id: 'audio-mp3-to-aac',
+      target: 'aac',
+      label: 'MP3 to AAC',
+      desc: 'Advanced Audio Coding stream',
+    },
+    {
+      id: 'audio-mp3-to-ogg',
+      target: 'ogg',
+      label: 'MP3 to OGG',
+      desc: 'Ogg Vorbis open audio',
+    },
+    {
+      id: 'audio-mp3-to-m4a',
+      target: 'm4a',
+      label: 'MP3 to M4A',
+      desc: 'MPEG-4 AAC container audio',
+    },
+    {
+      id: 'audio-mp3-to-opus',
+      target: 'opus',
+      label: 'MP3 to OPUS',
+      desc: 'Opus high-efficiency interactive audio',
+    },
+    {
+      id: 'audio-mp3-to-wma',
+      target: 'wma',
+      label: 'MP3 to WMA',
+      desc: 'Windows Media Audio format',
+    },
+  ],
+  wav: [
+    {
+      id: 'audio-wav-to-mp3',
+      target: 'mp3',
+      label: 'WAV to MP3',
+      desc: 'MPEG Audio Layer III',
+    },
+    {
+      id: 'audio-wav-to-flac',
+      target: 'flac',
+      label: 'WAV to FLAC',
+      desc: 'Free Lossless Audio Codec',
+    },
+    {
+      id: 'audio-wav-to-aac',
+      target: 'aac',
+      label: 'WAV to AAC',
+      desc: 'Advanced Audio Coding stream',
+    },
+    {
+      id: 'audio-wav-to-ogg',
+      target: 'ogg',
+      label: 'WAV to OGG',
+      desc: 'Ogg Vorbis open audio',
+    },
+    {
+      id: 'audio-wav-to-m4a',
+      target: 'm4a',
+      label: 'WAV to M4A',
+      desc: 'MPEG-4 AAC container audio',
+    },
+    {
+      id: 'audio-wav-to-opus',
+      target: 'opus',
+      label: 'WAV to OPUS',
+      desc: 'Opus high-efficiency interactive audio',
+    },
+    {
+      id: 'audio-wav-to-wma',
+      target: 'wma',
+      label: 'WAV to WMA',
+      desc: 'Windows Media Audio format',
+    },
+  ],
+  flac: [
+    {
+      id: 'audio-flac-to-mp3',
+      target: 'mp3',
+      label: 'FLAC to MP3',
+      desc: 'MPEG Audio Layer III',
+    },
+    {
+      id: 'audio-flac-to-wav',
+      target: 'wav',
+      label: 'FLAC to WAV',
+      desc: 'Uncompressed lossless Waveform audio',
+    },
+    {
+      id: 'audio-flac-to-aac',
+      target: 'aac',
+      label: 'FLAC to AAC',
+      desc: 'Advanced Audio Coding stream',
+    },
+    {
+      id: 'audio-flac-to-ogg',
+      target: 'ogg',
+      label: 'FLAC to OGG',
+      desc: 'Ogg Vorbis open audio',
+    },
+    {
+      id: 'audio-flac-to-m4a',
+      target: 'm4a',
+      label: 'FLAC to M4A',
+      desc: 'MPEG-4 AAC container audio',
+    },
+    {
+      id: 'audio-flac-to-opus',
+      target: 'opus',
+      label: 'FLAC to OPUS',
+      desc: 'Opus high-efficiency interactive audio',
+    },
+    {
+      id: 'audio-flac-to-wma',
+      target: 'wma',
+      label: 'FLAC to WMA',
+      desc: 'Windows Media Audio format',
+    },
+  ],
+  aac: [
+    {
+      id: 'audio-aac-to-mp3',
+      target: 'mp3',
+      label: 'AAC to MP3',
+      desc: 'MPEG Audio Layer III',
+    },
+    {
+      id: 'audio-aac-to-wav',
+      target: 'wav',
+      label: 'AAC to WAV',
+      desc: 'Uncompressed lossless Waveform audio',
+    },
+    {
+      id: 'audio-aac-to-flac',
+      target: 'flac',
+      label: 'AAC to FLAC',
+      desc: 'Free Lossless Audio Codec',
+    },
+    {
+      id: 'audio-aac-to-ogg',
+      target: 'ogg',
+      label: 'AAC to OGG',
+      desc: 'Ogg Vorbis open audio',
+    },
+    {
+      id: 'audio-aac-to-m4a',
+      target: 'm4a',
+      label: 'AAC to M4A',
+      desc: 'MPEG-4 AAC container audio',
+    },
+    {
+      id: 'audio-aac-to-opus',
+      target: 'opus',
+      label: 'AAC to OPUS',
+      desc: 'Opus high-efficiency interactive audio',
+    },
+    {
+      id: 'audio-aac-to-wma',
+      target: 'wma',
+      label: 'AAC to WMA',
+      desc: 'Windows Media Audio format',
+    },
+  ],
+  ogg: [
+    {
+      id: 'audio-ogg-to-mp3',
+      target: 'mp3',
+      label: 'OGG to MP3',
+      desc: 'MPEG Audio Layer III',
+    },
+    {
+      id: 'audio-ogg-to-wav',
+      target: 'wav',
+      label: 'OGG to WAV',
+      desc: 'Uncompressed lossless Waveform audio',
+    },
+    {
+      id: 'audio-ogg-to-flac',
+      target: 'flac',
+      label: 'OGG to FLAC',
+      desc: 'Free Lossless Audio Codec',
+    },
+    {
+      id: 'audio-ogg-to-aac',
+      target: 'aac',
+      label: 'OGG to AAC',
+      desc: 'Advanced Audio Coding stream',
+    },
+    {
+      id: 'audio-ogg-to-m4a',
+      target: 'm4a',
+      label: 'OGG to M4A',
+      desc: 'MPEG-4 AAC container audio',
+    },
+    {
+      id: 'audio-ogg-to-opus',
+      target: 'opus',
+      label: 'OGG to OPUS',
+      desc: 'Opus high-efficiency interactive audio',
+    },
+    {
+      id: 'audio-ogg-to-wma',
+      target: 'wma',
+      label: 'OGG to WMA',
+      desc: 'Windows Media Audio format',
+    },
+  ],
+  wma: [
+    {
+      id: 'audio-wma-to-mp3',
+      target: 'mp3',
+      label: 'WMA to MP3',
+      desc: 'MPEG Audio Layer III',
+    },
+    {
+      id: 'audio-wma-to-wav',
+      target: 'wav',
+      label: 'WMA to WAV',
+      desc: 'Uncompressed lossless Waveform audio',
+    },
+    {
+      id: 'audio-wma-to-flac',
+      target: 'flac',
+      label: 'WMA to FLAC',
+      desc: 'Free Lossless Audio Codec',
+    },
+    {
+      id: 'audio-wma-to-aac',
+      target: 'aac',
+      label: 'WMA to AAC',
+      desc: 'Advanced Audio Coding stream',
+    },
+    {
+      id: 'audio-wma-to-ogg',
+      target: 'ogg',
+      label: 'WMA to OGG',
+      desc: 'Ogg Vorbis open audio',
+    },
+    {
+      id: 'audio-wma-to-m4a',
+      target: 'm4a',
+      label: 'WMA to M4A',
+      desc: 'MPEG-4 AAC container audio',
+    },
+    {
+      id: 'audio-wma-to-opus',
+      target: 'opus',
+      label: 'WMA to OPUS',
+      desc: 'Opus high-efficiency interactive audio',
+    },
+  ],
+  m4a: [
+    {
+      id: 'audio-m4a-to-mp3',
+      target: 'mp3',
+      label: 'M4A to MP3',
+      desc: 'MPEG Audio Layer III',
+    },
+    {
+      id: 'audio-m4a-to-wav',
+      target: 'wav',
+      label: 'M4A to WAV',
+      desc: 'Uncompressed lossless Waveform audio',
+    },
+    {
+      id: 'audio-m4a-to-flac',
+      target: 'flac',
+      label: 'M4A to FLAC',
+      desc: 'Free Lossless Audio Codec',
+    },
+    {
+      id: 'audio-m4a-to-aac',
+      target: 'aac',
+      label: 'M4A to AAC',
+      desc: 'Advanced Audio Coding stream',
+    },
+    {
+      id: 'audio-m4a-to-ogg',
+      target: 'ogg',
+      label: 'M4A to OGG',
+      desc: 'Ogg Vorbis open audio',
+    },
+    {
+      id: 'audio-m4a-to-opus',
+      target: 'opus',
+      label: 'M4A to OPUS',
+      desc: 'Opus high-efficiency interactive audio',
+    },
+    {
+      id: 'audio-m4a-to-wma',
+      target: 'wma',
+      label: 'M4A to WMA',
+      desc: 'Windows Media Audio format',
+    },
+  ],
+  opus: [
+    {
+      id: 'audio-opus-to-mp3',
+      target: 'mp3',
+      label: 'OPUS to MP3',
+      desc: 'MPEG Audio Layer III',
+    },
+    {
+      id: 'audio-opus-to-wav',
+      target: 'wav',
+      label: 'OPUS to WAV',
+      desc: 'Uncompressed lossless Waveform audio',
+    },
+    {
+      id: 'audio-opus-to-flac',
+      target: 'flac',
+      label: 'OPUS to FLAC',
+      desc: 'Free Lossless Audio Codec',
+    },
+    {
+      id: 'audio-opus-to-aac',
+      target: 'aac',
+      label: 'OPUS to AAC',
+      desc: 'Advanced Audio Coding stream',
+    },
+    {
+      id: 'audio-opus-to-ogg',
+      target: 'ogg',
+      label: 'OPUS to OGG',
+      desc: 'Ogg Vorbis open audio',
+    },
+    {
+      id: 'audio-opus-to-m4a',
+      target: 'm4a',
+      label: 'OPUS to M4A',
+      desc: 'MPEG-4 AAC container audio',
+    },
+    {
+      id: 'audio-opus-to-wma',
+      target: 'wma',
+      label: 'OPUS to WMA',
+      desc: 'Windows Media Audio format',
+    },
+  ],
+};
+
+function _formatById(id) {
+  return AUDIO_FORMATS.find((f) => f.id === id);
+}
+
+/**
+ * Shared dark-studio SVG thumbnail (90x116) used across the drop zone,
+ * Recent Conversions widget, and Recent section. Renders the matching
+ * category icon from AUDIO_FORMATS centered in the card.
+ */
+export function buildAudioThumbSvg(formatId, color, svgClass = 'dz-ebook-thumb-icon') {
+  const key = (formatId || 'mp3').toLowerCase().replace(/^\./, '');
+  const fmt = _formatById(key) || AUDIO_FORMATS[0];
+  const safeColor = color || fmt.color || '#FB923C';
+  const innerSvg = fmt.icon
+    .replace(/^<svg[^>]*>/i, '')
+    .replace(/<\/svg>\s*$/i, '');
+
+  return `<svg class="${svgClass}" viewBox="0 0 90 116" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:100%;background:#091815">
+    <rect x="-2" y="-2" width="94" height="120" fill="#091815"/>
+    <circle cx="45" cy="58" r="38" fill="${safeColor}" fill-opacity="0.09"/>
+    <circle cx="45" cy="58" r="24" fill="${safeColor}" fill-opacity="0.08"/>
+    <rect x="-2" y="0" width="94" height="4" fill="${safeColor}"/>
+    <g transform="translate(21, 34) scale(3)" style="color:${safeColor}">
+      ${innerSvg}
+    </g>
+  </svg>`;
+}
+
+function conversionCardHTML(srcFmt, item) {
+  const targetFmt = _formatById(item.target) || srcFmt;
+  const lockedMod = getLockedModuleId(item.id);
+  const lockClass = lockedMod ? ' fmt-card--locked' : '';
+  const lockAttr  = lockedMod ? ` data-locked-module="${lockedMod}"` : '';
+  const isFav     = _isFavourite(item.id);
+  const starCls   = isFav ? ' is-fav' : '';
+  const starCh    = isFav ? '&#9733;' : '&#9734;';
+  const starTitle = isFav ? 'Remove from Favourites' : 'Add to Favourites';
+
+  return `
+    <div class="fmt-card fmt-card--audio-conv${lockClass}" data-id="${item.id}"${lockAttr}
+         style="--fmt-color:${targetFmt.color};--fmt-bg:${targetFmt.bg}">
+      <div class="fmt-card-top">
+        <div class="fmt-icon-box">${targetFmt.icon}</div>
+        <span class="fmt-arrow">›</span>
+      </div>
+      <div class="fmt-label">${item.label}</div>
+      <div class="fmt-desc">${item.desc}</div>
+      <div class="fmt-tag fmt-tag--tool">Convert</div>
+      <button class="card-fav-btn${starCls}" type="button" title="${starTitle}" aria-label="${starTitle}" data-fav-id="${item.id}">${starCh}</button>
+    </div>`;
+}
+
+function renderAudioConversions(container, activateNav, fmt) {
+  const items = AUDIO_CONVERSIONS[fmt.id] || [];
+  if (!items.length) {
+    renderAudioFormatPlaceholder(container, activateNav, fmt);
+    return;
+  }
+
+  setActiveTool(null);
+  setBreadcrumb(['Dashboard', 'Audio', fmt.label]);
+
+  container.innerHTML = `
+    <div class="explore-header">
+      <button class="fmt-back-btn" title="Back to Audio formats">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <path d="M10 3L5 8l5 5" stroke="currentColor" stroke-width="1.6"
+            stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+      <div class="fmt-category-icon" style="background:${fmt.bg};color:${fmt.color}">
+        ${fmt.icon}
+      </div>
+      <span class="explore-title">${fmt.label} — Conversions</span>
+    </div>
+
+    <div class="fmt-grid">
+      ${items.map((item) => conversionCardHTML(fmt, item)).join('')}
+    </div>
+  `;
+
+  container.querySelector('.fmt-back-btn').addEventListener('click', () => {
+    renderAudioFormats(container, activateNav);
+  });
+
+  container.querySelectorAll('.fmt-card--audio-conv').forEach((card) => {
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('.card-fav-btn')) return;
+      const item = items.find((c) => c.id === card.dataset.id);
+      if (!item) return;
+
+      if (card.classList.contains('fmt-card--locked')) {
+        _handleLockedClick(card.dataset.lockedModule || 'media', item.label);
+        return;
+      }
+
+      const targetFmt = _formatById(item.target) || fmt;
+      setActiveTool({
+        id: item.id,
+        label: item.label,
+        desc: item.desc,
+        ext: fmt.ext,
+        color: targetFmt.color,
+        bg: targetFmt.bg,
+        icon: targetFmt.icon,
+        mainText: `Drop ${fmt.label} file to Convert to ${targetFmt.label}`,
+        subText: `or click to select a ${fmt.ext} file for ${item.label}`,
+      });
+      _scrollToTop();
+    });
+  });
+
+  _scrollToTop();
+}
+
+function renderAudioFormatPlaceholder(container, activateNav, fmt) {
+  setActiveTool(null);
+  setBreadcrumb(['Dashboard', 'Audio', fmt.label]);
+
+  container.innerHTML = `
+    <div class="explore-header">
+      <button class="fmt-back-btn" title="Back to Audio formats">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <path d="M10 3L5 8l5 5" stroke="currentColor" stroke-width="1.6"
+            stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+      <div class="fmt-category-icon" style="background:${fmt.bg};color:${fmt.color}">
+        ${fmt.icon}
+      </div>
+      <span class="explore-title">${fmt.label} — Conversions</span>
+    </div>
+
+    <div class="fmt-grid">
+      <div class="img-coming-soon">
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" class="img-coming-soon-icon">
+          <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.5"/>
+          <path d="M12 7v5l3 3" stroke="currentColor" stroke-width="1.5"
+            stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        <p class="img-coming-soon-title">${fmt.label} Cross-Conversions</p>
+        <p class="img-coming-soon-sub">Target format conversion cards for ${fmt.label} (${fmt.ext}) will be added next.</p>
+      </div>
+    </div>
+  `;
+
+  container.querySelector('.fmt-back-btn').addEventListener('click', () => {
+    renderAudioFormats(container, activateNav);
+  });
+  _scrollToTop();
+}
+
 /**
  * Replaces the content of `container` (the explore-section element) with the
- * Audio format-selection grid.  The back arrow restores the default grid.
+ * Audio format-selection grid. The back arrow restores the default grid.
  *
  * @param {HTMLElement} container  - #explore-section
  * @param {Function}    activateNav - navigation.js activateNav()
  */
 export function renderAudioFormats(container, activateNav) {
+  setActiveTool(null);
   setBreadcrumb(['Dashboard', 'Audio']);
   container.innerHTML = `
     <div class="explore-header">
-      <button class="fmt-back-btn" title="Back to all tools">
+      <button class="fmt-back-btn" title="Back to Dashboard">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
           <path d="M10 3L5 8l5 5" stroke="currentColor" stroke-width="1.6"
             stroke-linecap="round" stroke-linejoin="round"/>
@@ -176,19 +698,11 @@ export function renderAudioFormats(container, activateNav) {
             stroke-linecap="round"/>
         </svg>
       </div>
-      <span class="explore-title">Audio — Tools &amp; Conversions</span>
+      <span class="explore-title">Audio — Choose Format</span>
     </div>
 
     <div class="fmt-grid">
-      <div class="img-coming-soon">
-        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" class="img-coming-soon-icon">
-          <circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="1.5"/>
-          <path d="M12 7v5l3 3" stroke="currentColor" stroke-width="1.5"
-            stroke-linecap="round" stroke-linejoin="round"/>
-        </svg>
-        <p class="img-coming-soon-title">Coming Soon</p>
-        <p class="img-coming-soon-sub">Audio tools and conversions are being added. Check back soon.</p>
-      </div>
+      ${AUDIO_FORMATS.map((f) => formatCardHTML(f)).join('')}
     </div>
   `;
 
@@ -196,8 +710,64 @@ export function renderAudioFormats(container, activateNav) {
   container.querySelector('.fmt-back-btn').addEventListener('click', () => {
     activateNav('Dashboard');
   });
+
+  // Format card → open format sub-view
+  container.querySelectorAll('.fmt-card--audio-fmt').forEach((card) => {
+    card.addEventListener('click', () => {
+      const fmt = AUDIO_FORMATS.find((f) => f.id === card.dataset.fmt);
+      if (!fmt) return;
+      if (card.classList.contains('fmt-card--locked')) {
+        _handleLockedClick('media', fmt.label);
+        return;
+      }
+      renderAudioConversions(container, activateNav, fmt);
+    });
+  });
 }
 
 // Legacy export kept so old callers don't break
 export function initAudio() {}
 
+/**
+ * Returns all Audio cross-format conversion tools with formatted drop text
+ * and category metadata. Used by All Tools and Search Engine.
+ */
+export function getAllAudioTools() {
+  const result = [];
+  for (const fmt of AUDIO_FORMATS) {
+    const items = AUDIO_CONVERSIONS[fmt.id] || [];
+    for (const item of items) {
+      const targetFmt = _formatById(item.target) || fmt;
+      result.push({
+        ...item,
+        ext: fmt.ext,
+        color: targetFmt.color,
+        bg: targetFmt.bg,
+        icon: targetFmt.icon,
+        tag: 'Convert',
+        mainText: `Drop ${fmt.label} file to Convert to ${targetFmt.label}`,
+        subText: `or click to select a ${fmt.ext} file for ${item.label}`,
+        family: 'audio',
+        subCategory: fmt.label,
+      });
+    }
+  }
+  return result;
+}
+
+/**
+ * Renders the specific Audio source-format conversion panel that contains the given tool.
+ * Used when activating a tool from universal search or quick launcher.
+ * @param {HTMLElement} container
+ * @param {Function} activateNav
+ * @param {string} toolId
+ */
+export function renderAudioToolView(container, activateNav, toolId) {
+  const match = /^audio-([a-z0-9]+)-to-/i.exec(toolId || '');
+  const fmt = match ? _formatById(match[1].toLowerCase()) : null;
+  if (fmt && (AUDIO_CONVERSIONS[fmt.id] || []).length > 0) {
+    renderAudioConversions(container, activateNav, fmt);
+    return;
+  }
+  renderAudioFormats(container, activateNav);
+}

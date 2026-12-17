@@ -332,7 +332,9 @@ async function _submitConvert(file, outputFilename) {
 
     if (state === 'done') {
       updateProgress(zone, 100, color, tool.id);
-      removeDocxPanel();
+      if (getActiveTool()?.id === tool.id) {
+        removeDocxPanel();
+      }
       const dlName = data.filename || earlyName;
       const onReset = () => {
         removeDocxPanel();

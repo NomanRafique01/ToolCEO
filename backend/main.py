@@ -84,6 +84,8 @@ from tools.images.webp_convertor.router import router as webp_convertor_router
 # SVG Convertor — 4 targets: png, jpg, webp, pdf
 from tools.images.svg_convertor.router import router as svg_convertor_router
 from tools.archives.router import router as archives_router
+# Audio conversion — single router backed by tools/audio/engine.py (FFmpeg)
+from tools.audio.router import router as audio_router
 from routers.mobile_upload import router as mobile_upload_router
 from tools.custom_tools.router import router as custom_tools_router
 from tools.custom_tools.slice_cutter import router as slice_cutter_router
@@ -197,6 +199,8 @@ app.include_router(webp_convertor_router, prefix="/api")
 app.include_router(svg_convertor_router, prefix="/api")
 # Archive creation — local 7-Zip Media Module engine
 app.include_router(archives_router, prefix="/api")
+# Audio converter — owns /api/audio/convert
+app.include_router(audio_router, prefix="/api")
 # Phone Transfer API and mobile upload page. The desktop backend stays loopback-only;
 # the optional Phone Transfer gateway exposes only these routes to the LAN.
 app.include_router(mobile_upload_router)
