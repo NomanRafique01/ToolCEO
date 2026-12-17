@@ -387,7 +387,9 @@ async function _submitConvert(file, outputFilename) {
 
     if (state === 'done') {
       updateProgress(zone, 100, color, tool.id);
-      removeArchiveConvertPanel();
+      if (getActiveTool()?.id === tool.id) {
+        removeArchiveConvertPanel();
+      }
       const dlName = data.filename || earlyName;
       const onReset = () => {
         removeArchiveConvertPanel();

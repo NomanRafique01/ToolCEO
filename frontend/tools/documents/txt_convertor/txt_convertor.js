@@ -329,7 +329,9 @@ async function _submitConvert(file, outputFilename) {
 
     if (state === 'done') {
       updateProgress(zone, 100, color, tool.id);
-      removeTxtPanel();
+      if (getActiveTool()?.id === tool.id) {
+        removeTxtPanel();
+      }
       const dlName = data.filename || earlyName;
       const onReset = () => {
         removeTxtPanel();

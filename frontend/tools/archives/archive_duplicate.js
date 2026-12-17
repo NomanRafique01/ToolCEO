@@ -585,7 +585,9 @@ async function _submitRebind(file, deletePaths, outputFilename, outputFormat) {
 
     if (data.state === 'done') {
       updateProgress(zone, 100, color, tool.id);
-      removeArchiveDuplicatePanel();
+      if (getActiveTool()?.id === tool.id) {
+        removeArchiveDuplicatePanel();
+      }
       const dlName = data.filename || outputFilename;
       const onReset = () => {
         removeArchiveDuplicatePanel();
