@@ -73,6 +73,15 @@ export const TOOL_MODULE_MAP = {
     'arc-rar-to-7z': 'media',
     'arc-rar-to-tar': 'media',
     'arc-rar-to-tar-gz': 'media',
+
+    // ── Audio Conversion Tools (require Media Module: FFmpeg) ─────────────────
+    'audio-mp3-to-wav':  'media',
+    'audio-mp3-to-flac': 'media',
+    'audio-mp3-to-aac':  'media',
+    'audio-mp3-to-ogg':  'media',
+    'audio-mp3-to-m4a':  'media',
+    'audio-mp3-to-opus': 'media',
+    'audio-mp3-to-wma':  'media',
   
   // ── Office Module (LibreOffice) ───────────────────────────────────────────
   'docx-pdf'    : 'office',
