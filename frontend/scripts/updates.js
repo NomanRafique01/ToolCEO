@@ -7,10 +7,12 @@ import { pushNotification } from './notificationStore.js';
 import { showAppUpdateProgress, hideAppUpdateProgress } from './moduleDownload.js';
 
 let _state = {
-  status: 'idle', // 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'aborted' | 'offline-available' | 'offline' | 'error'
+  status: 'idle', // 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'paused' | 'downloaded' | 'aborted' | 'offline-available' | 'offline' | 'error'
   currentVersion: '2.0.3',
   availableVersion: null,
   percent: 0,
+  transferred: 0,
+  total: 0,
   bytesPerSecond: 0,
   offline: false,
   connectionLost: false,
@@ -21,6 +23,12 @@ let _notifiedAvailableVersion = null;
 let _notifiedDownloadedVersion = null;
 let _notifiedOfflineAvailableVersion = null;
 let _hasNotifiedAborted = false;
+let _notifiedConnectionLost = false;
+
+function _fmtMB(bytes) {
+  const n = Number(bytes) || 0;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
 
 function _readCurrentVersion() {
   try {
@@ -58,12 +66,13 @@ function _circularCheckIcon(spinning = false) {
 }
 
 function _hasPendingUpdate(status) {
-  return status === 'available' || status === 'downloaded' || status === 'aborted' || status === 'offline-available';
+  return status === 'available' || status === 'paused' || status === 'downloaded' || status === 'aborted' || status === 'offline-available';
 }
 
 function _shouldShowUpdateCard(status) {
   return status === 'available'
     || status === 'downloading'
+    || status === 'paused'
     || status === 'downloaded'
     || status === 'aborted'
     || status === 'offline-available';
@@ -100,8 +109,13 @@ function _renderCards(grid) {
   let statusMessage = `ToolCEO v${_state.availableVersion || ''} is available.`;
   if (_state.status === 'downloading') {
     statusMessage = _state.connectionLost
-      ? `Connection lost while downloading v${_state.availableVersion || ''}. Waiting to reconnect…`
+      ? `Waiting for internet connection… (${_fmtMB(_state.transferred)} downloaded)`
       : '';
+  } else if (_state.status === 'paused') {
+    const dlPart = _state.total > 0
+      ? `${_fmtMB(_state.transferred)} / ${_fmtMB(_state.total)} downloaded`
+      : `${_fmtMB(_state.transferred)} downloaded`;
+    statusMessage = `Download paused (${dlPart}). Waiting for internet connection to resume automatically…`;
   } else if (_state.status === 'downloaded') {
     statusMessage = `v${_state.availableVersion || ''} downloaded. Restart to apply update.`;
   } else if (_state.status === 'aborted') {
@@ -116,6 +130,13 @@ function _renderCards(grid) {
     actionsHTML = `<button class="mod-card-btn mod-card-btn--download" data-update-action="download">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13m-5-5 5 5 5-5M5 20h14"/></svg>
       ${btnLabel}
+    </button>`;
+  } else if (_state.status === 'paused') {
+    actionsHTML = `<button class="mod-card-btn mod-card-btn--downloading" disabled>
+      <svg class="mod-spinner" width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="2" stroke-dasharray="28" stroke-dashoffset="10"/>
+      </svg>
+      Paused — Waiting for Connection…
     </button>`;
   } else if (_state.status === 'downloading') {
     actionsHTML = `<button class="mod-card-btn mod-card-btn--downloading" disabled>
@@ -281,6 +302,18 @@ function _applyUpdaterEvent(payload) {
     });
   } else if (payload.status === 'downloading') {
     _hasNotifiedAborted = false;
+    if (payload.connectionLost) {
+      if (!_notifiedConnectionLost) {
+        _notifiedConnectionLost = true;
+        pushNotification({
+          type: 'warning',
+          message: 'Waiting for internet connection',
+          detail: `ToolCEO v${payload.availableVersion || ''} download is waiting for connection…`,
+        });
+      }
+    } else {
+      _notifiedConnectionLost = false;
+    }
     showAppUpdateProgress({
       version: payload.availableVersion || '',
       percent: payload.percent || 0,
@@ -288,7 +321,18 @@ function _applyUpdaterEvent(payload) {
       total: payload.total || 0,
       connectionLost: Boolean(payload.connectionLost),
     });
+  } else if (payload.status === 'paused') {
+    hideAppUpdateProgress();
+    if (!_notifiedConnectionLost) {
+      _notifiedConnectionLost = true;
+      pushNotification({
+        type: 'warning',
+        message: 'Waiting for internet connection',
+        detail: `ToolCEO v${payload.availableVersion || ''} paused at ${_fmtMB(payload.transferred)}. Will resume automatically when online.`,
+      });
+    }
   } else if (payload.status === 'downloaded') {
+    _notifiedConnectionLost = false;
     hideAppUpdateProgress();
     if (payload.availableVersion && _notifiedDownloadedVersion !== payload.availableVersion) {
       _notifiedDownloadedVersion = payload.availableVersion;
