@@ -77,14 +77,19 @@ function _renderCards(grid) {
 
   if (!_shouldShowUpdateCard(_state.status)) {
     grid.classList.add('updates-grid--empty');
+    let emptyTitle = 'Up to Date';
     let emptyMessage = `ToolCEO v${_state.currentVersion} is the latest version.`;
     if (_state.status === 'checking') {
-      emptyMessage = 'Checking for updates…';
+      emptyTitle = 'Checking for Updates';
+      emptyMessage = 'Looking for the latest release…';
     } else if (_state.status === 'offline') {
-      emptyMessage = 'You are currently offline.';
+      emptyTitle = 'Offline';
+      emptyMessage = `You are currently offline. Installed: v${_state.currentVersion}.`;
     }
     grid.innerHTML = `
       <div class="updates-empty-state" role="status">
+        <div class="updates-empty-icon" aria-hidden="true">${_shieldUpdateIcon()}</div>
+        <h2 class="updates-empty-title">${emptyTitle}</h2>
         <p class="updates-empty-text">${emptyMessage}</p>
       </div>`;
     return;
