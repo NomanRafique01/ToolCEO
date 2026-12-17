@@ -1464,11 +1464,11 @@ function computeInitialWindowBounds() {
   const minHeight = Math.min(650, workArea.height);
 
   // Compute size as proportion of work area (scales to any screen size)
-  // Uses 78% of width and 96% of height as proportions
+  // Leaves clean dynamic margins on top, left, right, and bottom
   let width = Math.round(workArea.width * 0.78);
-  let height = Math.round(workArea.height * 0.96);
+  let height = Math.round(workArea.height * 0.94);
 
-  // Cap width at height * 1.51 to maintain aspect ratio
+  // Cap width at height * 1.51 to maintain aspect ratio on ultrawide screens
   const maxWidthForHeight = Math.round(height * 1.51);
   if (width > maxWidthForHeight) {
     width = maxWidthForHeight;
@@ -1482,9 +1482,11 @@ function computeInitialWindowBounds() {
   width = Math.min(width, workArea.width);
   height = Math.min(height, workArea.height);
 
-  // Attach cleanly to the top-left corner of the active display's work area
-  const x = workArea.x;
-  const y = workArea.y;
+  // Dynamic proportional top/left insets (clamped so small screens stay centered and never clip)
+  const maxOffsetX = Math.max(0, Math.round((workArea.width - width) / 2));
+  const maxOffsetY = Math.max(0, Math.round((workArea.height - height) / 2));
+  const x = workArea.x + Math.min(Math.round(workArea.width * 0.025), maxOffsetX);
+  const y = workArea.y + Math.min(Math.round(workArea.height * 0.025), maxOffsetY);
 
   return { x, y, width, height, minWidth, minHeight };
 }
