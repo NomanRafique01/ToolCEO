@@ -95,6 +95,21 @@ const AUDIO_FORMATS = [
       <circle cx="8" cy="8" r="1" fill="currentColor"/>
     </svg>`,
   },
+  {
+    id: 'wma',
+    label: 'WMA',
+    desc: 'Windows Media Audio',
+    ext: '.wma',
+    color: '#F472B6',
+    bg: 'rgba(244,114,182,0.15)',
+    icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+      <rect x="2" y="5" width="4" height="6" rx="1" stroke="currentColor" stroke-width="1.3"/>
+      <path d="M6 7l3-2v6l-3-2V7Z" stroke="currentColor" stroke-width="1.2"
+        stroke-linejoin="round"/>
+      <path d="M11 6.5a2.5 2.5 0 0 1 0 3" stroke="currentColor" stroke-width="1.3"
+        stroke-linecap="round"/>
+    </svg>`,
+  },
 ];
 
 function formatCardHTML(item) {
