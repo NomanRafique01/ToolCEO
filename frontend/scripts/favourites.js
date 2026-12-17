@@ -19,6 +19,7 @@ import { setActiveTool } from './toolstate.js';
 import { getLockedModuleId } from './modulelock.js';
 import { setPendingLockContext } from './modules.js';
 import { EDIT_PDF_ICON } from './toolIcons.js';
+import { smoothScrollTo } from './smoothScroll.js';
 
 let _navigateToModule = null;
 
@@ -323,7 +324,7 @@ export function renderFavourites(container) {
 
       // Smooth scroll to hero dropzone
       const mc = document.getElementById('main-content');
-      if (mc) mc.scrollTo({ top: 0, behavior: 'smooth' });
+      if (mc) smoothScrollTo(mc, 0, 220);
     });
   });
 }

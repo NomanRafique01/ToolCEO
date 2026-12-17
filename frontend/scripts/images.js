@@ -12,6 +12,7 @@
 import { setActiveTool, onToolChange } from './toolstate.js';
 import { getLockedModuleId } from './modulelock.js';
 import { isFavourite as _isFavourite } from './favourites.js';
+import { smoothScrollTo } from './smoothScroll.js';
 
 // Sync card selection highlight in the explore-section grid whenever active tool changes
 onToolChange((tool) => {
@@ -381,7 +382,7 @@ function setBreadcrumb(segments) {
 // ─── SCROLL HELPER ───────────────────────────────────────────────────────────
 function _scrollToDropZone() {
   const mainContent = document.getElementById('main-content');
-  if (mainContent) mainContent.scrollTo({ top: 0, behavior: 'smooth' });
+  if (mainContent) smoothScrollTo(mainContent, 0, 220);
 }
 
 // ─── IMAGE FORMAT DEFINITIONS ─────────────────────────────────────────────────
