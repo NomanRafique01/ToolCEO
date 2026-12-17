@@ -2789,6 +2789,65 @@ function _resetDevelopmentModules() {
  * partial/corrupted files in enginesDir on cancellation and prevents duplicate
  * Defender scans on overwrite.
  */
+/**
+ * One-time optional Windows Defender folder exclusion for enginesDir.
+ * Extracting thousands of binaries (e.g. LibreOffice in the office module) triggers
+ * aggressive MsMpEng.exe real-time scanning on low-end CPUs. Uses a flag file so
+ * the user is only prompted once per userData directory.
+ */
+async function _ensureWindowsDefenderExclusion(enginesDir) {
+  if (!IS_WIN || !enginesDir) return;
+  const flagPath = path.join(app.getPath('userData'), 'defender_exclusion_attempted.flag');
+  if (fs.existsSync(flagPath)) return;
+
+  try {
+    const escapedDir = enginesDir.replace(/'/g, "''");
+    // Try silently first (succeeds if already running elevated or Defender allows it)
+    const silentOk = await new Promise((resolve) => {
+      execFile(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', `Add-MpPreference -ExclusionPath '${escapedDir}' -ErrorAction Stop`],
+        { windowsHide: true, timeout: 8000 },
+        (err) => resolve(!err)
+      );
+    });
+
+    if (silentOk) {
+      try { fs.writeFileSync(flagPath, enginesDir, 'utf8'); } catch (_) {}
+      return;
+    }
+
+    // Ask the user once before triggering UAC elevation
+    const win = (mainWindow && !mainWindow.isDestroyed()) ? mainWindow : undefined;
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'info',
+      title: 'Optimize Module Installation',
+      message: 'Exclude ToolCEO engines folder from Windows Defender real-time scanning?',
+      detail: 'Extracting large modules (like Office) writes many files that can cause high CPU usage if scanned in real time. Allowing a one-time folder exclusion keeps installation fast and responsive on lower-end PCs.',
+      buttons: ['Allow (Recommended)', 'Skip'],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true,
+    });
+
+    try { fs.writeFileSync(flagPath, enginesDir, 'utf8'); } catch (_) {}
+
+    if (response === 0) {
+      await new Promise((resolve) => {
+        const psCmd = `Start-Process powershell.exe -ArgumentList '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Add-MpPreference -ExclusionPath ''${escapedDir}''"' -Verb RunAs -WindowStyle Hidden -Wait`;
+        execFile(
+          'powershell.exe',
+          ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', psCmd],
+          { windowsHide: true, timeout: 30000 },
+          () => resolve()
+        );
+      });
+    }
+  } catch (_) {
+    try { fs.writeFileSync(flagPath, enginesDir, 'utf8'); } catch (__) {}
+  }
+}
+
 async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {}, isCancelled = () => false) {
   await fs.promises.mkdir(enginesDir, { recursive: true });
 
@@ -2851,7 +2910,7 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
     onProgress(current, 'Installing module files…');
     const isLarge = moduleId === 'office' || moduleId === 'ebook';
     const estDurationMs = isLarge ? 24000 : 8000;
-    const intervalMs = 250;
+    const intervalMs = 400;
     const totalTicks = estDurationMs / intervalMs;
     const baseIncrement = (endPct - startPct) / totalTicks;
 
@@ -2900,7 +2959,7 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
           if (matches && matches.length > 0) {
             const p = parseInt(matches[matches.length - 1], 10);
             const now = Date.now();
-            if (!isNaN(p) && p >= lastPct && (now - lastEmit >= 120 || p >= 96)) {
+            if (!isNaN(p) && p >= lastPct && (now - lastEmit >= 250 || p >= 96)) {
               lastPct = p;
               lastEmit = now;
               onProgress(Math.min(95, Math.max(5, p)), 'Installing module files…');
@@ -4502,6 +4561,8 @@ app.whenReady().then(async () => {
 
     try {
       const enginesDir = _getEnginesDir();
+      await fs.promises.mkdir(enginesDir, { recursive: true });
+      await _ensureWindowsDefenderExclusion(enginesDir);
       await _extractZip(
         zipPath,
         enginesDir,
