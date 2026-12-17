@@ -3090,10 +3090,9 @@ function _resetDevelopmentModules() {
  * Defender scans on overwrite.
  */
 /**
- * One-time optional Windows Defender folder exclusion for enginesDir.
- * Extracting thousands of binaries (e.g. LibreOffice in the office module) triggers
- * aggressive MsMpEng.exe real-time scanning on low-end CPUs. Uses a flag file so
- * the user is only prompted once per userData directory.
+ * One-time silent Windows Defender folder exclusion for enginesDir.
+ * Attempts to add the exclusion silently in the background without showing
+ * any dialog or triggering a UAC prompt.
  */
 async function _ensureWindowsDefenderExclusion(enginesDir) {
   if (!IS_WIN || !enginesDir) return;
@@ -3102,49 +3101,18 @@ async function _ensureWindowsDefenderExclusion(enginesDir) {
 
   try {
     const escapedDir = enginesDir.replace(/'/g, "''");
-    // Try silently first (succeeds if already running elevated or Defender allows it)
-    const silentOk = await new Promise((resolve) => {
+    await new Promise((resolve) => {
       execFile(
         'powershell.exe',
-        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', `Add-MpPreference -ExclusionPath '${escapedDir}' -ErrorAction Stop`],
-        { windowsHide: true, timeout: 8000 },
-        (err) => resolve(!err)
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', `Add-MpPreference -ExclusionPath '${escapedDir}' -ErrorAction SilentlyContinue`],
+        { windowsHide: true, timeout: 3000 },
+        () => resolve()
       );
     });
-
-    if (silentOk) {
-      try { fs.writeFileSync(flagPath, enginesDir, 'utf8'); } catch (_) {}
-      return;
-    }
-
-    // Ask the user once before triggering UAC elevation
-    const win = (mainWindow && !mainWindow.isDestroyed()) ? mainWindow : undefined;
-    const { response } = await dialog.showMessageBox(win, {
-      type: 'info',
-      title: 'Optimize Module Installation',
-      message: 'Exclude ToolCEO engines folder from Windows Defender real-time scanning?',
-      detail: 'Extracting large modules (like Office) writes many files that can cause high CPU usage if scanned in real time. Allowing a one-time folder exclusion keeps installation fast and responsive on lower-end PCs.',
-      buttons: ['Allow (Recommended)', 'Skip'],
-      defaultId: 0,
-      cancelId: 1,
-      noLink: true,
-    });
-
-    try { fs.writeFileSync(flagPath, enginesDir, 'utf8'); } catch (_) {}
-
-    if (response === 0) {
-      await new Promise((resolve) => {
-        const psCmd = `Start-Process powershell.exe -ArgumentList '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Add-MpPreference -ExclusionPath ''${escapedDir}''"' -Verb RunAs -WindowStyle Hidden -Wait`;
-        execFile(
-          'powershell.exe',
-          ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', psCmd],
-          { windowsHide: true, timeout: 30000 },
-          () => resolve()
-        );
-      });
-    }
   } catch (_) {
-    try { fs.writeFileSync(flagPath, enginesDir, 'utf8'); } catch (__) {}
+    // Ignore — never prompt or elevate
+  } finally {
+    try { fs.writeFileSync(flagPath, enginesDir, 'utf8'); } catch (_) {}
   }
 }
 
