@@ -54,7 +54,7 @@ function _initAutoUpdater() {
   if (_updaterInitialized) return;
   _updaterInitialized = true;
 
-  autoUpdater.autoDownload = false;
+  autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   try {
     autoUpdater.setFeedURL({
@@ -96,6 +96,8 @@ function _initAutoUpdater() {
     _sendUpdaterEvent({
       status: 'downloading',
       percent: progress?.percent || 0,
+      transferred: progress?.transferred || 0,
+      total: progress?.total || 0,
       bytesPerSecond: progress?.bytesPerSecond || 0,
       error: null,
     });
@@ -4726,6 +4728,9 @@ app.whenReady().then(async () => {
   });
 
   ipcMain.handle('updater:install', () => {
+    // Bypass exit-confirmation guard so quitAndInstall launches the setup wizard immediately
+    _allowWindowClose = true;
+    _exitConfirmed = true;
     autoUpdater.quitAndInstall(false, true);
     return { ok: true };
   });
