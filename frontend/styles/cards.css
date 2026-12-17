@@ -33,10 +33,10 @@
   flex-direction: column !important;
   justify-content: space-between !important;
   overflow: hidden !important;
+  contain: layout style paint;
   transition: border-color var(--duration-fast) var(--ease-out),
               background-color var(--duration-fast) var(--ease-out),
-              transform var(--duration-fast) var(--ease-out),
-              box-shadow var(--duration-fast) var(--ease-out) !important;
+              transform var(--duration-fast) var(--ease-out) !important;
   outline: none !important;
 }
 

@@ -144,8 +144,7 @@
   height: 30px;
   border-radius: 6px;
   border: 1px solid var(--border);
-  background: rgba(8, 25, 24, 0.85);
-  backdrop-filter: blur(6px);
+  background: rgba(8, 25, 24, 0.92);
   color: #E2E8F0;
   display: flex;
   align-items: center;
@@ -395,7 +394,6 @@
   width: 52px;
   height: 52px;
   object-fit: contain;
-  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.4));
   transition: transform var(--duration-fast) var(--ease-out);
 }
 
@@ -407,7 +405,6 @@
 .win-media-icon {
   width: 54px;
   height: 54px;
-  filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.45));
 }
 
 /* ══════════════════════════════════════════════════════════════════

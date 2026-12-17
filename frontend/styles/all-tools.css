@@ -131,21 +131,18 @@
   padding: 13px 20px;
   border-radius: 12px;
   background: linear-gradient(90deg, 
-    color-mix(in srgb, var(--fam-color, var(--accent)) 10%, rgba(20, 32, 32, 0.72)) 0%, 
-    rgba(14, 24, 24, 0.85) 100%
+    color-mix(in srgb, var(--fam-color, var(--accent)) 12%, rgba(18, 30, 30, 0.94)) 0%, 
+    rgba(14, 24, 24, 0.96) 100%
   );
   border: 1px solid color-mix(in srgb, var(--fam-color, var(--accent)) 28%, var(--border));
   border-left: 5px solid var(--fam-color, var(--accent));
   box-shadow: 
     var(--specular-top),
     0 4px 16px rgba(0, 0, 0, 0.4);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
   margin-bottom: 16px;
   flex-wrap: wrap;
   gap: 14px;
-  transition: border-color var(--duration-fast) var(--ease-out),
-              box-shadow var(--duration-fast) var(--ease-out);
+  transition: border-color var(--duration-fast) var(--ease-out);
 }
 
 .all-tools-family-banner:hover {
