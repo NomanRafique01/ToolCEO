@@ -125,7 +125,8 @@ function _buildCopy() {
   let quitLabel   = 'Quit Anyway';
   let canSave     = false;
 
-  const isFeature = moduleOp?.id === 'phone-transfer';
+  const isFeature   = moduleOp?.id === 'phone-transfer';
+  const isAppUpdate = moduleOp?.id === 'app-update';
 
   /* ── Module / feature installing ───────────────────────────────────────── */
   if (moduleOp && moduleOp.phase === 'installing') {
@@ -134,12 +135,16 @@ function _buildCopy() {
     title       = isFeature ? `${moduleOp.name} feature installing` : 'Module installation in progress';
     status      = `Closing now may leave ${moduleOp.name} partially installed and require a reinstall.`;
 
-  /* ── Module / feature downloading ──────────────────────────────────────── */
+  /* ── App update / module / feature downloading ─────────────────────────── */
   } else if (moduleOp) {
-    accentColor = MODULE_COLORS[moduleOp.id] || DEFAULT_ACCENT;
-    badge       = 'Downloading';
-    title       = isFeature ? `${moduleOp.name} feature downloading` : 'Module download in progress';
-    status      = `Closing now will cancel the ${moduleOp.name} download and discard progress.`;
+    accentColor = isAppUpdate ? '#C49A6C' : (MODULE_COLORS[moduleOp.id] || DEFAULT_ACCENT);
+    badge       = isAppUpdate ? 'Updating' : 'Downloading';
+    title       = isAppUpdate
+      ? 'App update in progress'
+      : (isFeature ? `${moduleOp.name} feature downloading` : 'Module download in progress');
+    status      = isAppUpdate
+      ? `Closing now will cancel the ${moduleOp.name} update and discard progress.`
+      : `Closing now will cancel the ${moduleOp.name} download and discard progress.`;
 
   /* ── Multiple active conversions ────────────────────────────────────────── */
   } else if (runningJobs.length > 1) {
