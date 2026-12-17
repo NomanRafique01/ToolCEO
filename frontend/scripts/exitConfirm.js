@@ -138,12 +138,12 @@ function _buildCopy() {
   /* ── App update / module / feature downloading ─────────────────────────── */
   } else if (moduleOp) {
     accentColor = isAppUpdate ? '#C49A6C' : (MODULE_COLORS[moduleOp.id] || DEFAULT_ACCENT);
-    badge       = 'Downloading';
+    badge       = isAppUpdate ? 'Updating' : 'Downloading';
     title       = isAppUpdate
       ? 'App update in progress'
       : (isFeature ? `${moduleOp.name} feature downloading` : 'Module download in progress');
     status      = isAppUpdate
-      ? `Closing now will cancel the ${moduleOp.name} update download.`
+      ? `Closing now will cancel the ${moduleOp.name} update and discard progress.`
       : `Closing now will cancel the ${moduleOp.name} download and discard progress.`;
 
   /* ── Multiple active conversions ────────────────────────────────────────── */
