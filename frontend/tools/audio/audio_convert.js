@@ -13,6 +13,7 @@
 
 import { getActiveTool, setBgJob, getBgJob, syncBgJobBar, clearBgJob } from '../../scripts/toolstate.js';
 import { pushNotification } from '../../scripts/notificationStore.js';
+import { buildAudioThumbSvg } from '../../scripts/audio.js';
 import {
   showScanProgress,
   showProgress,
@@ -74,38 +75,6 @@ function _validExt(file, toolId) {
   return exts.some((e) => name.endsWith(e));
 }
 
-/**
- * Clean, minimal dark-studio Audio SVG thumbnail tinted to the active tool's accent color.
- */
-function _buildAudioThumbSvg(color) {
-  return `<svg class="dz-ebook-thumb-icon" viewBox="0 0 90 116" xmlns="http://www.w3.org/2000/svg">
-    <defs>
-      <linearGradient id="audBg" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#0d1f1c"/>
-        <stop offset="100%" stop-color="#071210"/>
-      </linearGradient>
-      <radialGradient id="audGlow" cx="50%" cy="50%" r="48%">
-        <stop offset="0%" stop-color="${color}" stop-opacity="0.24"/>
-        <stop offset="100%" stop-color="${color}" stop-opacity="0"/>
-      </radialGradient>
-    </defs>
-
-    <!-- Studio card background -->
-    <rect x="0" y="0" width="90" height="116" fill="url(#audBg)"/>
-    <rect x="0" y="0" width="90" height="116" fill="url(#audGlow)"/>
-
-    <!-- Top accent bar -->
-    <rect x="0" y="0" width="90" height="4" fill="${color}"/>
-
-    <!-- Single centered audio disc icon -->
-    <circle cx="45" cy="58" r="24" fill="#0a1614" stroke="${color}" stroke-width="1.8" stroke-opacity="0.92"/>
-    <circle cx="45" cy="58" r="17.5" fill="none" stroke="${color}" stroke-width="0.75" stroke-opacity="0.35"/>
-    <circle cx="45" cy="58" r="11.5" fill="none" stroke="${color}" stroke-width="0.75" stroke-opacity="0.25"/>
-    <circle cx="45" cy="58" r="6" fill="${color}" fill-opacity="0.22" stroke="${color}" stroke-width="1.4"/>
-    <circle cx="45" cy="58" r="2.2" fill="${color}"/>
-  </svg>`;
-}
-
 export function removeAudioPanel() {
   const panel = document.getElementById('audio-settings-panel');
   if (panel) panel.remove();
@@ -126,13 +95,14 @@ function _showThumb(zone, file, color) {
   const old = zone.querySelector('.dz-ebook-thumb-wrap');
   if (old) old.remove();
 
+  const { src } = _parseToolId(_audioToolId);
   const wrap = document.createElement('div');
   wrap.className = 'dz-ebook-thumb-wrap';
   wrap.style.setProperty('--eb-color', color);
   wrap.innerHTML = `
     <div class="dz-ebook-thumb-card">
       <div class="dz-ebook-thumb-frame" style="border:2px solid ${color};box-shadow:0 4px 18px rgba(0,0,0,0.45)">
-        ${_buildAudioThumbSvg(color)}
+        ${buildAudioThumbSvg(src, color, 'dz-ebook-thumb-icon')}
       </div>
       <button class="dz-ebook-thumb-remove" title="Remove file"
               aria-label="Remove file">&#x2715;</button>
