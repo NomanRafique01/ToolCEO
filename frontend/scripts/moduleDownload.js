@@ -409,6 +409,8 @@ export function cancelActiveOperation(moduleId = null) {
 
 // ─── INSTALL PROGRESS & COMPLETION CONTROLLER ─────────────────────────────────
 
+let _lastRenderedInstallPct = -1;
+
 function _stopInstallProgressAnimation() {
   if (_installAnimTimer) {
     clearInterval(_installAnimTimer);
@@ -418,6 +420,9 @@ function _stopInstallProgressAnimation() {
 
 function _startInstallProgressAnimation() {
   if (_installAnimTimer) return;
+  const dlBar = _el('mod-dl-bar-download');
+  if (dlBar) dlBar.style.opacity = '0';
+
   _installAnimTimer = setInterval(() => {
     if (!_active || _currentPhase !== 'installing') {
       _stopInstallProgressAnimation();
@@ -431,11 +436,11 @@ function _startInstallProgressAnimation() {
     if (_displayInstallPercent < _targetInstallPercent) {
       // Smoothly advance toward target with proportional ease
       const diff = _targetInstallPercent - _displayInstallPercent;
-      const step = Math.max(0.2, Math.min(2.0, diff * 0.14));
+      const step = Math.max(0.5, Math.min(4.0, diff * 0.25));
       _displayInstallPercent = Math.min(_targetInstallPercent, _displayInstallPercent + step);
     } else if (_targetInstallPercent > 0 && _targetInstallPercent < 95) {
       // Micro-crawl during quiet periods between backend chunks so progress never looks frozen
-      _displayInstallPercent = Math.min(95, _displayInstallPercent + 0.04);
+      _displayInstallPercent = Math.min(95, _displayInstallPercent + 0.16);
     }
 
     const rounded = Math.round(_displayInstallPercent);
@@ -444,21 +449,17 @@ function _startInstallProgressAnimation() {
     }
     const clean = _maxInstallPercent;
 
-    pctEl.textContent = `${clean}%`;
-    instBar.style.opacity = '1';
-    instBar.style.width = `${clean}%`;
-
-    const dlBar = _el('mod-dl-bar-download');
-    if (dlBar) dlBar.style.opacity = '0';
-
-    if (_currentModuleId) {
-      notifyModuleState(_currentModuleId, 'installing', clean);
+    if (clean !== _lastRenderedInstallPct) {
+      _lastRenderedInstallPct = clean;
+      pctEl.textContent = `${clean}%`;
+      instBar.style.opacity = '1';
+      instBar.style.transform = `scaleX(${clean / 100})`;
     }
 
     if (clean >= 100) {
       _stopInstallProgressAnimation();
     }
-  }, 50);
+  }, 200);
 }
 
 async function _handleInstallComplete(payload = {}) {
@@ -491,7 +492,7 @@ async function _handleInstallComplete(payload = {}) {
   const instBar = _el('mod-dl-bar-install');
   if (instBar) {
     instBar.style.opacity = '1';
-    instBar.style.width = '100%';
+    instBar.style.transform = 'scaleX(1)';
   }
   const pctEl = _el('mod-dl-percent');
   if (pctEl) pctEl.textContent = '100%';
@@ -681,13 +682,16 @@ export function initModuleDownloadPanel() {
         _currentModuleName = MODULE_NAMES[payload.moduleId] || (payload.moduleId.toUpperCase() + ' Module');
         _showPanel(_currentModuleName, '', 'installing');
       }
+      const wasInstalling = _currentPhase === 'installing';
       _currentPhase = 'installing';
       _updateProgress({
         percent: payload.percent,
         phase: 'installing',
         message: payload.message || 'Installing module files…',
       });
-      notifyModuleState(payload.moduleId, 'installing', payload.percent);
+      if (!wasInstalling) {
+        notifyModuleState(payload.moduleId, 'installing', payload.percent);
+      }
     });
   }
 
@@ -886,16 +890,17 @@ function _hidePanel() {
   const panel = document.getElementById('mod-dl-panel');
   if (panel) panel.classList.remove('mod-dl-panel--visible');
   syncFloatingPanelsStack();
+  _lastRenderedInstallPct = -1;
   const dlBar = _el('mod-dl-bar-download');
   if (dlBar) {
     dlBar.style.transition = 'none';
-    dlBar.style.width = '0%';
+    dlBar.style.transform = 'scaleX(0)';
     dlBar.style.opacity = '1';
   }
   const instBar = _el('mod-dl-bar-install');
   if (instBar) {
     instBar.style.transition = 'none';
-    instBar.style.width = '0%';
+    instBar.style.transform = 'scaleX(0)';
     instBar.style.opacity = '0';
   }
 }
@@ -908,23 +913,25 @@ function _updateProgress({ percent = 0, receivedBytes = 0, totalBytes = 0, phase
     _targetInstallPercent = Math.max(_targetInstallPercent, rawPercent);
 
     const titleEl = _el('mod-dl-title');
-    if (titleEl) {
+    if (titleEl && titleEl.dataset.phase !== 'installing') {
+      titleEl.dataset.phase = 'installing';
       titleEl.innerHTML = `Installing <strong>${_currentModuleName || 'Module'}</strong>`;
     }
     const sizeEl = _el('mod-dl-size');
-    if (sizeEl && message) {
+    if (sizeEl && message && sizeEl.textContent !== message) {
       sizeEl.textContent = message;
     }
 
     if (_targetInstallPercent >= 100) {
       _displayInstallPercent = 100;
       _maxInstallPercent = 100;
+      _lastRenderedInstallPct = 100;
       _stopInstallProgressAnimation();
 
       const instBar = _el('mod-dl-bar-install');
       if (instBar) {
         instBar.style.opacity = '1';
-        instBar.style.width = '100%';
+        instBar.style.transform = 'scaleX(1)';
       }
       const pctEl = _el('mod-dl-percent');
       if (pctEl) pctEl.textContent = '100%';
@@ -954,12 +961,12 @@ function _updateProgress({ percent = 0, receivedBytes = 0, totalBytes = 0, phase
   const dlBar = _el('mod-dl-bar-download');
   if (dlBar) {
     dlBar.style.opacity = '1';
-    dlBar.style.width = `${cleanPercent}%`;
+    dlBar.style.transform = `scaleX(${cleanPercent / 100})`;
   }
   const instBar = _el('mod-dl-bar-install');
   if (instBar) {
     instBar.style.opacity = '0';
-    instBar.style.width = '0%';
+    instBar.style.transform = 'scaleX(0)';
   }
 
   const sizeEl = _el('mod-dl-size');
