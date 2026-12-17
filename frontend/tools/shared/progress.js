@@ -24,6 +24,7 @@ import { clearBgJob, getActiveTool, getBgJob, getBgJobForTool, setBgJob } from '
 import { pushNotification } from '../../scripts/notificationStore.js';
 import { buildConversionMeta } from '../../scripts/historyTracker.js';
 import { captureToolDropZoneSnapshot, clearToolFileState, shouldSuppressRestoreScan } from '../../scripts/fileState.js';
+import { smoothScrollTo } from '../../scripts/smoothScroll.js';
 
 const BACKEND = 'http://127.0.0.1:8765';
 
@@ -181,7 +182,7 @@ export function showScanProgress(zone, color, label, toolId, { preserveContent =
   zone.appendChild(wrap);
   _wireCancelBtn(wrap, zone);
   if (!preserveContent) {
-    document.getElementById('main-content')?.scrollTo({ top: 0, behavior: 'smooth' });
+    smoothScrollTo(document.getElementById('main-content'), 0, 220);
   }
 }
 

@@ -25,10 +25,120 @@ const https     = require('https');
 const http      = require('http');
 const crypto    = require('crypto');
 const AdmZip    = require('adm-zip');
+const { autoUpdater } = require('electron-updater');
 const historyDb = require('./database');
 const { spawn, execFile, execFileSync } = require('child_process');
 
 const APP_USER_MODEL_ID = 'com.nythris.toolceo';
+
+// ─── App Auto-Updater State ──────────────────────────────────────────────────
+let _updaterInitialized = false;
+let _isSilentUpdateCheck = false;
+let _updaterState = {
+  status: 'idle', // 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'error'
+  currentVersion: app.getVersion(),
+  availableVersion: null,
+  percent: 0,
+  bytesPerSecond: 0,
+  error: null,
+};
+
+function _sendUpdaterEvent(patch) {
+  _updaterState = { ..._updaterState, ...patch, currentVersion: app.getVersion() };
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    try { mainWindow.webContents.send('updater:event', _updaterState); } catch (_) {}
+  }
+}
+
+function _initAutoUpdater() {
+  if (_updaterInitialized) return;
+  _updaterInitialized = true;
+
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  try {
+    autoUpdater.setFeedURL({
+      provider: 'github',
+      owner: 'NomanRafique01',
+      repo: 'ToolCEO',
+    });
+  } catch (_) {}
+
+  autoUpdater.on('checking-for-update', () => {
+    if (!_isSilentUpdateCheck) {
+      _sendUpdaterEvent({ status: 'checking', error: null });
+    }
+  });
+
+  autoUpdater.on('update-available', (info) => {
+    _isSilentUpdateCheck = false;
+    _sendUpdaterEvent({
+      status: 'available',
+      availableVersion: info?.version || null,
+      percent: 0,
+      bytesPerSecond: 0,
+      error: null,
+    });
+  });
+
+  autoUpdater.on('update-not-available', () => {
+    _isSilentUpdateCheck = false;
+    _sendUpdaterEvent({
+      status: 'not-available',
+      availableVersion: null,
+      percent: 0,
+      bytesPerSecond: 0,
+      error: null,
+    });
+  });
+
+  autoUpdater.on('download-progress', (progress) => {
+    _sendUpdaterEvent({
+      status: 'downloading',
+      percent: progress?.percent || 0,
+      transferred: progress?.transferred || 0,
+      total: progress?.total || 0,
+      bytesPerSecond: progress?.bytesPerSecond || 0,
+      error: null,
+    });
+  });
+
+  autoUpdater.on('update-downloaded', (info) => {
+    _sendUpdaterEvent({
+      status: 'downloaded',
+      availableVersion: info?.version || _updaterState.availableVersion,
+      percent: 100,
+      bytesPerSecond: 0,
+      error: null,
+    });
+  });
+
+  autoUpdater.on('error', (err) => {
+    const wasSilent = _isSilentUpdateCheck;
+    _isSilentUpdateCheck = false;
+    if (wasSilent) {
+      // Do not surface background startup check errors to the UI
+      return;
+    }
+    _sendUpdaterEvent({
+      status: 'error',
+      error: err?.message || 'Unable to check for updates.',
+    });
+  });
+}
+
+async function _runSilentUpdateCheck() {
+  if (!app.isPackaged && !fs.existsSync(path.join(__dirname, '..', 'dev-app-update.yml'))) {
+    return;
+  }
+  try {
+    _initAutoUpdater();
+    _isSilentUpdateCheck = true;
+    await autoUpdater.checkForUpdates();
+  } catch (_) {
+    _isSilentUpdateCheck = false;
+  }
+}
 const PHONE_TRANSFER_DOWNLOAD_URL = 'https://github.com/NomanRafique01/ToolCEO_Modules/releases/download/v1.0.0/phone-transfer-feature-v2.0.2-win-x64.zip';
 const PHONE_TRANSFER_ARCHIVE_NAME = 'phone-transfer-feature-v2.0.2-win-x64.zip';
 const PHONE_TRANSFER_ARCHIVE_SHA256 = '0cc76faddb075430e7b035026535401c0fa8cfa1a45bbcab9d18a28403aa40cb';
@@ -1354,11 +1464,11 @@ function computeInitialWindowBounds() {
   const minHeight = Math.min(650, workArea.height);
 
   // Compute size as proportion of work area (scales to any screen size)
-  // Uses 78% of width and 96% of height as proportions
+  // Leaves clean dynamic margins on top, left, right, and bottom
   let width = Math.round(workArea.width * 0.78);
-  let height = Math.round(workArea.height * 0.96);
+  let height = Math.round(workArea.height * 0.94);
 
-  // Cap width at height * 1.51 to maintain aspect ratio
+  // Cap width at height * 1.51 to maintain aspect ratio on ultrawide screens
   const maxWidthForHeight = Math.round(height * 1.51);
   if (width > maxWidthForHeight) {
     width = maxWidthForHeight;
@@ -1372,9 +1482,11 @@ function computeInitialWindowBounds() {
   width = Math.min(width, workArea.width);
   height = Math.min(height, workArea.height);
 
-  // Attach cleanly to the top-left corner of the active display's work area
-  const x = workArea.x;
-  const y = workArea.y;
+  // Dynamic proportional top/left insets (clamped so small screens stay centered and never clip)
+  const maxOffsetX = Math.max(0, Math.round((workArea.width - width) / 2));
+  const maxOffsetY = Math.max(0, Math.round((workArea.height - height) / 2));
+  const x = workArea.x + Math.min(Math.round(workArea.width * 0.025), maxOffsetX);
+  const y = workArea.y + Math.min(Math.round(workArea.height * 0.025), maxOffsetY);
 
   return { x, y, width, height, minWidth, minHeight };
 }
@@ -1473,6 +1585,9 @@ function createWindow() {
       // Small delay to let the renderer finish its DOMContentLoaded bootstrap
       setTimeout(() => sendVaultFileOpen(_pendingVaultFile), 600);
     }
+
+    // Silently check for app updates shortly after startup without blocking boot
+    setTimeout(() => { _runSilentUpdateCheck(); }, 3500);
   });
 
   // A real close must confirm exit (if needed) and end any active phone transfer before Electron exits.
@@ -2678,6 +2793,65 @@ function _resetDevelopmentModules() {
  * partial/corrupted files in enginesDir on cancellation and prevents duplicate
  * Defender scans on overwrite.
  */
+/**
+ * One-time optional Windows Defender folder exclusion for enginesDir.
+ * Extracting thousands of binaries (e.g. LibreOffice in the office module) triggers
+ * aggressive MsMpEng.exe real-time scanning on low-end CPUs. Uses a flag file so
+ * the user is only prompted once per userData directory.
+ */
+async function _ensureWindowsDefenderExclusion(enginesDir) {
+  if (!IS_WIN || !enginesDir) return;
+  const flagPath = path.join(app.getPath('userData'), 'defender_exclusion_attempted.flag');
+  if (fs.existsSync(flagPath)) return;
+
+  try {
+    const escapedDir = enginesDir.replace(/'/g, "''");
+    // Try silently first (succeeds if already running elevated or Defender allows it)
+    const silentOk = await new Promise((resolve) => {
+      execFile(
+        'powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', `Add-MpPreference -ExclusionPath '${escapedDir}' -ErrorAction Stop`],
+        { windowsHide: true, timeout: 8000 },
+        (err) => resolve(!err)
+      );
+    });
+
+    if (silentOk) {
+      try { fs.writeFileSync(flagPath, enginesDir, 'utf8'); } catch (_) {}
+      return;
+    }
+
+    // Ask the user once before triggering UAC elevation
+    const win = (mainWindow && !mainWindow.isDestroyed()) ? mainWindow : undefined;
+    const { response } = await dialog.showMessageBox(win, {
+      type: 'info',
+      title: 'Optimize Module Installation',
+      message: 'Exclude ToolCEO engines folder from Windows Defender real-time scanning?',
+      detail: 'Extracting large modules (like Office) writes many files that can cause high CPU usage if scanned in real time. Allowing a one-time folder exclusion keeps installation fast and responsive on lower-end PCs.',
+      buttons: ['Allow (Recommended)', 'Skip'],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true,
+    });
+
+    try { fs.writeFileSync(flagPath, enginesDir, 'utf8'); } catch (_) {}
+
+    if (response === 0) {
+      await new Promise((resolve) => {
+        const psCmd = `Start-Process powershell.exe -ArgumentList '-NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Add-MpPreference -ExclusionPath ''${escapedDir}''"' -Verb RunAs -WindowStyle Hidden -Wait`;
+        execFile(
+          'powershell.exe',
+          ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', psCmd],
+          { windowsHide: true, timeout: 30000 },
+          () => resolve()
+        );
+      });
+    }
+  } catch (_) {
+    try { fs.writeFileSync(flagPath, enginesDir, 'utf8'); } catch (__) {}
+  }
+}
+
 async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {}, isCancelled = () => false) {
   await fs.promises.mkdir(enginesDir, { recursive: true });
 
@@ -2740,7 +2914,7 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
     onProgress(current, 'Installing module files…');
     const isLarge = moduleId === 'office' || moduleId === 'ebook';
     const estDurationMs = isLarge ? 24000 : 8000;
-    const intervalMs = 250;
+    const intervalMs = 400;
     const totalTicks = estDurationMs / intervalMs;
     const baseIncrement = (endPct - startPct) / totalTicks;
 
@@ -2789,7 +2963,7 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
           if (matches && matches.length > 0) {
             const p = parseInt(matches[matches.length - 1], 10);
             const now = Date.now();
-            if (!isNaN(p) && p >= lastPct && (now - lastEmit >= 120 || p >= 96)) {
+            if (!isNaN(p) && p >= lastPct && (now - lastEmit >= 250 || p >= 96)) {
               lastPct = p;
               lastEmit = now;
               onProgress(Math.min(95, Math.max(5, p)), 'Installing module files…');
@@ -4391,6 +4565,8 @@ app.whenReady().then(async () => {
 
     try {
       const enginesDir = _getEnginesDir();
+      await fs.promises.mkdir(enginesDir, { recursive: true });
+      await _ensureWindowsDefenderExclusion(enginesDir);
       await _extractZip(
         zipPath,
         enginesDir,
@@ -4516,6 +4692,49 @@ app.whenReady().then(async () => {
       };
     }
     return null;
+  });
+
+  // ── IPC: App Auto-Updater (NomanRafique01/ToolCEO) ─────────────────────────
+  _initAutoUpdater();
+
+  ipcMain.handle('updater:get-state', () => _updaterState);
+
+  ipcMain.handle('updater:check', async () => {
+    _isSilentUpdateCheck = false;
+    if (!app.isPackaged && !fs.existsSync(path.join(__dirname, '..', 'dev-app-update.yml'))) {
+      _sendUpdaterEvent({ status: 'not-available', currentVersion: app.getVersion(), availableVersion: null, error: null });
+      return { ok: true, devSkipped: true };
+    }
+    try {
+      await autoUpdater.checkForUpdates();
+      return { ok: true };
+    } catch (err) {
+      const msg = err?.message || 'Unable to check for updates.';
+      _sendUpdaterEvent({ status: 'error', error: msg });
+      return { ok: false, error: msg };
+    }
+  });
+
+  ipcMain.handle('updater:download', async () => {
+    if (!app.isPackaged && !fs.existsSync(path.join(__dirname, '..', 'dev-app-update.yml'))) {
+      return { ok: false, error: 'Updates can only be downloaded in packaged builds.' };
+    }
+    try {
+      await autoUpdater.downloadUpdate();
+      return { ok: true };
+    } catch (err) {
+      const msg = err?.message || 'Failed to download update.';
+      _sendUpdaterEvent({ status: 'error', error: msg });
+      return { ok: false, error: msg };
+    }
+  });
+
+  ipcMain.handle('updater:install', () => {
+    // Bypass exit-confirmation guard so quitAndInstall launches the setup wizard immediately
+    _allowWindowClose = true;
+    _exitConfirmed = true;
+    autoUpdater.quitAndInstall(false, true);
+    return { ok: true };
   });
 
   // ── IPC: Floating Quick-Launch Square ───────────────────────────────────────

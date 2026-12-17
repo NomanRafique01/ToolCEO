@@ -184,6 +184,25 @@ contextBridge.exposeInMainWorld('toolceo', {
     ipcRenderer.on('notify-banner:update', handler);
     return () => ipcRenderer.removeListener('notify-banner:update', handler);
   },
+
+  // ── App Auto-Updater ──────────────────────────────────────────────────────────
+  getUpdaterState: () =>
+    ipcRenderer.invoke('updater:get-state'),
+
+  checkForUpdates: () =>
+    ipcRenderer.invoke('updater:check'),
+
+  downloadUpdate: () =>
+    ipcRenderer.invoke('updater:download'),
+
+  installUpdate: () =>
+    ipcRenderer.invoke('updater:install'),
+
+  onUpdaterEvent: (callback) => {
+    const handler = (_event, payload) => callback(payload);
+    ipcRenderer.on('updater:event', handler);
+    return () => ipcRenderer.removeListener('updater:event', handler);
+  },
 });
 
 

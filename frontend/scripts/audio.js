@@ -9,6 +9,7 @@ import { setBreadcrumb } from './navigation.js';
 import { setActiveTool } from './toolstate.js';
 import { getLockedModuleId } from './modulelock.js';
 import { isFavourite as _isFavourite } from './favourites.js';
+import { smoothScrollTo } from './smoothScroll.js';
 
 // ─── MODULE-LOCK NAVIGATION HOOK ──────────────────────────────────────────────
 let _navigateToModule = null;
@@ -21,7 +22,7 @@ function _handleLockedClick(moduleId, toolLabel) {
 /** Scroll #main-content so the drop-zone is visible. */
 function _scrollToDropZone() {
   const mainContent = document.getElementById('main-content');
-  if (mainContent) mainContent.scrollTo({ top: 0, behavior: 'smooth' });
+  if (mainContent) smoothScrollTo(mainContent, 0, 220);
 }
 
 const AUDIO_FORMATS = [

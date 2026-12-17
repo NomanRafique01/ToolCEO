@@ -15,6 +15,7 @@ import {
   getActiveDownloadModuleId,
   syncActiveDownload
 } from './moduleDownload.js';
+import { smoothScrollTo } from './smoothScroll.js';
 
 /** Thin local wrapper — avoids circular import with navigation.js */
 function setBreadcrumb(segments) {
@@ -536,18 +537,18 @@ export async function renderModules(container, activateNav) {
         c.classList.remove('mod-card--highlighted');
       });
       targetCard.classList.add('mod-card--highlighted');
-      setTimeout(() => {
+      requestAnimationFrame(() => {
         const mainContent = document.getElementById('main-content');
         if (mainContent && targetCard) {
           const cardTop = targetCard.getBoundingClientRect().top
             + mainContent.scrollTop
             - (mainContent.getBoundingClientRect().top || 0)
             - 80;
-          mainContent.scrollTo({ top: Math.max(0, cardTop), behavior: 'smooth' });
+          smoothScrollTo(mainContent, Math.max(0, cardTop), 220);
         } else if (targetCard) {
-          targetCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          targetCard.scrollIntoView({ behavior: 'auto', block: 'center' });
         }
-      }, 80);
+      });
     }
   }
 }
@@ -628,16 +629,18 @@ export function updateModuleCardDOM(moduleId, state, percent = null) {
     if (footer) {
       const cleanPct = percent !== null ? Math.max(0, Math.min(100, Math.round(percent))) : 0;
       if (state === 'downloading') {
-        footer.innerHTML = `
-          <button class="mod-modal-btn mod-modal-btn--busy" disabled>
-            <svg class="mod-spinner" width="14" height="14" viewBox="0 0 16 16" fill="none">
-              <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="2" stroke-dasharray="28" stroke-dashoffset="10"/>
-            </svg>
-            Downloading…
-          </button>
-          <button class="mod-modal-btn mod-modal-btn--cancel" id="mod-modal-cancel-op">Cancel</button>`;
-        const cancelBtn = footer.querySelector('#mod-modal-cancel-op');
-        if (cancelBtn) cancelBtn.addEventListener('click', () => { cancelActiveOperation(moduleId); overlay.remove(); });
+        if (!footer.querySelector('.mod-modal-btn--busy[data-busy-state="downloading"]')) {
+          footer.innerHTML = `
+            <button class="mod-modal-btn mod-modal-btn--busy" data-busy-state="downloading" disabled>
+              <svg class="mod-spinner" width="14" height="14" viewBox="0 0 16 16" fill="none">
+                <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="2" stroke-dasharray="28" stroke-dashoffset="10"/>
+              </svg>
+              Downloading…
+            </button>
+            <button class="mod-modal-btn mod-modal-btn--cancel" id="mod-modal-cancel-op">Cancel</button>`;
+          const cancelBtn = footer.querySelector('#mod-modal-cancel-op');
+          if (cancelBtn) cancelBtn.addEventListener('click', () => { cancelActiveOperation(moduleId); overlay.remove(); });
+        }
       } else if (state === 'downloaded') {
         footer.innerHTML = `
           <button class="mod-modal-btn mod-modal-btn--install-now" id="mod-modal-install-btn">
@@ -655,16 +658,18 @@ export function updateModuleCardDOM(moduleId, state, percent = null) {
         const laterBtn = footer.querySelector('#mod-modal-later-btn');
         if (laterBtn) laterBtn.addEventListener('click', () => overlay.remove());
       } else if (state === 'installing') {
-        footer.innerHTML = `
-          <button class="mod-modal-btn mod-modal-btn--busy" disabled>
-            <svg class="mod-spinner" width="14" height="14" viewBox="0 0 16 16" fill="none">
-              <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="2" stroke-dasharray="28" stroke-dashoffset="10"/>
-            </svg>
-            Installing…
-          </button>
-          <button class="mod-modal-btn mod-modal-btn--cancel" id="mod-modal-cancel-op">Cancel</button>`;
-        const cancelBtn = footer.querySelector('#mod-modal-cancel-op');
-        if (cancelBtn) cancelBtn.addEventListener('click', () => { cancelActiveOperation(moduleId); overlay.remove(); });
+        if (!footer.querySelector('.mod-modal-btn--busy[data-busy-state="installing"]')) {
+          footer.innerHTML = `
+            <button class="mod-modal-btn mod-modal-btn--busy" data-busy-state="installing" disabled>
+              <svg class="mod-spinner" width="14" height="14" viewBox="0 0 16 16" fill="none">
+                <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="2" stroke-dasharray="28" stroke-dashoffset="10"/>
+              </svg>
+              Installing…
+            </button>
+            <button class="mod-modal-btn mod-modal-btn--cancel" id="mod-modal-cancel-op">Cancel</button>`;
+          const cancelBtn = footer.querySelector('#mod-modal-cancel-op');
+          if (cancelBtn) cancelBtn.addEventListener('click', () => { cancelActiveOperation(moduleId); overlay.remove(); });
+        }
       } else if (state === 'installed') {
         footer.innerHTML = `
           <button class="mod-modal-btn mod-modal-btn--installed" disabled>

@@ -2,6 +2,7 @@ import { pushNotification } from './notificationStore.js';
 import { consumeToolFileState } from './fileState.js';
 import { makeDraggable, syncFloatingPanelsStack } from './panelDrag.js';
 import { linkMirrorJob, unlinkMirrorJob } from './mobileJobMirror.js';
+import { smoothScrollTo } from './smoothScroll.js';
 
 let _activeTool = null;
 const _listeners = [];
@@ -426,7 +427,7 @@ function _bindCardEvents(card) {
     if (job && job.tool) {
       document.dispatchEvent(new CustomEvent('bg-job-switch', { detail: { tool: job.tool } }));
       const mc = document.getElementById('main-content');
-      if (mc) mc.scrollTo({ top: 0, behavior: 'smooth' });
+      if (mc) smoothScrollTo(mc, 0, 220);
     }
   };
 
@@ -437,7 +438,7 @@ function _bindCardEvents(card) {
       if (job && job.tool) {
         document.dispatchEvent(new CustomEvent('bg-job-switch', { detail: { tool: job.tool } }));
         const mc = document.getElementById('main-content');
-        if (mc) mc.scrollTo({ top: 0, behavior: 'smooth' });
+        if (mc) smoothScrollTo(mc, 0, 220);
       }
     };
   });
