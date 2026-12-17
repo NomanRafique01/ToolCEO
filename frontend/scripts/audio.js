@@ -8,6 +8,7 @@
 import { setBreadcrumb } from './navigation.js';
 import { setActiveTool } from './toolstate.js';
 import { getLockedModuleId } from './modulelock.js';
+import { isFavourite as _isFavourite } from './favourites.js';
 import { smoothScrollTo } from './smoothScroll.js';
 
 // ─── MODULE-LOCK NAVIGATION HOOK ──────────────────────────────────────────────
@@ -158,6 +159,108 @@ function formatCardHTML(item) {
     </div>`;
 }
 
+const AUDIO_CONVERSIONS = {
+  mp3: [
+    {
+      id: 'audio-mp3-to-wav',
+      target: 'wav',
+      label: 'MP3 to WAV',
+      desc: 'Uncompressed lossless Waveform audio',
+    },
+  ],
+};
+
+function _formatById(id) {
+  return AUDIO_FORMATS.find((f) => f.id === id);
+}
+
+function conversionCardHTML(srcFmt, item) {
+  const targetFmt = _formatById(item.target) || srcFmt;
+  const lockedMod = getLockedModuleId(item.id);
+  const lockClass = lockedMod ? ' fmt-card--locked' : '';
+  const lockAttr  = lockedMod ? ` data-locked-module="${lockedMod}"` : '';
+  const isFav     = _isFavourite(item.id);
+  const starCls   = isFav ? ' is-fav' : '';
+  const starCh    = isFav ? '&#9733;' : '&#9734;';
+  const starTitle = isFav ? 'Remove from Favourites' : 'Add to Favourites';
+
+  return `
+    <div class="fmt-card fmt-card--audio-conv${lockClass}" data-id="${item.id}"${lockAttr}
+         style="--fmt-color:${targetFmt.color};--fmt-bg:${targetFmt.bg}">
+      <div class="fmt-card-top">
+        <div class="fmt-icon-box">${targetFmt.icon}</div>
+        <span class="fmt-arrow">›</span>
+      </div>
+      <div class="fmt-label">${item.label}</div>
+      <div class="fmt-desc">${item.desc}</div>
+      <div class="fmt-tag fmt-tag--tool">Convert</div>
+      <button class="card-fav-btn${starCls}" type="button" title="${starTitle}" aria-label="${starTitle}" data-fav-id="${item.id}">${starCh}</button>
+    </div>`;
+}
+
+function renderAudioConversions(container, activateNav, fmt) {
+  const items = AUDIO_CONVERSIONS[fmt.id] || [];
+  if (!items.length) {
+    renderAudioFormatPlaceholder(container, activateNav, fmt);
+    return;
+  }
+
+  setActiveTool(null);
+  setBreadcrumb(['Dashboard', 'Audio', fmt.label]);
+
+  container.innerHTML = `
+    <div class="explore-header">
+      <button class="fmt-back-btn" title="Back to Audio formats">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <path d="M10 3L5 8l5 5" stroke="currentColor" stroke-width="1.6"
+            stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+      <div class="fmt-category-icon" style="background:${fmt.bg};color:${fmt.color}">
+        ${fmt.icon}
+      </div>
+      <span class="explore-title">${fmt.label} — Conversions</span>
+    </div>
+
+    <div class="fmt-grid">
+      ${items.map((item) => conversionCardHTML(fmt, item)).join('')}
+    </div>
+  `;
+
+  container.querySelector('.fmt-back-btn').addEventListener('click', () => {
+    renderAudioFormats(container, activateNav);
+  });
+
+  container.querySelectorAll('.fmt-card--audio-conv').forEach((card) => {
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('.card-fav-btn')) return;
+      const item = items.find((c) => c.id === card.dataset.id);
+      if (!item) return;
+
+      if (card.classList.contains('fmt-card--locked')) {
+        _handleLockedClick(card.dataset.lockedModule || 'media', item.label);
+        return;
+      }
+
+      const targetFmt = _formatById(item.target) || fmt;
+      setActiveTool({
+        id: item.id,
+        label: item.label,
+        desc: item.desc,
+        ext: fmt.ext,
+        color: targetFmt.color,
+        bg: targetFmt.bg,
+        icon: targetFmt.icon,
+        mainText: `Drop ${fmt.label} file to Convert to ${targetFmt.label}`,
+        subText: `or click to select a ${fmt.ext} file for ${item.label}`,
+      });
+      _scrollToTop();
+    });
+  });
+
+  _scrollToTop();
+}
+
 function renderAudioFormatPlaceholder(container, activateNav, fmt) {
   setActiveTool(null);
   setBreadcrumb(['Dashboard', 'Audio', fmt.label]);
@@ -249,7 +352,7 @@ export function renderAudioFormats(container, activateNav) {
         _handleLockedClick('media', fmt.label);
         return;
       }
-      renderAudioFormatPlaceholder(container, activateNav, fmt);
+      renderAudioConversions(container, activateNav, fmt);
     });
   });
 }
