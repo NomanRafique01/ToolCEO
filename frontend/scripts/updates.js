@@ -166,7 +166,9 @@ function _renderCards(grid) {
   if (msgEl) msgEl.textContent = statusMessage;
 
   const actionsEl = card.querySelector('#updates-actions');
-  if (actionsEl) {
+  const actionStateKey = `${_state.status}:${_state.availableVersion || ''}`;
+  if (actionsEl && actionsEl.dataset.stateKey !== actionStateKey) {
+    actionsEl.dataset.stateKey = actionStateKey;
     actionsEl.innerHTML = actionsHTML;
     actionsEl.querySelectorAll('[data-update-action]').forEach((btn) => {
       btn.addEventListener('click', () => _handleAction(btn.dataset.updateAction, grid));

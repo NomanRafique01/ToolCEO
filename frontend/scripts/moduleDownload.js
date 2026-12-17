@@ -54,7 +54,7 @@ export function showAppUpdateProgress({ version = '', percent = 0, transferred =
   _active = true;
   _paused = false;
   _currentPhase = 'downloading';
-  _currentModuleId = null;
+  _currentModuleId = 'app-update';
   _currentModuleName = version ? `ToolCEO v${version}` : 'ToolCEO Update';
 
   if (!panel.classList.contains('mod-dl-panel--visible')) {
