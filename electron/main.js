@@ -436,11 +436,7 @@ function _startUpdateMonitor() {
     checking = true;
     try {
       const msSinceProgress = Date.now() - _lastDownloadProgressAt;
-      if (_isDownloadingUpdate && net.isOnline() && msSinceProgress < 4000) {
-        if (_disconnectDetectedAt !== 0) {
-          _disconnectDetectedAt = 0;
-          _sendUpdaterEvent({ connectionLost: false, offline: false });
-        }
+      if (_isDownloadingUpdate && _disconnectDetectedAt === 0 && net.isOnline() && msSinceProgress < 4000) {
         return;
       }
 
@@ -449,7 +445,7 @@ function _startUpdateMonitor() {
 
       if (online) {
         if (_disconnectDetectedAt !== 0 || _isUpdatePaused) {
-          if (_activeUpdateRequest && (_isUpdatePaused || msSinceProgress >= 4000)) {
+          if (_activeUpdateRequest) {
             _abortActiveUpdateRequest();
           }
           _startAppUpdateDownload(true).catch(() => {});
@@ -462,6 +458,7 @@ function _startUpdateMonitor() {
       }
 
       if (_disconnectDetectedAt === 0) {
+        _abortActiveUpdateRequest();
         _disconnectDetectedAt = Date.now();
         _sendUpdaterEvent({ connectionLost: true, offline: true });
       } else if (Date.now() - _disconnectDetectedAt >= UPDATE_DISCONNECT_ABORT_MS) {
