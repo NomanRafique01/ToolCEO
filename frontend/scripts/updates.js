@@ -132,13 +132,7 @@ function _statusBoxData(state) {
           badge: transferBadge,
         };
       }
-      return {
-        tone: 'info',
-        icon: 'spinner',
-        title: `Downloading ToolCEO v${state.availableVersion || ''}…`,
-        detail: 'Download progress is shown in the bottom-right panel.',
-        badge: transferBadge,
-      };
+      return null;
     case 'paused':
       return {
         tone: 'warning',
@@ -272,28 +266,33 @@ function _renderCards(grid) {
 
   const statusEl = card.querySelector('#updates-status-box');
   if (statusEl) {
-    statusEl.className = `updates-status-box updates-status-box--${statusBox.tone}`;
-    const statusKey = `${statusBox.tone}:${statusBox.icon}:${statusBox.title}:${statusBox.detail}`;
-    if (statusEl.dataset.statusKey !== statusKey) {
-      statusEl.dataset.statusKey = statusKey;
-      statusEl.innerHTML = `
-        <div class="updates-status-icon" aria-hidden="true">${_statusIconSvg(statusBox.icon)}</div>
-        <div class="updates-status-content">
-          <div class="updates-status-header">
-            <span class="updates-status-title"></span>
-            <span class="updates-status-badge" hidden></span>
-          </div>
-          <p class="updates-status-detail"></p>
-        </div>`;
-      statusEl.querySelector('.updates-status-title').textContent = statusBox.title;
-      const detailEl = statusEl.querySelector('.updates-status-detail');
-      detailEl.textContent = statusBox.detail;
-      detailEl.hidden = !statusBox.detail;
-    }
-    const badgeEl = statusEl.querySelector('.updates-status-badge');
-    if (badgeEl) {
-      badgeEl.textContent = statusBox.badge;
-      badgeEl.hidden = !statusBox.badge;
+    if (!statusBox) {
+      statusEl.hidden = true;
+    } else {
+      statusEl.hidden = false;
+      statusEl.className = `updates-status-box updates-status-box--${statusBox.tone}`;
+      const statusKey = `${statusBox.tone}:${statusBox.icon}:${statusBox.title}:${statusBox.detail}`;
+      if (statusEl.dataset.statusKey !== statusKey) {
+        statusEl.dataset.statusKey = statusKey;
+        statusEl.innerHTML = `
+          <div class="updates-status-icon" aria-hidden="true">${_statusIconSvg(statusBox.icon)}</div>
+          <div class="updates-status-content">
+            <div class="updates-status-header">
+              <span class="updates-status-title"></span>
+              <span class="updates-status-badge" hidden></span>
+            </div>
+            <p class="updates-status-detail"></p>
+          </div>`;
+        statusEl.querySelector('.updates-status-title').textContent = statusBox.title;
+        const detailEl = statusEl.querySelector('.updates-status-detail');
+        detailEl.textContent = statusBox.detail;
+        detailEl.hidden = !statusBox.detail;
+      }
+      const badgeEl = statusEl.querySelector('.updates-status-badge');
+      if (badgeEl) {
+        badgeEl.textContent = statusBox.badge;
+        badgeEl.hidden = !statusBox.badge;
+      }
     }
   }
 
