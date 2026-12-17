@@ -39,6 +39,19 @@ const AUDIO_FORMATS = [
         stroke-linecap="round" stroke-linejoin="round"/>
     </svg>`,
   },
+  {
+    id: 'wav',
+    label: 'WAV',
+    desc: 'Waveform Audio File',
+    ext: '.wav',
+    color: '#60A5FA',
+    bg: 'rgba(96,165,250,0.15)',
+    icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+      <polyline points="1,8 3,8 4,4 5,12 6,6 7,10 8,8 9,5 10,11 11,7 12,9 13,8 15,8"
+        stroke="currentColor" stroke-width="1.2" stroke-linecap="round"
+        stroke-linejoin="round" fill="none"/>
+    </svg>`,
+  },
 ];
 
 function formatCardHTML(item) {
