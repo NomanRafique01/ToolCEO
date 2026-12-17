@@ -43,6 +43,49 @@ export function isDownloadActive() {
   return _active;
 }
 
+/**
+ * Drive the existing module download window (#mod-dl-panel) for mandatory
+ * app update downloads, with the Cancel button hidden.
+ */
+export function showAppUpdateProgress({ version = '', percent = 0, transferred = 0, total = 0 } = {}) {
+  const panel = document.getElementById('mod-dl-panel');
+  if (!panel) return;
+
+  _active = true;
+  _currentPhase = 'downloading';
+  _currentModuleId = null;
+  _currentModuleName = version ? `ToolCEO v${version}` : 'ToolCEO Update';
+
+  if (!panel.classList.contains('mod-dl-panel--visible')) {
+    _showPanel(_currentModuleName, total > 0 ? _fmtMB(total) : '', 'downloading');
+  }
+
+  const titleEl = _el('mod-dl-title');
+  if (titleEl && titleEl.dataset.phase !== 'app-update') {
+    titleEl.dataset.phase = 'app-update';
+    titleEl.innerHTML = `Updating <strong>${_currentModuleName}</strong>`;
+  }
+
+  const cancelBtn = document.getElementById('mod-dl-cancel-btn');
+  if (cancelBtn) cancelBtn.style.display = 'none';
+
+  _updateProgress({
+    percent,
+    receivedBytes: transferred,
+    totalBytes: total,
+    phase: 'downloading',
+  });
+}
+
+export function hideAppUpdateProgress() {
+  _active = false;
+  _currentModuleId = null;
+  _currentModuleName = null;
+  const titleEl = _el('mod-dl-title');
+  if (titleEl) delete titleEl.dataset.phase;
+  _hidePanel();
+}
+
 /** Returns the phase: 'downloading' | 'installing' | null */
 export function getActivePhase() {
   return _active ? _currentPhase : null;
@@ -581,8 +624,8 @@ export function initModuleDownloadPanel() {
     cancelActiveOperation();
   });
 
-  // ── Draggable window behaviour ──────────────────────────────────────────────
-  _dragApi = makeDraggable(panel, panel, {
+  // ── Draggable window behaviour (header-only handle) ─────────────────────────
+  _dragApi = makeDraggable(panel, panel.querySelector('.mod-dl-header'), {
     dragClass: 'mod-dl-panel--dragging',
     resetOnHide: true,
     getOtherPanel: () => document.getElementById('bg-job-bar'),
@@ -832,9 +875,10 @@ function _showPanel(moduleName, expectedSize, phase = 'downloading') {
       dlBar.style.opacity = '0';
     }
     // The installation bar starts fresh from 0% on the left with no reverse motion
+    _lastRenderedInstallPct = -1;
     if (instBar) {
       instBar.style.transition = 'none';
-      instBar.style.width = '0%';
+      instBar.style.transform = 'scaleX(0)';
       instBar.style.opacity = '1';
       instBar.offsetHeight; // Force reflow
       instBar.style.transition = '';
@@ -855,14 +899,15 @@ function _showPanel(moduleName, expectedSize, phase = 'downloading') {
       sizeEl.textContent = cleanExpected ? `0.0 MB / ${cleanExpected}` : '0.0 MB';
     }
 
+    _lastRenderedInstallPct = -1;
     if (instBar) {
       instBar.style.transition = 'none';
-      instBar.style.width = '0%';
+      instBar.style.transform = 'scaleX(0)';
       instBar.style.opacity = '0';
     }
     if (dlBar) {
       dlBar.style.transition = 'none';
-      dlBar.style.width = '0%';
+      dlBar.style.transform = 'scaleX(0)';
       dlBar.style.opacity = '1';
       dlBar.offsetHeight;
       dlBar.style.transition = '';
@@ -888,6 +933,8 @@ function _hidePanel() {
   _maxInstallPercent = 0;
   _isCompleting = false;
   const panel = document.getElementById('mod-dl-panel');
+  const cancelBtn = document.getElementById('mod-dl-cancel-btn');
+  if (cancelBtn) cancelBtn.style.display = '';
   if (panel) panel.classList.remove('mod-dl-panel--visible');
   syncFloatingPanelsStack();
   _lastRenderedInstallPct = -1;

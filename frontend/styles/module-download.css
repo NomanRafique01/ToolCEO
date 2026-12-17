@@ -20,14 +20,10 @@
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.3);
   display: none; /* shown by JS when a download starts */
   transition: box-shadow 0.2s ease;
-  cursor: grab;
+  cursor: default;
   user-select: none;
   -webkit-user-select: none;
   touch-action: none;
-}
-
-#mod-dl-panel:active {
-  cursor: grabbing;
 }
 
 #mod-dl-panel button,
