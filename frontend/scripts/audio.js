@@ -67,6 +67,20 @@ const AUDIO_FORMATS = [
       <line x1="14" y1="6"  x2="14" y2="10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
     </svg>`,
   },
+  {
+    id: 'aac',
+    label: 'AAC',
+    desc: 'Advanced Audio Coding',
+    ext: '.aac',
+    color: '#A78BFA',
+    bg: 'rgba(167,139,250,0.15)',
+    icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+      <path d="M5 12V6l3-2 3 2v6" stroke="currentColor" stroke-width="1.3"
+        stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="5" y1="9" x2="11" y2="9" stroke="currentColor" stroke-width="1.2"
+        stroke-linecap="round"/>
+    </svg>`,
+  },
 ];
 
 function formatCardHTML(item) {
