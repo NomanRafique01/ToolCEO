@@ -110,6 +110,38 @@ const AUDIO_FORMATS = [
         stroke-linecap="round"/>
     </svg>`,
   },
+  {
+    id: 'm4a',
+    label: 'M4A',
+    desc: 'MPEG-4 Audio',
+    ext: '.m4a',
+    color: '#2DD4BF',
+    bg: 'rgba(45,212,191,0.15)',
+    icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+      <circle cx="8" cy="9" r="3" stroke="currentColor" stroke-width="1.3"/>
+      <circle cx="8" cy="9" r="1" fill="currentColor"/>
+      <line x1="11" y1="9" x2="14" y2="9" stroke="currentColor" stroke-width="1.2"
+        stroke-linecap="round"/>
+      <line x1="14" y1="9" x2="14" y2="5" stroke="currentColor" stroke-width="1.2"
+        stroke-linecap="round"/>
+      <line x1="14" y1="5" x2="11" y2="5" stroke="currentColor" stroke-width="1.2"
+        stroke-linecap="round"/>
+    </svg>`,
+  },
+  {
+    id: 'opus',
+    label: 'OPUS',
+    desc: 'Opus Interactive Audio',
+    ext: '.opus',
+    color: '#84CC16',
+    bg: 'rgba(132,204,22,0.15)',
+    icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+      <path d="M4 10V6l4-2 4 2v4l-4 2-4-2Z" stroke="currentColor" stroke-width="1.3"
+        stroke-linejoin="round"/>
+      <line x1="8" y1="4" x2="8" y2="12" stroke="currentColor" stroke-width="1.1"
+        stroke-linecap="round"/>
+    </svg>`,
+  },
 ];
 
 function formatCardHTML(item) {
