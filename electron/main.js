@@ -25,10 +25,118 @@ const https     = require('https');
 const http      = require('http');
 const crypto    = require('crypto');
 const AdmZip    = require('adm-zip');
+const { autoUpdater } = require('electron-updater');
 const historyDb = require('./database');
 const { spawn, execFile, execFileSync } = require('child_process');
 
 const APP_USER_MODEL_ID = 'com.nythris.toolceo';
+
+// ─── App Auto-Updater State ──────────────────────────────────────────────────
+let _updaterInitialized = false;
+let _isSilentUpdateCheck = false;
+let _updaterState = {
+  status: 'idle', // 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'error'
+  currentVersion: app.getVersion(),
+  availableVersion: null,
+  percent: 0,
+  bytesPerSecond: 0,
+  error: null,
+};
+
+function _sendUpdaterEvent(patch) {
+  _updaterState = { ..._updaterState, ...patch, currentVersion: app.getVersion() };
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    try { mainWindow.webContents.send('updater:event', _updaterState); } catch (_) {}
+  }
+}
+
+function _initAutoUpdater() {
+  if (_updaterInitialized) return;
+  _updaterInitialized = true;
+
+  autoUpdater.autoDownload = false;
+  autoUpdater.autoInstallOnAppQuit = true;
+  try {
+    autoUpdater.setFeedURL({
+      provider: 'github',
+      owner: 'NomanRafique01',
+      repo: 'ToolCEO',
+    });
+  } catch (_) {}
+
+  autoUpdater.on('checking-for-update', () => {
+    if (!_isSilentUpdateCheck) {
+      _sendUpdaterEvent({ status: 'checking', error: null });
+    }
+  });
+
+  autoUpdater.on('update-available', (info) => {
+    _isSilentUpdateCheck = false;
+    _sendUpdaterEvent({
+      status: 'available',
+      availableVersion: info?.version || null,
+      percent: 0,
+      bytesPerSecond: 0,
+      error: null,
+    });
+  });
+
+  autoUpdater.on('update-not-available', () => {
+    _isSilentUpdateCheck = false;
+    _sendUpdaterEvent({
+      status: 'not-available',
+      availableVersion: null,
+      percent: 0,
+      bytesPerSecond: 0,
+      error: null,
+    });
+  });
+
+  autoUpdater.on('download-progress', (progress) => {
+    _sendUpdaterEvent({
+      status: 'downloading',
+      percent: progress?.percent || 0,
+      bytesPerSecond: progress?.bytesPerSecond || 0,
+      error: null,
+    });
+  });
+
+  autoUpdater.on('update-downloaded', (info) => {
+    _sendUpdaterEvent({
+      status: 'downloaded',
+      availableVersion: info?.version || _updaterState.availableVersion,
+      percent: 100,
+      bytesPerSecond: 0,
+      error: null,
+    });
+  });
+
+  autoUpdater.on('error', (err) => {
+    const wasSilent = _isSilentUpdateCheck;
+    _isSilentUpdateCheck = false;
+    if (wasSilent) {
+      // Do not surface background startup check errors to the UI
+      return;
+    }
+    _sendUpdaterEvent({
+      status: 'error',
+      error: err?.message || 'Unable to check for updates.',
+    });
+  });
+}
+
+async function _runSilentUpdateCheck() {
+  if (!app.isPackaged && !fs.existsSync(path.join(__dirname, '..', 'dev-app-update.yml'))) {
+    return;
+  }
+  try {
+    _initAutoUpdater();
+    _isSilentUpdateCheck = true;
+    await autoUpdater.checkForUpdates();
+  } catch (_) {
+    _isSilentUpdateCheck = false;
+  }
+}
 const PHONE_TRANSFER_DOWNLOAD_URL = 'https://github.com/NomanRafique01/ToolCEO_Modules/releases/download/v1.0.0/phone-transfer-feature-v2.0.2-win-x64.zip';
 const PHONE_TRANSFER_ARCHIVE_NAME = 'phone-transfer-feature-v2.0.2-win-x64.zip';
 const PHONE_TRANSFER_ARCHIVE_SHA256 = '0cc76faddb075430e7b035026535401c0fa8cfa1a45bbcab9d18a28403aa40cb';
@@ -1473,6 +1581,9 @@ function createWindow() {
       // Small delay to let the renderer finish its DOMContentLoaded bootstrap
       setTimeout(() => sendVaultFileOpen(_pendingVaultFile), 600);
     }
+
+    // Silently check for app updates shortly after startup without blocking boot
+    setTimeout(() => { _runSilentUpdateCheck(); }, 3500);
   });
 
   // A real close must confirm exit (if needed) and end any active phone transfer before Electron exits.
@@ -4516,6 +4627,46 @@ app.whenReady().then(async () => {
       };
     }
     return null;
+  });
+
+  // ── IPC: App Auto-Updater (NomanRafique01/ToolCEO) ─────────────────────────
+  _initAutoUpdater();
+
+  ipcMain.handle('updater:get-state', () => _updaterState);
+
+  ipcMain.handle('updater:check', async () => {
+    _isSilentUpdateCheck = false;
+    if (!app.isPackaged && !fs.existsSync(path.join(__dirname, '..', 'dev-app-update.yml'))) {
+      _sendUpdaterEvent({ status: 'not-available', currentVersion: app.getVersion(), availableVersion: null, error: null });
+      return { ok: true, devSkipped: true };
+    }
+    try {
+      await autoUpdater.checkForUpdates();
+      return { ok: true };
+    } catch (err) {
+      const msg = err?.message || 'Unable to check for updates.';
+      _sendUpdaterEvent({ status: 'error', error: msg });
+      return { ok: false, error: msg };
+    }
+  });
+
+  ipcMain.handle('updater:download', async () => {
+    if (!app.isPackaged && !fs.existsSync(path.join(__dirname, '..', 'dev-app-update.yml'))) {
+      return { ok: false, error: 'Updates can only be downloaded in packaged builds.' };
+    }
+    try {
+      await autoUpdater.downloadUpdate();
+      return { ok: true };
+    } catch (err) {
+      const msg = err?.message || 'Failed to download update.';
+      _sendUpdaterEvent({ status: 'error', error: msg });
+      return { ok: false, error: msg };
+    }
+  });
+
+  ipcMain.handle('updater:install', () => {
+    autoUpdater.quitAndInstall(false, true);
+    return { ok: true };
   });
 
   // ── IPC: Floating Quick-Launch Square ───────────────────────────────────────
