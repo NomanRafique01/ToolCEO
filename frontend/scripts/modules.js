@@ -52,18 +52,16 @@ const MODULES = [
       <line x1="4" y1="11" x2="7"  y2="11" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
     </svg>`,
     unlocks: [
-      'DOCX → PDF, HTML, ODT, EPUB, Markdown',
-      'PPTX → PDF, HTML, Images, ODP',
-      'XLSX → PDF, CSV, JSON, HTML, ODS',
-      'ODT → PDF, DOCX, HTML, EPUB, RTF',
-      'PDF → DOCX',
-      'PDF → HTML',
+      'Word, PowerPoint & Excel exports',
+      'DOCX, PPTX & XLSX to PDF, HTML & ODF',
+      'PDF to editable Word & HTML',
+      'OpenDocument (ODT / ODP / ODS) support',
     ],
-    desc: 'Unlocks DOCX, PPTX, XLSX, ODT conversions and PDF to DOCX / HTML.',
+    desc: 'Full office suite conversion for Word, PowerPoint, Excel, and OpenDocument files.',
   },
   {
     id: 'ocr',
-    name: 'OCR Module',
+    name: 'Scan & OCR Module',
     engine: 'Tesseract',
     size: '~43 MB',
     color: '#F472B6',
@@ -76,13 +74,12 @@ const MODULES = [
       <circle cx="12" cy="8" r="1.5" stroke="currentColor" stroke-width="1.1"/>
     </svg>`,
     unlocks: [
-      'Scanned PDF → DOCX',
-      'Scanned PDF → XLSX',
-      'Scanned PDF → HTML',
-      'Scanned PDF → TXT',
-      'Image (JPG/PNG/WEBP) → Text',
+      'Extract text from scanned PDFs',
+      'Scanned PDFs to Word, Excel & HTML',
+      'Image-to-text recognition (JPG, PNG, WEBP)',
+      'Searchable plain-text & structured exports',
     ],
-    desc: 'Unlocks OCR-powered conversions from scanned PDFs and images.',
+    desc: 'Optical character recognition for turning scanned PDFs and images into editable text.',
   },
   {
     id: 'document',
@@ -93,23 +90,17 @@ const MODULES = [
     bg: 'rgba(52,211,153,0.15)',
     downloadUrl: 'https://github.com/NomanRafique01/ToolCEO_Modules/releases/download/v1.0.0/document-module.zip',
     icon: `<svg width="28" height="28" viewBox="0 0 16 16" fill="none">
-      <rect x="2" y="1" width="10" height="13" rx="1.5" stroke="currentColor" stroke-width="1.3"/>
-      <path d="M8 1l4 4H8V1Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
-      <line x1="10" y1="4" x2="10" y2="10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-      <path d="M10 4l2 3 2-3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
-      <line x1="14" y1="4" x2="14" y2="10" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+      <path d="M4 2h5.5L13 5.5V13.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+      <path d="M9.5 2v3.5H13" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+      <path d="M6.2 8.2 4.8 9.6l1.4 1.4M9.8 8.2l1.4 1.4-1.4 1.4M8.4 7.8l-.8 3.6" stroke="currentColor" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>`,
     unlocks: [
-      'DOCX → EPUB',
-      'DOCX → Markdown',
-      'TXT → EPUB',
-      'TXT → Markdown',
-      'TXT → RTF',
-      'ODT → EPUB',
-      'ODT → Markdown',
-      'ODT → RTF',
+      'DOCX & ODT to Markdown & EPUB',
+      'Plain text to EPUB, Markdown & RTF',
+      'Clean markup & publishing workflows',
+      'Cross-format text & document publishing',
     ],
-    desc: 'Unlocks markup and eBook format conversions via Pandoc.',
+    desc: 'Lightweight document and markup conversions powered by Pandoc.',
   },
   {
     id: 'ebook',
@@ -124,16 +115,12 @@ const MODULES = [
       <line x1="8" y1="5" x2="8" y2="13" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
     </svg>`,
     unlocks: [
-      'EPUB → MOBI',
-      'EPUB → AZW3',
-      'EPUB → FB2',
-      'EPUB → RTF',
-      'EPUB → PDF',
-      'MOBI → EPUB',
-      'FB2 → EPUB',
-      'AZW3 → EPUB',
+      'Kindle & reader formats (MOBI, AZW3, FB2)',
+      'EPUB to PDF, RTF & eReader formats',
+      'Convert Kindle & FB2 books to EPUB',
+      'Full library format compatibility',
     ],
-    desc: 'Unlocks full eBook format conversions via Calibre.',
+    desc: 'Complete eBook library conversion across EPUB, Kindle, PDF, and reader formats.',
   },
   {
     id: 'media',
@@ -144,26 +131,17 @@ const MODULES = [
     bg: 'rgba(251,146,60,0.15)',
     downloadUrl: 'https://github.com/NomanRafique01/ToolCEO_Modules/releases/download/v1.0.0/media-module.zip',
     icon: `<svg width="28" height="28" viewBox="0 0 16 16" fill="none">
-      <rect x="1" y="3" width="14" height="10" rx="1.5" stroke="currentColor" stroke-width="1.3"/>
-      <rect x="2" y="4.5" width="2" height="1.5" rx="0.4" stroke="currentColor" stroke-width="0.9"/>
-      <rect x="2" y="10" width="2" height="1.5" rx="0.4" stroke="currentColor" stroke-width="0.9"/>
-      <rect x="12" y="4.5" width="2" height="1.5" rx="0.4" stroke="currentColor" stroke-width="0.9"/>
-      <rect x="12" y="10" width="2" height="1.5" rx="0.4" stroke="currentColor" stroke-width="0.9"/>
-      <line x1="4.5" y1="3" x2="4.5" y2="13" stroke="currentColor" stroke-width="0.8" stroke-linecap="round" stroke-opacity="0.4"/>
-      <line x1="11.5" y1="3" x2="11.5" y2="13" stroke="currentColor" stroke-width="0.8" stroke-linecap="round" stroke-opacity="0.4"/>
-      <line x1="6"  y1="8"   x2="6"  y2="8"    stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-      <line x1="7"  y1="6.5" x2="7"  y2="9.5"  stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
-      <line x1="8"  y1="5.5" x2="8"  y2="10.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
-      <line x1="9"  y1="6.5" x2="9"  y2="9.5"  stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
-      <line x1="10" y1="8"   x2="10" y2="8"    stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+      <rect x="1.5" y="2.5" width="13" height="11" rx="2" stroke="currentColor" stroke-width="1.3"/>
+      <path d="M6.5 5.75v4.5l4-2.25-4-2.25Z" stroke="currentColor" stroke-width="1.25" stroke-linejoin="round"/>
+      <path d="M1.5 5.5h1.5M1.5 10.5h1.5M13 5.5h1.5M13 10.5h1.5" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
     </svg>`,
     unlocks: [
-      'MP4 → MKV, AVI, MOV, WEBM',
-      'MP3 → WAV, FLAC, AAC, OGG',
-      '7Z, RAR, TAR, GZ, BZ2, XZ, CAB, DMG & WIM',
-      'Archive Protect, Unlock, Split, Merge & Convert',
+      'Video transcoding (MP4, MKV, AVI, MOV, WEBM)',
+      'Audio conversion (MP3, WAV, FLAC, AAC, OGG)',
+      '7Z, RAR, TAR, GZ, XZ, CAB & DMG archives',
+      'Archive encrypt, unlock, split & merge',
     ],
-    desc: 'Unlocks Audio/Video transcoding and 7-Zip archive tools.',
+    desc: 'Audio/video transcoding with FFmpeg and full 7-Zip archive management.',
   },
 ];
 

@@ -1,7 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 from PyInstaller.utils.hooks import collect_all
 
-datas = [('C:/Users/pc/Desktop/My Projects/ToolCEO/frontend/mobile', 'frontend/mobile'), ('C:/Users/pc/Desktop/My Projects/ToolCEO/assets/icon.png', 'assets')]
+datas = [('C:/Users/pc/desktop/My Projects/ToolCEO/frontend/mobile', 'frontend/mobile'), ('C:/Users/pc/desktop/My Projects/ToolCEO/assets/icon.png', 'assets')]
 binaries = []
 hiddenimports = ['main', 'routers', 'routers.mobile_upload', 'tools', 'asyncio.proactor_events']
 tmp_ret = collect_all('uvicorn')
@@ -54,7 +54,7 @@ datas += tmp_ret[0]; binaries += tmp_ret[1]; hiddenimports += tmp_ret[2]
 
 a = Analysis(
     ['main_backend.py'],
-    pathex=['C:/Users/pc/Desktop/My Projects/ToolCEO/backend'],
+    pathex=['C:/Users/pc/desktop/My Projects/ToolCEO/backend'],
     binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
