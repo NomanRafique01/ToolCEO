@@ -137,6 +137,11 @@ function _sendUpdaterEvent(patch) {
   }
 }
 
+function _isTransientNetworkError(err) {
+  const msg = String(err?.message || err || '');
+  return /ERR_INTERNET_DISCONNECTED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ECONNABORTED|EPIPE|ERR_NETWORK|socket hang up|network|timed out|aborted/i.test(msg);
+}
+
 function _pauseAppUpdateDownload() {
   _isDownloadingUpdate = false;
   _isUpdatePaused = true;
@@ -159,8 +164,8 @@ function _pauseAppUpdateDownload() {
 }
 
 function _startUpdateMonitor() {
-  _stopUpdateMonitor();
   _lastDownloadProgressAt = Date.now();
+  if (_updateMonitorTimer) return;
   _disconnectDetectedAt = 0;
   let checking = false;
 
@@ -186,13 +191,23 @@ function _startUpdateMonitor() {
 
       if (online) {
         if (_disconnectDetectedAt !== 0 || _isUpdatePaused) {
+          // If a previous stalled/cancelled downloadPromise is still hanging, cancel and clear it so resume never blocks
+          if (autoUpdater.downloadPromise) {
+            const oldToken = _updateCancellationToken;
+            _updateCancellationToken = null;
+            if (oldToken) {
+              try { oldToken.cancel(); } catch (_) {}
+            }
+            if (_isUpdatePaused || msSinceProgress >= 4000) {
+              try { autoUpdater.downloadPromise = null; } catch (_) {}
+            } else {
+              return;
+            }
+          }
           _disconnectDetectedAt = 0;
           _isUpdatePaused = false;
           _sendUpdaterEvent({ connectionLost: false, offline: false });
-          // If the underlying download promise dropped or was paused on disconnect, resume automatically
-          if (!autoUpdater.downloadPromise) {
-            _startAppUpdateDownload().catch(() => {});
-          }
+          _startAppUpdateDownload(true).catch(() => {});
         }
         return;
       }
@@ -213,13 +228,30 @@ function _startUpdateMonitor() {
   }, UPDATE_RECONNECT_POLL_MS);
 }
 
-async function _startAppUpdateDownload() {
+async function _startAppUpdateDownload(isResume = false) {
   if (!app.isPackaged && !fs.existsSync(path.join(__dirname, '..', 'dev-app-update.yml'))) {
     return { ok: false, error: 'Updates can only be downloaded in packaged builds.' };
   }
 
   const online = await _isAppOnline();
   if (!online) {
+    if (isResume || _isDownloadingUpdate || _isUpdatePaused) {
+      _isDownloadingUpdate = false;
+      _isUpdatePaused = true;
+      _startUpdateMonitor();
+      _sendUpdaterEvent({
+        status: 'paused',
+        availableVersion: _updaterState.availableVersion,
+        percent: _lastPercent,
+        transferred: _lastTransferredBytes,
+        total: _lastTotalBytes,
+        bytesPerSecond: 0,
+        offline: true,
+        connectionLost: true,
+        error: null,
+      });
+      return { ok: false, reason: 'offline' };
+    }
     const cached = _readUpdaterCache();
     const knownVersion = _updaterState.availableVersion ||
       (cached?.availableVersion && _isNewerVersion(cached.availableVersion, app.getVersion()) ? cached.availableVersion : null);
@@ -247,8 +279,17 @@ async function _startAppUpdateDownload() {
     return { ok: false, reason: 'offline', error: 'You are currently offline.' };
   }
 
-  if (_isDownloadingUpdate && autoUpdater.downloadPromise) {
+  if (!isResume && _isDownloadingUpdate && autoUpdater.downloadPromise) {
     return { ok: true, alreadyDownloading: true };
+  }
+
+  if (isResume && autoUpdater.downloadPromise) {
+    const oldToken = _updateCancellationToken;
+    _updateCancellationToken = null;
+    if (oldToken) {
+      try { oldToken.cancel(); } catch (_) {}
+    }
+    try { autoUpdater.downloadPromise = null; } catch (_) {}
   }
 
   try {
@@ -258,6 +299,11 @@ async function _startAppUpdateDownload() {
     }
     if (!_updaterState.availableVersion) {
       return { ok: false, reason: 'not-available' };
+    }
+
+    if (isResume) {
+      _lastPercent = 0;
+      _lastTransferredBytes = 0;
     }
 
     const token = new CancellationToken();
@@ -280,20 +326,25 @@ async function _startAppUpdateDownload() {
     await autoUpdater.downloadUpdate(token);
     return { ok: true };
   } catch (err) {
+    _isSilentUpdateCheck = false;
     if (err instanceof CancellationError || tokenIsCancelled(err)) {
       return { ok: false, aborted: true };
     }
-    // If connection dropped mid-download, let the 12s monitor handle abort/retry
+    // Keep monitor alive on disconnect or transient network errors so resume always triggers when online
     const stillOnline = await _isAppOnline();
-    if (!stillOnline && _isDownloadingUpdate) {
+    if ((!stillOnline || _isTransientNetworkError(err)) && (_isDownloadingUpdate || _isUpdatePaused || isResume)) {
+      _isDownloadingUpdate = true;
+      _isUpdatePaused = false;
       if (_disconnectDetectedAt === 0) {
         _disconnectDetectedAt = Date.now();
-        _sendUpdaterEvent({ connectionLost: true, offline: true });
       }
+      _startUpdateMonitor();
+      _sendUpdaterEvent({ connectionLost: true, offline: !stillOnline });
       return { ok: false, reason: 'connection-lost' };
     }
     _stopUpdateMonitor();
     _isDownloadingUpdate = false;
+    _isUpdatePaused = false;
     _updateCancellationToken = null;
     const msg = _formatUpdaterError(err, 'Failed to download update.');
     _sendUpdaterEvent({ status: 'error', connectionLost: false, error: msg });
