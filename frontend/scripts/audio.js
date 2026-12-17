@@ -179,6 +179,12 @@ const AUDIO_CONVERSIONS = {
       label: 'MP3 to AAC',
       desc: 'Advanced Audio Coding stream',
     },
+    {
+      id: 'audio-mp3-to-ogg',
+      target: 'ogg',
+      label: 'MP3 to OGG',
+      desc: 'Ogg Vorbis open audio',
+    },
   ],
 };
 
