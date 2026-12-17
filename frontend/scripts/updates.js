@@ -69,6 +69,10 @@ function _hasPendingUpdate(status) {
   return status === 'available' || status === 'paused' || status === 'downloaded' || status === 'aborted' || status === 'offline-available';
 }
 
+function _shouldShowUpdateCard(status) {
+  return status === 'available' || status === 'downloading' || status === 'paused' || status === 'downloaded' || status === 'aborted' || status === 'offline-available';
+}
+
 function _modSpinnerIcon(size = 12) {
   return `<svg class="mod-spinner" width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" aria-hidden="true">
     <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="2" stroke-dasharray="28" stroke-dashoffset="10"/>
@@ -77,35 +81,24 @@ function _modSpinnerIcon(size = 12) {
 
 function _statusMeta(state) {
   switch (state.status) {
-    case 'checking':
-      return { pillClass: 'updates-status-pill--checking', label: 'Checking' };
     case 'available':
-      return { pillClass: 'updates-status-pill--available', label: 'Update Available' };
+      return { pillClass: 'updates-status-pill--available', label: 'Update Available', hidden: false };
     case 'downloading':
-      return {
-        pillClass: state.connectionLost ? 'updates-status-pill--offline' : 'updates-status-pill--downloading',
-        label: state.connectionLost ? 'Waiting…' : 'Downloading',
-      };
     case 'paused':
-      return { pillClass: 'updates-status-pill--offline', label: 'Paused' };
+      return { pillClass: '', label: '', hidden: true };
     case 'downloaded':
-      return { pillClass: 'updates-status-pill--available', label: 'Ready to Install' };
+      return { pillClass: 'updates-status-pill--available', label: 'Ready to Install', hidden: false };
     case 'aborted':
-      return { pillClass: 'updates-status-pill--error', label: 'Stopped' };
-    case 'offline':
+      return { pillClass: 'updates-status-pill--error', label: 'Stopped', hidden: false };
     case 'offline-available':
-      return { pillClass: 'updates-status-pill--offline', label: 'Offline' };
-    case 'error':
-      return { pillClass: 'updates-status-pill--error', label: 'Error' };
+      return { pillClass: 'updates-status-pill--offline', label: 'Offline', hidden: false };
     default:
-      return { pillClass: '', label: 'Up to Date' };
+      return { pillClass: '', label: '', hidden: true };
   }
 }
 
 function _statusMessageText(state) {
   switch (state.status) {
-    case 'checking':
-      return 'Checking for updates…';
     case 'available':
       return `ToolCEO v${state.availableVersion} is available.`;
     case 'downloading':
@@ -116,16 +109,10 @@ function _statusMessageText(state) {
       return 'Download paused — waiting for connection to resume…';
     case 'downloaded':
       return `v${state.availableVersion || ''} downloaded. Restart to apply update.`;
-    case 'not-available':
-      return `ToolCEO v${state.currentVersion} is the latest version.`;
     case 'aborted':
       return state.error || 'Internet connection lost. Click Update to retry.';
     case 'offline-available':
       return `ToolCEO v${state.availableVersion} is available. Connect to download.`;
-    case 'offline':
-      return 'You are currently offline. Connect to check for updates.';
-    case 'error':
-      return state.error || 'Unable to check for updates. Verify your connection and retry.';
     default:
       return `ToolCEO v${state.currentVersion} is up to date.`;
   }
@@ -142,46 +129,65 @@ function _downloadedBadgeText(state) {
 }
 
 function _renderCards(grid) {
-  const { pillClass, label } = _statusMeta(_state);
   const dot = document.getElementById('sidebar-update-dot');
   if (dot) {
     dot.hidden = !_hasPendingUpdate(_state.status);
   }
 
+  if (!_shouldShowUpdateCard(_state.status)) {
+    grid.classList.add('updates-grid--empty');
+    let emptyTitle = 'Up to Date';
+    let emptyMessage = `ToolCEO v${_state.currentVersion} is the latest version.`;
+    if (_state.status === 'checking') {
+      emptyTitle = 'Checking for Updates';
+      emptyMessage = 'Looking for the latest release…';
+    } else if (_state.status === 'offline') {
+      emptyTitle = 'Offline';
+      emptyMessage = `You are currently offline. Installed: v${_state.currentVersion}.`;
+    }
+    grid.innerHTML = `
+      <div class="updates-empty-state" role="status">
+        <div class="updates-empty-icon" aria-hidden="true">${_shieldUpdateIcon()}</div>
+        <h2 class="updates-empty-title">${emptyTitle}</h2>
+        <p class="updates-empty-text">${emptyMessage}</p>
+      </div>`;
+    return;
+  }
+
+  grid.classList.remove('updates-grid--empty');
+
+  const { pillClass, label, hidden: pillHidden } = _statusMeta(_state);
   const statusMessage = _statusMessageText(_state);
   const mbBadgeText = _downloadedBadgeText(_state);
 
   let actionsHTML = '';
-  if (_state.status === 'checking') {
-    actionsHTML = `<button class="mod-card-btn mod-card-btn--downloading updates-check-btn" disabled>
-      ${_circularCheckIcon(true)}
-      Checking…
-    </button>`;
-  } else if (_state.status === 'available' || _state.status === 'aborted' || _state.status === 'offline-available') {
+  if (_state.status === 'available' || _state.status === 'aborted' || _state.status === 'offline-available') {
     const btnLabel = _state.availableVersion ? `Update to v${_state.availableVersion}` : 'Update Now';
     actionsHTML = `<button class="mod-card-btn mod-card-btn--download" data-update-action="download">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13m-5-5 5 5 5-5M5 20h14"/></svg>
       ${btnLabel}
     </button>`;
   } else if (_state.status === 'paused') {
-    actionsHTML = `<button class="mod-card-btn mod-card-btn--downloading" disabled>
+    actionsHTML = `<button class="mod-card-btn mod-card-btn--downloading updates-state-btn--muted" disabled>
       ${_modSpinnerIcon(12)}
-      Paused — Waiting for Connection…
+      Paused
     </button>`;
   } else if (_state.status === 'downloading') {
-    actionsHTML = `<button class="mod-card-btn mod-card-btn--downloading" disabled>
-      ${_modSpinnerIcon(12)}
-      Downloading…
-    </button>`;
+    if (_state.connectionLost) {
+      actionsHTML = `<button class="mod-card-btn mod-card-btn--downloading updates-state-btn--muted" disabled>
+        ${_modSpinnerIcon(12)}
+        Waiting…
+      </button>`;
+    } else {
+      actionsHTML = `<button class="mod-card-btn mod-card-btn--downloading" disabled>
+        ${_modSpinnerIcon(12)}
+        Downloading…
+      </button>`;
+    }
   } else if (_state.status === 'downloaded') {
     actionsHTML = `<button class="mod-card-btn mod-card-btn--install-now" data-update-action="install">
       ${_circularCheckIcon(false)}
       Install &amp; Restart
-    </button>`;
-  } else {
-    actionsHTML = `<button class="mod-card-btn mod-card-btn--download updates-check-btn" data-update-action="check">
-      ${_circularCheckIcon(false)}
-      Check for Updates
     </button>`;
   }
 
@@ -211,10 +217,6 @@ function _renderCards(grid) {
             <span class="updates-meta-label">Latest Release</span>
             <span class="updates-meta-value" id="updates-latest-release"></span>
           </div>
-          <div class="updates-meta-row">
-            <span class="updates-meta-label">Channel</span>
-            <span class="updates-meta-value">Stable</span>
-          </div>
         </div>
 
         <div class="updates-status-row">
@@ -228,6 +230,7 @@ function _renderCards(grid) {
 
   const pillEl = card.querySelector('#updates-status-pill');
   if (pillEl) {
+    pillEl.hidden = pillHidden;
     pillEl.className = `updates-status-pill ${pillClass}`.trim();
     pillEl.textContent = label;
   }
@@ -247,7 +250,7 @@ function _renderCards(grid) {
   }
 
   const actionsEl = card.querySelector('#updates-actions');
-  const actionStateKey = `${_state.status}:${_state.availableVersion || ''}`;
+  const actionStateKey = `${_state.status}:${_state.connectionLost ? 1 : 0}:${_state.availableVersion || ''}`;
   if (actionsEl && actionsEl.dataset.stateKey !== actionStateKey) {
     actionsEl.dataset.stateKey = actionStateKey;
     actionsEl.innerHTML = actionsHTML;

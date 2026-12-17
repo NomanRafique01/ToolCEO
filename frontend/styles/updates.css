@@ -57,6 +57,54 @@
   margin-top: 4px;
 }
 
+.updates-grid--empty {
+  grid-template-columns: 1fr;
+  min-height: clamp(240px, 42vh, 420px);
+  place-items: center;
+}
+
+.updates-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  width: 100%;
+  max-width: 360px;
+  padding: 28px 24px;
+  border-radius: 14px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+}
+
+.updates-empty-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: rgba(196, 154, 108, 0.12);
+  border: 1px solid rgba(196, 154, 108, 0.25);
+  color: #C49A6C;
+  display: grid;
+  place-items: center;
+  margin-bottom: 2px;
+}
+
+.updates-empty-title {
+  margin: 0;
+  font-size: var(--fs-card-title);
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+  line-height: 1.3;
+}
+
+.updates-empty-text {
+  margin: 0;
+  font-size: var(--fs-subtitle);
+  color: var(--text-muted);
+  letter-spacing: 0.01em;
+}
+
 .updates-card {
   background: var(--bg-card);
   border: 1.5px solid var(--border);
@@ -225,6 +273,13 @@
   gap: 10px;
   min-height: 34px;
   padding-top: 2px;
+}
+
+.updates-state-btn--muted:disabled {
+  color: #C49A6C;
+  background: rgba(196, 154, 108, 0.1);
+  border-color: rgba(196, 154, 108, 0.26);
+  opacity: 0.92;
 }
 
 /* Circular refresh icon animation on Check for Updates */
