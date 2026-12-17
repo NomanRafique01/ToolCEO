@@ -186,43 +186,36 @@
   font-variant-numeric: tabular-nums;
 }
 
+.updates-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 1.45em;
+}
+
 .updates-message {
   font-size: var(--fs-subtitle);
   color: var(--text-muted);
   line-height: 1.45;
-  min-height: 1.45em;
   margin: 0;
+  min-width: 0;
 }
 
-.updates-progress {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.updates-progress-meta {
-  display: flex;
-  justify-content: space-between;
-  font-family: var(--font-mono);
-  font-size: var(--fs-caption);
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.updates-progress-track {
-  height: 6px;
-  width: 100%;
-  overflow: hidden;
+.updates-mb-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.updates-progress-fill {
-  height: 100%;
-  width: 0%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, #C49A6C 0%, #D9B48A 100%);
-  transition: width 120ms linear;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--mod-color, #C49A6C);
+  background: var(--mod-bg, rgba(196, 154, 108, 0.14));
+  border: 1px solid rgba(196, 154, 108, 0.34);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .updates-actions {
