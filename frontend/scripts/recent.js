@@ -295,6 +295,13 @@ export function getDropZoneDocThumbSvg(format, color) {
       <rect x="18" y="78" width="54" height="28" rx="3" fill="none" stroke="#dddddd" stroke-width="1.5"/>
       <polygon points="41,86 52,92 41,98" fill="${safeColor}"/>
     `;
+  } else if (['PNG', 'JPG', 'JPEG', 'WEBP', 'SVG', 'GIF', 'BMP', 'TIFF', 'TIF', 'ICO', 'AVIF', 'IMAGE'].includes(fmt)) {
+    // Minimal picture frame + sun + mountain outline
+    contentGraphics = `
+      <rect x="18" y="77" width="54" height="30" rx="3" fill="none" stroke="#d4d4d8" stroke-width="1.6"/>
+      <circle cx="30" cy="86" r="3.2" fill="${safeColor}"/>
+      <path d="M21 104 L34 90 L44 99 L52 92 L69 104 Z" fill="none" stroke="#cbd5e1" stroke-width="1.6" stroke-linejoin="round"/>
+    `;
   } else {
     // Standard document lines (DOCX, TXT, ODT, EPUB, MOBI, JSON, HTML, XML, etc.)
     contentGraphics = `
@@ -306,13 +313,14 @@ export function getDropZoneDocThumbSvg(format, color) {
 
   return `
     <svg class="win-doc-thumb-icon" viewBox="0 0 90 116" width="90" height="116" xmlns="http://www.w3.org/2000/svg">
-      <rect x="0" y="0" width="90" height="116" fill="#ffffff"/>
-      <polygon points="62,0 90,28 62,28" fill="#e0e0e0"/>
-      <polyline points="62,0 62,28 90,28" fill="none" stroke="#cccccc" stroke-width="1"/>
-      <rect x="0" y="42" width="90" height="26" fill="${safeColor}"/>
-      <text x="45" y="60" font-family="Arial,sans-serif" font-size="${fontSize}"
+      <path d="M4 0.75 H61.5 L89.25 28.5 V112 A3.25 3.25 0 0 1 86 115.25 H4 A3.25 3.25 0 0 1 0.75 112 V4 A3.25 3.25 0 0 1 4 0.75 Z"
+            fill="#ffffff" stroke="#cbd5e1" stroke-width="1.25"/>
+      <polygon points="62,0.75 89.25,28 62,28" fill="#e2e8f0"/>
+      <polyline points="62,0.75 62,28 89.25,28" fill="none" stroke="#cbd5e1" stroke-width="1.1" stroke-linejoin="round"/>
+      <rect x="0.75" y="42" width="88.5" height="26" fill="${safeColor}"/>
+      <text x="45" y="56" font-family="Arial,sans-serif" font-size="${fontSize}"
             font-weight="bold" fill="#ffffff"
-            text-anchor="middle" dominant-baseline="middle">${fmt}</text>
+            text-anchor="middle" dominant-baseline="middle" letter-spacing="0.4">${fmt}</text>
       ${contentGraphics}
     </svg>
   `;
@@ -362,16 +370,15 @@ function renderPreviewTile(category, format, filename, inputFormat, originalFile
     `;
   }
 
-  // 3. Images: Direct preview sheet — frame tinted with input family theme color
+  // 3. Images: Unified 90x116 paper-sheet SVG fallback thumbnail
   if (['PNG', 'JPG', 'JPEG', 'WEBP', 'SVG', 'GIF', 'BMP', 'TIFF', 'TIF', 'ICO', 'AVIF'].includes(fmt) || fname.match(/\.(png|jpg|jpeg|webp|svg|gif|bmp|tiff|tif|ico|avif)$/i)) {
+    const imgFmt = ['PNG', 'JPG', 'JPEG', 'WEBP', 'SVG', 'GIF', 'BMP', 'TIFF', 'TIF', 'ICO', 'AVIF'].includes(fmt)
+      ? fmt
+      : (fname.split('.').pop() || 'IMG').toUpperCase();
     return `
-      <div class="win-tile-container win-tile--image">
-        <div class="win-image-frame">
-          <svg class="win-img-placeholder" viewBox="0 0 48 38" fill="none">
-            <rect x="1" y="1" width="46" height="36" rx="2" fill="#1E293B" stroke="${color}" stroke-width="1.5" stroke-opacity="0.5"/>
-            <circle cx="14" cy="12" r="4" fill="${color}"/>
-            <path d="M4 32L16 16L27 28L34 20L44 32H4Z" fill="${color}" fill-opacity="0.6"/>
-          </svg>
+      <div class="win-tile-container win-tile--doc">
+        <div class="win-doc-preview-sheet">
+          ${getDropZoneDocThumbSvg(imgFmt, color)}
         </div>
       </div>
     `;

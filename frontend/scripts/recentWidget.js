@@ -243,18 +243,11 @@ export async function renderDashboardRecent() {
       || badge.style.match(/--icon-color:([^;]+)/)?.[1]
       || '#00E5C0';
 
-    const isImgOutput = ['png', 'jpg', 'jpeg', 'webp', 'svg', 'gif', 'bmp', 'tiff', 'tif', 'ico', 'avif'].includes(outFmtLower);
-    const thumbSvg = isImgOutput
-      ? `<svg class="win-img-placeholder" viewBox="0 0 48 38" fill="none">
-          <rect x="1" y="1" width="46" height="36" rx="2" fill="#1E293B" stroke="${thumbColor}" stroke-width="1.5" stroke-opacity="0.5"/>
-          <circle cx="14" cy="12" r="4" fill="${thumbColor}"/>
-          <path d="M4 32L16 16L27 28L34 20L44 32H4Z" fill="${thumbColor}" fill-opacity="0.6"/>
-        </svg>`
-      : getDropZoneDocThumbSvg(outExt || outFmt || item.output_format || 'FILE', thumbColor);
+    const thumbSvg = getDropZoneDocThumbSvg(outExt || outFmt || item.output_format || 'FILE', thumbColor);
 
     const archiveIcon = isArchiveOutput
       ? `<span class="file-type-icon file-type-icon--archive" aria-label="${archiveLabel} archive">${getArchiveFileIconSvg(archiveLabel, '#84CC16')}</span>`
-      : `<span class="file-type-icon file-type-icon--doc${isImgOutput ? ' file-type-icon--img' : ''}" style="border:1.5px solid ${thumbColor};" aria-label="${escapeAttr(outExt || outFmt || 'file')}">${thumbSvg}</span>`;
+      : `<span class="file-type-icon file-type-icon--doc" aria-label="${escapeAttr(outExt || outFmt || 'file')}">${thumbSvg}</span>`;
     const timeAgo = formatTimeAgo(item.converted_at);
 
     return `
