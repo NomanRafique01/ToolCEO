@@ -7,16 +7,20 @@ import { pushNotification } from './notificationStore.js';
 import { showAppUpdateProgress, hideAppUpdateProgress } from './moduleDownload.js';
 
 let _state = {
-  status: 'idle', // 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'error'
-  currentVersion: '2.0.2',
+  status: 'idle', // 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'aborted' | 'offline-available' | 'offline' | 'error'
+  currentVersion: '2.0.3',
   availableVersion: null,
   percent: 0,
   bytesPerSecond: 0,
+  offline: false,
+  connectionLost: false,
   error: null,
 };
 let _updatesInitialized = false;
 let _notifiedAvailableVersion = null;
 let _notifiedDownloadedVersion = null;
+let _notifiedOfflineAvailableVersion = null;
+let _hasNotifiedAborted = false;
 
 function _readCurrentVersion() {
   try {
@@ -53,6 +57,10 @@ function _circularCheckIcon(spinning = false) {
   </svg>`;
 }
 
+function _hasPendingUpdate(status) {
+  return status === 'available' || status === 'downloaded' || status === 'aborted' || status === 'offline-available';
+}
+
 function _statusMeta(state) {
   switch (state.status) {
     case 'checking':
@@ -60,11 +68,17 @@ function _statusMeta(state) {
     case 'available':
       return { pillClass: 'updates-status-pill--available', label: `v${state.availableVersion} Available` };
     case 'downloading':
-      return { pillClass: 'updates-status-pill--downloading', label: 'Downloading' };
+      return { pillClass: 'updates-status-pill--downloading', label: state.connectionLost ? 'Reconnecting' : 'Downloading' };
     case 'downloaded':
       return { pillClass: 'updates-status-pill--available', label: 'Ready to Install' };
     case 'not-available':
       return { pillClass: 'updates-status-pill--available', label: 'Up to Date' };
+    case 'aborted':
+      return { pillClass: 'updates-status-pill--error', label: 'Download Stopped' };
+    case 'offline-available':
+      return { pillClass: 'updates-status-pill--offline', label: `v${state.availableVersion} Available (Offline)` };
+    case 'offline':
+      return { pillClass: 'updates-status-pill--offline', label: 'Offline' };
     case 'error':
       return { pillClass: 'updates-status-pill--error', label: 'Check Failed' };
     default:
@@ -83,7 +97,7 @@ function _renderCards(grid) {
   const { pillClass, label } = _statusMeta(_state);
   const dot = document.getElementById('sidebar-update-dot');
   if (dot) {
-    dot.hidden = !(_state.status === 'available' || _state.status === 'downloaded');
+    dot.hidden = !_hasPendingUpdate(_state.status);
   }
 
   let statusMessage = `ToolCEO v${_state.currentVersion} is up to date.`;
@@ -92,11 +106,19 @@ function _renderCards(grid) {
   } else if (_state.status === 'available') {
     statusMessage = `ToolCEO v${_state.availableVersion} is available.`;
   } else if (_state.status === 'downloading') {
-    statusMessage = `Downloading v${_state.availableVersion || ''}…`;
+    statusMessage = _state.connectionLost
+      ? `Connection lost while downloading v${_state.availableVersion || ''}. Waiting to reconnect…`
+      : `Downloading v${_state.availableVersion || ''}…`;
   } else if (_state.status === 'downloaded') {
     statusMessage = `v${_state.availableVersion || ''} downloaded. Restart to apply update.`;
   } else if (_state.status === 'not-available') {
     statusMessage = `ToolCEO v${_state.currentVersion} is the latest version.`;
+  } else if (_state.status === 'aborted') {
+    statusMessage = _state.error || 'Internet connection lost. Update download was stopped.';
+  } else if (_state.status === 'offline-available') {
+    statusMessage = `ToolCEO v${_state.availableVersion} is available, but you are currently offline.`;
+  } else if (_state.status === 'offline') {
+    statusMessage = 'You are currently offline. Connect to the internet to check for updates.';
   } else if (_state.status === 'error') {
     statusMessage = _state.error || 'Unable to check for updates. Verify your connection and retry.';
   }
@@ -123,10 +145,11 @@ function _renderCards(grid) {
       ${_circularCheckIcon(true)}
       Checking…
     </button>`;
-  } else if (_state.status === 'available') {
+  } else if (_state.status === 'available' || _state.status === 'aborted' || _state.status === 'offline-available') {
+    const btnLabel = _state.availableVersion ? `Update to v${_state.availableVersion}` : 'Update Now';
     actionsHTML = `<button class="mod-card-btn mod-card-btn--download" data-update-action="download">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13m-5-5 5 5 5-5M5 20h14"/></svg>
-      Download v${_state.availableVersion}
+      ${btnLabel}
     </button>`;
   } else if (_state.status === 'downloading') {
     actionsHTML = `<button class="mod-card-btn mod-card-btn--downloading" disabled>
@@ -172,8 +195,8 @@ function _renderCards(grid) {
             <span class="updates-meta-value" id="updates-latest-release"></span>
           </div>
           <div class="updates-meta-row">
-            <span class="updates-meta-label">Source</span>
-            <span class="updates-meta-value">NomanRafique01/ToolCEO</span>
+            <span class="updates-meta-label">Channel</span>
+            <span class="updates-meta-value">Stable</span>
           </div>
         </div>
 
@@ -225,9 +248,16 @@ async function _handleAction(action, grid) {
       }, 650);
     }
   } else if (action === 'download' && window.toolceo?.downloadUpdate) {
-    _state = { ..._state, status: 'downloading', percent: 0, error: null };
+    _state = { ..._state, status: 'downloading', percent: 0, connectionLost: false, error: null };
     _renderCards(grid);
-    await window.toolceo.downloadUpdate();
+    const res = await window.toolceo.downloadUpdate();
+    if (res && !res.ok && res.reason === 'offline') {
+      pushNotification({
+        type: 'warning',
+        message: 'You are currently offline',
+        detail: 'Connect to the internet and click Update to download.',
+      });
+    }
   } else if (action === 'install' && window.toolceo?.installUpdate) {
     await window.toolceo.installUpdate();
   }
@@ -237,7 +267,7 @@ export function setUpdatesUIState(patch) {
   _state = { ..._state, ...patch };
   const dot = document.getElementById('sidebar-update-dot');
   if (dot) {
-    dot.hidden = !(_state.status === 'available' || _state.status === 'downloaded');
+    dot.hidden = !_hasPendingUpdate(_state.status);
   }
   const grid = document.getElementById('updates-grid');
   if (grid) _renderCards(grid);
@@ -295,6 +325,7 @@ function _applyUpdaterEvent(payload) {
   setUpdatesUIState(payload);
 
   if (payload.status === 'available') {
+    _hasNotifiedAborted = false;
     if (payload.availableVersion && _notifiedAvailableVersion !== payload.availableVersion) {
       _notifiedAvailableVersion = payload.availableVersion;
       pushNotification({
@@ -308,13 +339,16 @@ function _applyUpdaterEvent(payload) {
       percent: 0,
       transferred: 0,
       total: 0,
+      connectionLost: false,
     });
   } else if (payload.status === 'downloading') {
+    _hasNotifiedAborted = false;
     showAppUpdateProgress({
       version: payload.availableVersion || '',
       percent: payload.percent || 0,
       transferred: payload.transferred || 0,
       total: payload.total || 0,
+      connectionLost: Boolean(payload.connectionLost),
     });
   } else if (payload.status === 'downloaded') {
     hideAppUpdateProgress();
@@ -327,7 +361,27 @@ function _applyUpdaterEvent(payload) {
       });
     }
     _showMandatoryRestartModal(payload.availableVersion);
-  } else if (payload.status === 'error') {
+  } else if (payload.status === 'aborted') {
+    hideAppUpdateProgress();
+    if (!_hasNotifiedAborted) {
+      _hasNotifiedAborted = true;
+      pushNotification({
+        type: 'warning',
+        message: 'Update download stopped',
+        detail: 'Internet connection lost. Open Updates to retry when online.',
+      });
+    }
+  } else if (payload.status === 'offline-available') {
+    hideAppUpdateProgress();
+    if (payload.availableVersion && _notifiedOfflineAvailableVersion !== payload.availableVersion) {
+      _notifiedOfflineAvailableVersion = payload.availableVersion;
+      pushNotification({
+        type: 'warning',
+        message: `ToolCEO v${payload.availableVersion} is available`,
+        detail: 'You are offline. Connect to the internet and update from Updates.',
+      });
+    }
+  } else if (payload.status === 'offline' || payload.status === 'error') {
     hideAppUpdateProgress();
   }
 }
@@ -358,7 +412,7 @@ export function renderUpdates(container, activateNav) {
       <div class="updates-page-icon">${_updatesIcon()}</div>
       <div class="updates-page-heading">
         <span class="explore-title">Updates</span>
-        <span class="updates-page-subtitle">NomanRafique01/ToolCEO • v${_state.currentVersion}</span>
+        <span class="updates-page-subtitle">ToolCEO Desktop • v${_state.currentVersion}</span>
       </div>
     </div>
     <div class="updates-grid" id="updates-grid"></div>
