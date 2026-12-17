@@ -69,38 +69,76 @@ function _hasPendingUpdate(status) {
   return status === 'available' || status === 'paused' || status === 'downloaded' || status === 'aborted' || status === 'offline-available';
 }
 
+function _modSpinnerIcon(size = 12) {
+  return `<svg class="mod-spinner" width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="2" stroke-dasharray="28" stroke-dashoffset="10"/>
+  </svg>`;
+}
+
 function _statusMeta(state) {
   switch (state.status) {
     case 'checking':
       return { pillClass: 'updates-status-pill--checking', label: 'Checking' };
     case 'available':
-      return { pillClass: 'updates-status-pill--available', label: `v${state.availableVersion} Available` };
+      return { pillClass: 'updates-status-pill--available', label: 'Update Available' };
     case 'downloading':
-      return { pillClass: 'updates-status-pill--downloading', label: state.connectionLost ? 'Waiting for Connection' : 'Downloading' };
+      return {
+        pillClass: state.connectionLost ? 'updates-status-pill--offline' : 'updates-status-pill--downloading',
+        label: state.connectionLost ? 'Waiting…' : 'Downloading',
+      };
     case 'paused':
-      return { pillClass: 'updates-status-pill--downloading', label: 'Paused' };
+      return { pillClass: 'updates-status-pill--offline', label: 'Paused' };
     case 'downloaded':
       return { pillClass: 'updates-status-pill--available', label: 'Ready to Install' };
-    case 'not-available':
-      return { pillClass: 'updates-status-pill--available', label: 'Up to Date' };
     case 'aborted':
-      return { pillClass: 'updates-status-pill--error', label: 'Download Stopped' };
-    case 'offline-available':
-      return { pillClass: 'updates-status-pill--offline', label: `v${state.availableVersion} Available (Offline)` };
+      return { pillClass: 'updates-status-pill--error', label: 'Stopped' };
     case 'offline':
+    case 'offline-available':
       return { pillClass: 'updates-status-pill--offline', label: 'Offline' };
     case 'error':
-      return { pillClass: 'updates-status-pill--error', label: 'Check Failed' };
+      return { pillClass: 'updates-status-pill--error', label: 'Error' };
     default:
       return { pillClass: '', label: 'Up to Date' };
   }
 }
 
-function _formatSpeed(bps) {
-  if (!bps || bps <= 0) return '';
-  const mb = bps / (1024 * 1024);
-  if (mb >= 1) return `${mb.toFixed(1)} MB/s`;
-  return `${Math.round(bps / 1024)} KB/s`;
+function _statusMessageText(state) {
+  switch (state.status) {
+    case 'checking':
+      return 'Checking for updates…';
+    case 'available':
+      return `ToolCEO v${state.availableVersion} is available.`;
+    case 'downloading':
+      return state.connectionLost
+        ? 'Waiting for internet connection…'
+        : `Downloading v${state.availableVersion || ''}…`;
+    case 'paused':
+      return 'Download paused — waiting for connection to resume…';
+    case 'downloaded':
+      return `v${state.availableVersion || ''} downloaded. Restart to apply update.`;
+    case 'not-available':
+      return `ToolCEO v${state.currentVersion} is the latest version.`;
+    case 'aborted':
+      return state.error || 'Internet connection lost. Click Update to retry.';
+    case 'offline-available':
+      return `ToolCEO v${state.availableVersion} is available. Connect to download.`;
+    case 'offline':
+      return 'You are currently offline. Connect to check for updates.';
+    case 'error':
+      return state.error || 'Unable to check for updates. Verify your connection and retry.';
+    default:
+      return `ToolCEO v${state.currentVersion} is up to date.`;
+  }
+}
+
+function _downloadedBadgeText(state) {
+  if (state.status !== 'downloading' && state.status !== 'paused' && state.status !== 'aborted') {
+    return '';
+  }
+  const transferred = Number(state.transferred) || 0;
+  if (transferred <= 0) return '';
+  const total = Number(state.total) || 0;
+  return total > 0 ? `${_fmtMB(transferred)} / ${_fmtMB(total)}` : _fmtMB(transferred);
 }
 
 function _renderCards(grid) {
@@ -110,49 +148,8 @@ function _renderCards(grid) {
     dot.hidden = !_hasPendingUpdate(_state.status);
   }
 
-  let statusMessage = `ToolCEO v${_state.currentVersion} is up to date.`;
-  if (_state.status === 'checking') {
-    statusMessage = 'Checking for updates…';
-  } else if (_state.status === 'available') {
-    statusMessage = `ToolCEO v${_state.availableVersion} is available.`;
-  } else if (_state.status === 'downloading') {
-    statusMessage = _state.connectionLost
-      ? `Waiting for internet connection… (${_fmtMB(_state.transferred)} downloaded)`
-      : `Downloading v${_state.availableVersion || ''}…`;
-  } else if (_state.status === 'paused') {
-    const dlPart = _state.total > 0
-      ? `${_fmtMB(_state.transferred)} / ${_fmtMB(_state.total)} downloaded`
-      : `${_fmtMB(_state.transferred)} downloaded`;
-    statusMessage = `Download paused (${dlPart}). Waiting for internet connection to resume automatically…`;
-  } else if (_state.status === 'downloaded') {
-    statusMessage = `v${_state.availableVersion || ''} downloaded. Restart to apply update.`;
-  } else if (_state.status === 'not-available') {
-    statusMessage = `ToolCEO v${_state.currentVersion} is the latest version.`;
-  } else if (_state.status === 'aborted') {
-    statusMessage = _state.error || 'Internet connection lost. Update download was stopped.';
-  } else if (_state.status === 'offline-available') {
-    statusMessage = `ToolCEO v${_state.availableVersion} is available, but you are currently offline.`;
-  } else if (_state.status === 'offline') {
-    statusMessage = 'You are currently offline. Connect to the internet to check for updates.';
-  } else if (_state.status === 'error') {
-    statusMessage = _state.error || 'Unable to check for updates. Verify your connection and retry.';
-  }
-
-  let progressHTML = '';
-  if (_state.status === 'downloading') {
-    const pct = Math.min(100, Math.max(0, Math.round(_state.percent || 0)));
-    const speed = _formatSpeed(_state.bytesPerSecond);
-    progressHTML = `
-      <div class="updates-progress">
-        <div class="updates-progress-meta">
-          <span>${pct}%</span>
-          <span>${speed}</span>
-        </div>
-        <div class="updates-progress-track">
-          <div class="updates-progress-fill" style="width:${pct}%"></div>
-        </div>
-      </div>`;
-  }
+  const statusMessage = _statusMessageText(_state);
+  const mbBadgeText = _downloadedBadgeText(_state);
 
   let actionsHTML = '';
   if (_state.status === 'checking') {
@@ -168,14 +165,12 @@ function _renderCards(grid) {
     </button>`;
   } else if (_state.status === 'paused') {
     actionsHTML = `<button class="mod-card-btn mod-card-btn--downloading" disabled>
-      <svg class="mod-spinner" width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="2" stroke-dasharray="28" stroke-dashoffset="10"/>
-      </svg>
+      ${_modSpinnerIcon(12)}
       Paused — Waiting for Connection…
     </button>`;
   } else if (_state.status === 'downloading') {
     actionsHTML = `<button class="mod-card-btn mod-card-btn--downloading" disabled>
-      ${_circularCheckIcon(true)}
+      ${_modSpinnerIcon(12)}
       Downloading…
     </button>`;
   } else if (_state.status === 'downloaded') {
@@ -222,8 +217,10 @@ function _renderCards(grid) {
           </div>
         </div>
 
-        <p class="updates-message" id="updates-message"></p>
-        <div id="updates-progress-slot"></div>
+        <div class="updates-status-row">
+          <p class="updates-message" id="updates-message"></p>
+          <span class="updates-mb-badge" id="updates-mb-badge" hidden></span>
+        </div>
         <div class="updates-actions" id="updates-actions"></div>
       </article>`;
     card = grid.querySelector('.updates-card');
@@ -239,13 +236,20 @@ function _renderCards(grid) {
   if (latestEl) latestEl.textContent = latestLabel;
 
   const msgEl = card.querySelector('#updates-message');
-  if (msgEl) msgEl.textContent = statusMessage;
+  if (msgEl && msgEl.textContent !== statusMessage) {
+    msgEl.textContent = statusMessage;
+  }
 
-  const progressSlot = card.querySelector('#updates-progress-slot');
-  if (progressSlot) progressSlot.innerHTML = progressHTML;
+  const mbBadgeEl = card.querySelector('#updates-mb-badge');
+  if (mbBadgeEl) {
+    mbBadgeEl.textContent = mbBadgeText;
+    mbBadgeEl.hidden = !mbBadgeText;
+  }
 
   const actionsEl = card.querySelector('#updates-actions');
-  if (actionsEl) {
+  const actionStateKey = `${_state.status}:${_state.availableVersion || ''}`;
+  if (actionsEl && actionsEl.dataset.stateKey !== actionStateKey) {
+    actionsEl.dataset.stateKey = actionStateKey;
     actionsEl.innerHTML = actionsHTML;
     actionsEl.querySelectorAll('[data-update-action]').forEach((btn) => {
       btn.addEventListener('click', () => _handleAction(btn.dataset.updateAction, grid));
@@ -270,7 +274,7 @@ async function _handleAction(action, grid) {
       }, 650);
     }
   } else if (action === 'download' && window.toolceo?.downloadUpdate) {
-    _state = { ..._state, status: 'downloading', percent: 0, connectionLost: false, error: null };
+    _state = { ..._state, status: 'downloading', connectionLost: false, error: null };
     _renderCards(grid);
     const res = await window.toolceo.downloadUpdate();
     if (res && !res.ok && res.reason === 'offline') {
@@ -358,9 +362,9 @@ function _applyUpdaterEvent(payload) {
     }
     showAppUpdateProgress({
       version: payload.availableVersion || '',
-      percent: 0,
-      transferred: 0,
-      total: 0,
+      percent: payload.percent || 0,
+      transferred: payload.transferred || 0,
+      total: payload.total || 0,
       connectionLost: false,
     });
   } else if (payload.status === 'downloading') {
