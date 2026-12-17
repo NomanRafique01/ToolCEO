@@ -103,7 +103,6 @@
   font-size: var(--fs-subtitle);
   color: var(--text-muted);
   letter-spacing: 0.01em;
-  line-height: 1.5;
 }
 
 .updates-card {
@@ -169,6 +168,43 @@
   font-variant-numeric: tabular-nums;
 }
 
+.updates-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: var(--fs-badge);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.updates-status-pill--available,
+.updates-status-pill--checking,
+.updates-status-pill--downloading {
+  color: #C49A6C;
+  border-color: rgba(196, 154, 108, 0.45);
+  background: rgba(196, 154, 108, 0.14);
+}
+
+.updates-status-pill--error {
+  color: #FB7185;
+  border-color: rgba(251, 113, 133, 0.4);
+  background: rgba(251, 113, 133, 0.12);
+}
+
+.updates-status-pill--offline {
+  color: #FBBF24;
+  border-color: rgba(251, 191, 36, 0.4);
+  background: rgba(251, 191, 36, 0.12);
+}
+
 .updates-meta-list {
   display: flex;
   flex-direction: column;
@@ -198,12 +234,36 @@
   font-variant-numeric: tabular-nums;
 }
 
+.updates-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 1.45em;
+}
+
 .updates-message {
   font-size: var(--fs-subtitle);
   color: var(--text-muted);
   line-height: 1.45;
-  min-height: 1.45em;
   margin: 0;
+  min-width: 0;
+}
+
+.updates-mb-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--mod-color, #C49A6C);
+  background: var(--mod-bg, rgba(196, 154, 108, 0.14));
+  border: 1px solid rgba(196, 154, 108, 0.34);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .updates-actions {
@@ -213,6 +273,13 @@
   gap: 10px;
   min-height: 34px;
   padding-top: 2px;
+}
+
+.updates-state-btn--muted:disabled {
+  color: #C49A6C;
+  background: rgba(196, 154, 108, 0.1);
+  border-color: rgba(196, 154, 108, 0.26);
+  opacity: 0.92;
 }
 
 /* Circular refresh icon animation on Check for Updates */
