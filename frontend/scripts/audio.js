@@ -424,6 +424,50 @@ const AUDIO_CONVERSIONS = {
       desc: 'Opus high-efficiency interactive audio',
     },
   ],
+  m4a: [
+    {
+      id: 'audio-m4a-to-mp3',
+      target: 'mp3',
+      label: 'M4A to MP3',
+      desc: 'MPEG Audio Layer III',
+    },
+    {
+      id: 'audio-m4a-to-wav',
+      target: 'wav',
+      label: 'M4A to WAV',
+      desc: 'Uncompressed lossless Waveform audio',
+    },
+    {
+      id: 'audio-m4a-to-flac',
+      target: 'flac',
+      label: 'M4A to FLAC',
+      desc: 'Free Lossless Audio Codec',
+    },
+    {
+      id: 'audio-m4a-to-aac',
+      target: 'aac',
+      label: 'M4A to AAC',
+      desc: 'Advanced Audio Coding stream',
+    },
+    {
+      id: 'audio-m4a-to-ogg',
+      target: 'ogg',
+      label: 'M4A to OGG',
+      desc: 'Ogg Vorbis open audio',
+    },
+    {
+      id: 'audio-m4a-to-opus',
+      target: 'opus',
+      label: 'M4A to OPUS',
+      desc: 'Opus high-efficiency interactive audio',
+    },
+    {
+      id: 'audio-m4a-to-wma',
+      target: 'wma',
+      label: 'M4A to WMA',
+      desc: 'Windows Media Audio format',
+    },
+  ],
 };
 
 function _formatById(id) {
