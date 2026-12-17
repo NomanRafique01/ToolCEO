@@ -98,6 +98,14 @@ export const TOOL_MODULE_MAP = {
     'audio-flac-to-m4a':  'media',
     'audio-flac-to-opus': 'media',
     'audio-flac-to-wma':  'media',
+
+    'audio-aac-to-mp3':  'media',
+    'audio-aac-to-wav':  'media',
+    'audio-aac-to-flac': 'media',
+    'audio-aac-to-ogg':  'media',
+    'audio-aac-to-m4a':  'media',
+    'audio-aac-to-opus': 'media',
+    'audio-aac-to-wma':  'media',
   
   // ── Office Module (LibreOffice) ───────────────────────────────────────────
   'docx-pdf'    : 'office',
