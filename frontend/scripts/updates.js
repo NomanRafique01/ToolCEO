@@ -4,6 +4,7 @@
  */
 
 import { pushNotification } from './notificationStore.js';
+import { showAppUpdateProgress, hideAppUpdateProgress } from './moduleDownload.js';
 
 let _state = {
   status: 'idle', // 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'error'
@@ -85,8 +86,10 @@ function _renderCards(grid) {
     dot.hidden = !(_state.status === 'available' || _state.status === 'downloaded');
   }
 
-  let statusMessage = '';
-  if (_state.status === 'available') {
+  let statusMessage = `ToolCEO v${_state.currentVersion} is up to date.`;
+  if (_state.status === 'checking') {
+    statusMessage = 'Checking for updates…';
+  } else if (_state.status === 'available') {
     statusMessage = `ToolCEO v${_state.availableVersion} is available.`;
   } else if (_state.status === 'downloading') {
     statusMessage = `Downloading v${_state.availableVersion || ''}…`;
@@ -144,42 +147,65 @@ function _renderCards(grid) {
 
   const latestLabel = _state.availableVersion ? `v${_state.availableVersion}` : `v${_state.currentVersion}`;
 
-  grid.innerHTML = `
-    <article class="updates-card" style="--mod-color:#C49A6C;--mod-bg:rgba(196,154,108,0.14)" aria-labelledby="updates-status-title">
-      <div class="updates-card-top">
-        <div class="updates-identity">
-          <div class="updates-card-icon">${_shieldUpdateIcon()}</div>
-          <div class="updates-identity-text">
-            <h2 class="updates-app-name" id="updates-status-title">ToolCEO Desktop</h2>
-            <span class="updates-version-line">Installed v${_state.currentVersion}</span>
+  let card = grid.querySelector('.updates-card');
+  if (!card) {
+    grid.innerHTML = `
+      <article class="updates-card" style="--mod-color:#C49A6C;--mod-bg:rgba(196,154,108,0.14)" aria-labelledby="updates-status-title">
+        <div class="updates-card-top">
+          <div class="updates-identity">
+            <div class="updates-card-icon">${_shieldUpdateIcon()}</div>
+            <div class="updates-identity-text">
+              <h2 class="updates-app-name" id="updates-status-title">ToolCEO Desktop</h2>
+              <span class="updates-version-line">Installed v${_state.currentVersion}</span>
+            </div>
+          </div>
+          <span class="updates-status-pill" id="updates-status-pill"></span>
+        </div>
+
+        <div class="updates-meta-list">
+          <div class="updates-meta-row">
+            <span class="updates-meta-label">Installed Version</span>
+            <span class="updates-meta-value">v${_state.currentVersion}</span>
+          </div>
+          <div class="updates-meta-row">
+            <span class="updates-meta-label">Latest Release</span>
+            <span class="updates-meta-value" id="updates-latest-release"></span>
+          </div>
+          <div class="updates-meta-row">
+            <span class="updates-meta-label">Source</span>
+            <span class="updates-meta-value">NomanRafique01/ToolCEO</span>
           </div>
         </div>
-        <span class="updates-status-pill ${pillClass}">${label}</span>
-      </div>
 
-      <div class="updates-meta-list">
-        <div class="updates-meta-row">
-          <span class="updates-meta-label">Installed Version</span>
-          <span class="updates-meta-value">v${_state.currentVersion}</span>
-        </div>
-        <div class="updates-meta-row">
-          <span class="updates-meta-label">Latest Release</span>
-          <span class="updates-meta-value">${latestLabel}</span>
-        </div>
-        <div class="updates-meta-row">
-          <span class="updates-meta-label">Source</span>
-          <span class="updates-meta-value">NomanRafique01/ToolCEO</span>
-        </div>
-      </div>
+        <p class="updates-message" id="updates-message"></p>
+        <div id="updates-progress-slot"></div>
+        <div class="updates-actions" id="updates-actions"></div>
+      </article>`;
+    card = grid.querySelector('.updates-card');
+  }
 
-      ${statusMessage ? `<p class="updates-message">${statusMessage}</p>` : ''}
-      ${progressHTML}
-      <div class="updates-actions">${actionsHTML}</div>
-    </article>`;
+  const pillEl = card.querySelector('#updates-status-pill');
+  if (pillEl) {
+    pillEl.className = `updates-status-pill ${pillClass}`.trim();
+    pillEl.textContent = label;
+  }
 
-  grid.querySelectorAll('[data-update-action]').forEach((btn) => {
-    btn.addEventListener('click', () => _handleAction(btn.dataset.updateAction, grid));
-  });
+  const latestEl = card.querySelector('#updates-latest-release');
+  if (latestEl) latestEl.textContent = latestLabel;
+
+  const msgEl = card.querySelector('#updates-message');
+  if (msgEl) msgEl.textContent = statusMessage;
+
+  const progressSlot = card.querySelector('#updates-progress-slot');
+  if (progressSlot) progressSlot.innerHTML = progressHTML;
+
+  const actionsEl = card.querySelector('#updates-actions');
+  if (actionsEl) {
+    actionsEl.innerHTML = actionsHTML;
+    actionsEl.querySelectorAll('[data-update-action]').forEach((btn) => {
+      btn.addEventListener('click', () => _handleAction(btn.dataset.updateAction, grid));
+    });
+  }
 }
 
 async function _handleAction(action, grid) {
@@ -217,24 +243,92 @@ export function setUpdatesUIState(patch) {
   if (grid) _renderCards(grid);
 }
 
+function _showMandatoryRestartModal(version) {
+  if (document.getElementById('update-restart-overlay')) return;
+
+  const overlay = document.createElement('div');
+  overlay.id = 'update-restart-overlay';
+  overlay.className = 'exit-confirm-overlay';
+  overlay.setAttribute('role', 'alertdialog');
+  overlay.setAttribute('aria-modal', 'true');
+  overlay.setAttribute('aria-labelledby', 'update-restart-title');
+
+  const verLabel = version ? `v${version}` : 'the latest version';
+  overlay.innerHTML = `
+    <div class="exit-confirm-card" style="--ecf-accent: #C49A6C; box-shadow: none;">
+      <div class="exit-confirm-header">
+        <div class="exit-confirm-badge">
+          <span class="exit-confirm-badge-dot" aria-hidden="true"></span>
+          <span>Update Ready</span>
+        </div>
+        <h2 class="exit-confirm-title" id="update-restart-title">Restart Required to Update</h2>
+        <p class="exit-confirm-status">ToolCEO ${verLabel} has been downloaded. Restart now to launch the installer and complete the update.</p>
+      </div>
+      <div class="exit-confirm-actions">
+        <button type="button" class="exit-confirm-save" id="update-restart-now-btn">Restart &amp; Update</button>
+      </div>
+    </div>`;
+
+  document.body.appendChild(overlay);
+
+  const btn = overlay.querySelector('#update-restart-now-btn');
+  if (btn) {
+    btn.focus();
+    btn.addEventListener('click', () => {
+      btn.disabled = true;
+      btn.textContent = 'Restarting…';
+      window.toolceo?.installUpdate?.();
+    });
+  }
+
+  // Mandatory restart: block Escape key from dismissing the dialog
+  overlay.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  });
+}
+
 function _applyUpdaterEvent(payload) {
   if (!payload || typeof payload !== 'object') return;
   setUpdatesUIState(payload);
 
-  if (payload.status === 'available' && payload.availableVersion && _notifiedAvailableVersion !== payload.availableVersion) {
-    _notifiedAvailableVersion = payload.availableVersion;
-    pushNotification({
-      type: 'info',
-      message: `ToolCEO v${payload.availableVersion} is available`,
-      detail: 'Open the Updates tab to download and install.',
+  if (payload.status === 'available') {
+    if (payload.availableVersion && _notifiedAvailableVersion !== payload.availableVersion) {
+      _notifiedAvailableVersion = payload.availableVersion;
+      pushNotification({
+        type: 'info',
+        message: `ToolCEO v${payload.availableVersion} is available`,
+        detail: 'Downloading update automatically…',
+      });
+    }
+    showAppUpdateProgress({
+      version: payload.availableVersion || '',
+      percent: 0,
+      transferred: 0,
+      total: 0,
     });
-  } else if (payload.status === 'downloaded' && payload.availableVersion && _notifiedDownloadedVersion !== payload.availableVersion) {
-    _notifiedDownloadedVersion = payload.availableVersion;
-    pushNotification({
-      type: 'success',
-      message: `ToolCEO v${payload.availableVersion} ready to install`,
-      detail: 'Open Updates to restart and apply the update.',
+  } else if (payload.status === 'downloading') {
+    showAppUpdateProgress({
+      version: payload.availableVersion || '',
+      percent: payload.percent || 0,
+      transferred: payload.transferred || 0,
+      total: payload.total || 0,
     });
+  } else if (payload.status === 'downloaded') {
+    hideAppUpdateProgress();
+    if (payload.availableVersion && _notifiedDownloadedVersion !== payload.availableVersion) {
+      _notifiedDownloadedVersion = payload.availableVersion;
+      pushNotification({
+        type: 'success',
+        message: `ToolCEO v${payload.availableVersion} ready to install`,
+        detail: 'Restart required to apply the update.',
+      });
+    }
+    _showMandatoryRestartModal(payload.availableVersion);
+  } else if (payload.status === 'error') {
+    hideAppUpdateProgress();
   }
 }
 
