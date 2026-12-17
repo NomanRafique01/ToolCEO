@@ -16,7 +16,7 @@ let _active = false;        // true while download or install is running
 let _paused = false;        // true while paused (connection lost)
 let _currentModuleId = null;
 let _currentModuleName = null;
-let _currentKind = null; // 'module' | 'feature'
+let _currentKind = null; // 'module' | 'feature' | 'app-update'
 let _currentPhase = 'downloading'; // 'downloading' | 'installing'
 let _cancelRequested = false;
 let _maxInstallPercent = 0;   // strictly monotonic tracker to prevent installation progress from moving backward
@@ -54,6 +54,7 @@ export function showAppUpdateProgress({ version = '', percent = 0, transferred =
   _active = true;
   _paused = false;
   _currentPhase = 'downloading';
+  _currentKind = 'app-update';
   _currentModuleId = 'app-update';
   _currentModuleName = version ? `ToolCEO v${version}` : 'ToolCEO Update';
 
@@ -87,6 +88,7 @@ export function showAppUpdateProgress({ version = '', percent = 0, transferred =
 export function hideAppUpdateProgress() {
   _active = false;
   _paused = false;
+  _currentKind = null;
   _currentModuleId = null;
   _currentModuleName = null;
   const titleEl = _el('mod-dl-title');
@@ -167,6 +169,13 @@ export function syncActiveDownload(activeDl) {
 }
 
 function _notifyBusy() {
+  if (_currentKind === 'app-update' || _currentModuleId === 'app-update') {
+    pushNotification({
+      type: 'warning',
+      message: `${_currentModuleName || 'ToolCEO'} is currently updating. Please wait for it to finish.`,
+    });
+    return;
+  }
   if (_currentKind === 'feature') {
     pushNotification({
       type: 'warning',
