@@ -120,43 +120,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.updates-status-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  font-size: var(--fs-badge);
-  font-weight: var(--fw-semibold);
-  letter-spacing: var(--ls-wide);
-  text-transform: uppercase;
-  border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.04);
-  color: var(--text-muted);
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.updates-status-pill--available,
-.updates-status-pill--checking,
-.updates-status-pill--downloading {
-  color: #C49A6C;
-  border-color: rgba(196, 154, 108, 0.45);
-  background: rgba(196, 154, 108, 0.14);
-}
-
-.updates-status-pill--error {
-  color: #FB7185;
-  border-color: rgba(251, 113, 133, 0.4);
-  background: rgba(251, 113, 133, 0.12);
-}
-
-.updates-status-pill--offline {
-  color: #FBBF24;
-  border-color: rgba(251, 191, 36, 0.4);
-  background: rgba(251, 191, 36, 0.12);
-}
-
 .updates-meta-list {
   display: flex;
   flex-direction: column;
@@ -192,37 +155,6 @@
   line-height: 1.45;
   min-height: 1.45em;
   margin: 0;
-}
-
-.updates-progress {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.updates-progress-meta {
-  display: flex;
-  justify-content: space-between;
-  font-family: var(--font-mono);
-  font-size: var(--fs-caption);
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.updates-progress-track {
-  height: 6px;
-  width: 100%;
-  overflow: hidden;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.updates-progress-fill {
-  height: 100%;
-  width: 0%;
-  border-radius: inherit;
-  background: linear-gradient(90deg, #C49A6C 0%, #D9B48A 100%);
-  transition: width 120ms linear;
 }
 
 .updates-actions {
