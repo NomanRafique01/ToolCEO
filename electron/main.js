@@ -1538,7 +1538,7 @@ async function downloadPhoneTransferFeature() {
   const task = { req: null, res: null, output: null, cancelled: false, progress: { received: 0, total: 0, percent: 0 } };
   phoneTransferDownload = task;
   try {
-    const { res, req } = await _httpsGetFollow(PHONE_TRANSFER_DOWNLOAD_URL, { 'User-Agent': 'ToolCEO/2.0.2' });
+    const { res, req } = await _httpsGetFollow(PHONE_TRANSFER_DOWNLOAD_URL, { 'User-Agent': `ToolCEO/${app.getVersion()}` });
     task.req = req;
     task.res = res;
     if (task.cancelled) throw new Error('Download cancelled.');
