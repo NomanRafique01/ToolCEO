@@ -81,6 +81,20 @@ const AUDIO_FORMATS = [
         stroke-linecap="round"/>
     </svg>`,
   },
+  {
+    id: 'ogg',
+    label: 'OGG',
+    desc: 'Ogg Vorbis Audio',
+    ext: '.ogg',
+    color: '#FBBF24',
+    bg: 'rgba(251,191,36,0.15)',
+    icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+      <circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.3"/>
+      <path d="M5.5 8a2.5 2.5 0 0 1 5 0" stroke="currentColor" stroke-width="1.2"
+        stroke-linecap="round"/>
+      <circle cx="8" cy="8" r="1" fill="currentColor"/>
+    </svg>`,
+  },
 ];
 
 function formatCardHTML(item) {
