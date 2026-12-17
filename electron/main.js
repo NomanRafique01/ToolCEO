@@ -33,7 +33,7 @@ const { spawn, execFile, execFileSync } = require('child_process');
 const APP_USER_MODEL_ID = 'com.nythris.toolceo';
 
 // ─── App Auto-Updater State ──────────────────────────────────────────────────
-const UPDATE_DISCONNECT_ABORT_MS = 12000; // Wait 10–15s on connection loss before aborting download
+const UPDATE_DISCONNECT_ABORT_MS = 25000; // Wait 25s on connection loss before pausing download
 const UPDATE_RECONNECT_POLL_MS   = 2000;
 const UPDATE_CONNECTIVITY_URL    = 'https://github.com';
 
@@ -193,7 +193,7 @@ function _verifyFileSha512(filePath, expectedBase64) {
   });
 }
 
-async function _downloadUpdateResumable(info) {
+async function _downloadUpdateResumable(info, isResume = false) {
   const pendingDir = _getPendingUpdatesDir();
   fs.mkdirSync(pendingDir, { recursive: true });
 
@@ -238,17 +238,19 @@ async function _downloadUpdateResumable(info) {
     _lastTotalBytes = info.totalSize;
     _lastPercent = Math.min(99, (existingBytes / info.totalSize) * 100);
   }
-  _sendUpdaterEvent({
-    status: 'downloading',
-    availableVersion: info.version,
-    percent: _lastPercent,
-    transferred: _lastTransferredBytes,
-    total: _lastTotalBytes,
-    bytesPerSecond: 0,
-    offline: false,
-    connectionLost: false,
-    error: null,
-  });
+  if (!isResume) {
+    _sendUpdaterEvent({
+      status: 'downloading',
+      availableVersion: info.version,
+      percent: _lastPercent,
+      transferred: _lastTransferredBytes,
+      total: _lastTotalBytes,
+      bytesPerSecond: 0,
+      offline: false,
+      connectionLost: false,
+      error: null,
+    });
+  }
 
   const headers = { 'User-Agent': 'ToolCEO/1.0' };
   if (existingBytes > 0) {
@@ -304,8 +306,12 @@ async function _downloadUpdateResumable(info) {
         return;
       }
       _lastDownloadProgressAt = Date.now();
+      const wasWaitingOrPaused = _isUpdatePaused || _disconnectDetectedAt !== 0 || _updaterState.connectionLost || _updaterState.status === 'paused';
       _isUpdatePaused = false;
       _disconnectDetectedAt = 0;
+      if (wasWaitingOrPaused) {
+        lastEmitAt = 0;
+      }
 
       received += chunk.length;
       if (!writeStream.write(chunk)) {
@@ -446,9 +452,6 @@ function _startUpdateMonitor() {
           if (_activeUpdateRequest && (_isUpdatePaused || msSinceProgress >= 4000)) {
             _abortActiveUpdateRequest();
           }
-          _disconnectDetectedAt = 0;
-          _isUpdatePaused = false;
-          _sendUpdaterEvent({ connectionLost: false, offline: false });
           _startAppUpdateDownload(true).catch(() => {});
         }
         return;
@@ -543,7 +546,7 @@ async function _startAppUpdateDownload(isResume = false) {
     _startUpdateMonitor();
 
     if (_updateDownloadInfo && _updateDownloadInfo.downloadUrl) {
-      const downloadedFile = await _downloadUpdateResumable(_updateDownloadInfo);
+      const downloadedFile = await _downloadUpdateResumable(_updateDownloadInfo, isResume);
       _stopUpdateMonitor();
       _isDownloadingUpdate = false;
       _isUpdatePaused = false;
