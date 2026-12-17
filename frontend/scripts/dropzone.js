@@ -23,6 +23,7 @@ import { unlinkMirrorJob, notifyDesktopClear, notifyDesktopFileRemove } from './
 import { applyToolDropZoneSnapshot, captureToolDropZoneSnapshot, clearToolFileState, getToolFileState, isRestoringToolFiles, saveToolFiles, setRestoringToolFiles, shouldSuppressRestoreScan } from './fileState.js';
 import { pushNotification } from './notificationStore.js';
 import { getToolFamily } from './toolFamily.js';
+import { smoothScrollTo } from './smoothScroll.js';
 import { showDownload, showDownloadBlobCard } from '../tools/shared/progress.js';
 import { buildConversionMeta } from './historyTracker.js';
 import {
@@ -1948,7 +1949,7 @@ async function _submitFile(files, { fromPhone = false } = {}) {
         _updateProgress(zone, 100, color, tool.id);
         const dlName = data.filename || `output_${jobId.slice(0, 8)}`;
         setTimeout(() => _showDownload(zone, dlName, jobId, color, tool.id), 200);
-        document.getElementById('main-content')?.scrollTo({ top: 0, behavior: 'smooth' });
+        smoothScrollTo(document.getElementById('main-content'), 0, 220);
       }
       return;
     }

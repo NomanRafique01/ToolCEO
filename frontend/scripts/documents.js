@@ -8,6 +8,7 @@ import { setActiveTool, onToolChange } from './toolstate.js';
 import { getLockedModuleId } from './modulelock.js';
 import { isFavourite as _isFavourite } from './favourites.js';
 import { EDIT_PDF_ICON } from './toolIcons.js';
+import { smoothScrollTo } from './smoothScroll.js';
 
 /** Thin local wrapper — avoids a circular import with navigation.js */
 function setBreadcrumb(segments) {
@@ -78,7 +79,7 @@ function _dropTextFor(item) {
 /** Scroll #main-content so the drop-zone is visible, smoothly. */
 function _scrollToDropZone() {
   const mainContent = document.getElementById('main-content');
-  if (mainContent) mainContent.scrollTo({ top: 0, behavior: 'smooth' });
+  if (mainContent) smoothScrollTo(mainContent, 0, 220);
 }
 
 // ─── PDF TOOL CARDS ──────────────────────────────────────────────────────────

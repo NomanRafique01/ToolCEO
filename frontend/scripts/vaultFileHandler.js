@@ -18,6 +18,7 @@
  */
 
 import { setActiveTool }           from './toolstate.js';
+import { smoothScrollTo }          from './smoothScroll.js';
 import { pushNotification }        from './notificationStore.js';
 import { handleEncryptFilePicked } from '../tools/documents/pdf_tools/encrypt/encrypt.js';
 
@@ -83,7 +84,7 @@ async function _openVaultFile(filePath, navContext) {
 
     // Scroll to drop zone
     const mainContent = document.getElementById('main-content');
-    if (mainContent) mainContent.scrollTo({ top: 0, behavior: 'smooth' });
+    if (mainContent) smoothScrollTo(mainContent, 0, 220);
 
     // ── 3. Read the file via IPC and build a File object ─────────────────────
     if (!window.toolceo || !window.toolceo.readLocalFile) {

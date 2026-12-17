@@ -6,6 +6,8 @@
  * returns the active scroll container to its stored opening position.
  */
 
+import { smoothScrollTo } from '../../scripts/smoothScroll.js';
+
 let activeInstance = null;
 
 export class ScrollToStartButton {
@@ -30,6 +32,7 @@ export class ScrollToStartButton {
     this.scrollTimeout = null;
     this.returnTimeout = null;
     this.rafId = null;
+    this.posRafId = null;
 
     this.button = null;
     this.scrollContainer = null;
@@ -99,18 +102,24 @@ export class ScrollToStartButton {
   }
 
   _updateViewportPosition() {
-    if (!this.button) return;
+    if (!this.button || this.posRafId) return;
 
-    const rootStyle = window.getComputedStyle(document.documentElement);
-    const cssHeaderHeight = parseFloat(rootStyle.getPropertyValue('--header-height')) || 0;
-    const headerBottom = document.getElementById('topbar')?.getBoundingClientRect().bottom || cssHeaderHeight;
-    const gridRect = this.gridContainer?.getBoundingClientRect();
-    const gridCenter = gridRect?.width ? gridRect.left + (gridRect.width / 2) : null;
+    this.posRafId = requestAnimationFrame(() => {
+      this.posRafId = null;
+      if (!this.button || this.isDestroyed) return;
 
-    this.button.style.setProperty('--scroll-btn-top', `${headerBottom + this.topGap}px`);
-    if (gridCenter !== null) {
-      this.button.style.setProperty('--scroll-btn-left', `${gridCenter}px`);
-    }
+      const topbarEl = document.getElementById('topbar');
+      const headerBottom = topbarEl
+        ? topbarEl.getBoundingClientRect().bottom
+        : (parseFloat(window.getComputedStyle(document.documentElement).getPropertyValue('--header-height')) || 0);
+      const gridRect = this.gridContainer?.getBoundingClientRect();
+      const gridCenter = gridRect?.width ? gridRect.left + (gridRect.width / 2) : null;
+
+      this.button.style.setProperty('--scroll-btn-top', `${headerBottom + this.topGap}px`);
+      if (gridCenter !== null) {
+        this.button.style.setProperty('--scroll-btn-left', `${gridCenter}px`);
+      }
+    });
   }
 
   _handleResize() {
@@ -177,6 +186,7 @@ export class ScrollToStartButton {
     if (this.rafId) cancelAnimationFrame(this.rafId);
     this.rafId = requestAnimationFrame(() => {
       this.rafId = null;
+    this.posRafId = null;
       this.button?.classList.add('is-visible');
     });
   }
@@ -188,6 +198,7 @@ export class ScrollToStartButton {
     if (this.rafId) cancelAnimationFrame(this.rafId);
     this.rafId = requestAnimationFrame(() => {
       this.rafId = null;
+    this.posRafId = null;
       this.button?.classList.remove('is-visible');
     });
   }
@@ -195,17 +206,14 @@ export class ScrollToStartButton {
   _handleClick() {
     if (!this.scrollContainer) return;
 
-    this.scrollContainer.scrollTo({
-      top: this.initialScrollTop,
-      behavior: 'smooth'
-    });
+    smoothScrollTo(this.scrollContainer, this.initialScrollTop, 220);
     this._hideButton();
 
     if (this.returnTimeout) clearTimeout(this.returnTimeout);
     this.returnTimeout = setTimeout(() => {
       this.returnTimeout = null;
       this._checkScrollPosition();
-    }, this.debounceMs + 500);
+    }, this.debounceMs + 260);
   }
 
   setAccentColor(color) {
@@ -243,6 +251,7 @@ export class ScrollToStartButton {
     if (this.scrollTimeout) clearTimeout(this.scrollTimeout);
     if (this.returnTimeout) clearTimeout(this.returnTimeout);
     if (this.rafId) cancelAnimationFrame(this.rafId);
+    if (this.posRafId) cancelAnimationFrame(this.posRafId);
 
     this.scrollContainer?.removeEventListener('scroll', this.boundHandleScroll);
     window.removeEventListener('resize', this.boundHandleResize);
@@ -257,6 +266,7 @@ export class ScrollToStartButton {
     this.scrollTimeout = null;
     this.returnTimeout = null;
     this.rafId = null;
+    this.posRafId = null;
     this.isVisible = false;
     this.isDestroyed = true;
     if (activeInstance === this) activeInstance = null;

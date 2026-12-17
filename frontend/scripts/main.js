@@ -16,6 +16,7 @@ import { initHistoryTracker }       from './historyTracker.js';
 import { initRecentWidget }         from './recentWidget.js';
 import { initHeaderSearch }         from './headerSearch.js';
 import { initSearchEngine }         from './searchEngine.js';
+import { initUpdates }              from './updates.js';
 import { handleSliceCutterFilePicked } from '../tools/custom/slice_cutter/slice_cutter.js';
 
 document.addEventListener('DOMContentLoaded', () => {
@@ -27,6 +28,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initDropZone();
   initQuickConvert();
   initNotificationBanner();
+  initUpdates();
   initExitConfirm();
   initModuleDownloadPanel();
   initFavourites({ activateNav });

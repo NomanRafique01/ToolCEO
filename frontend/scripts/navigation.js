@@ -20,6 +20,7 @@ import { renderDataFormats,     setNavigateToModule as setDataNav } from './data
 import { renderImageFormats,    renderImageToolView,    setNavigateToModule as setImgNav } from './images.js';
 import { renderModules, setPendingLockContext } from './modules.js';
 import { renderFeatures } from './features.js';
+import { renderUpdates } from './updates.js';
 import { renderFavourites, setNavigateToModule as setFavNav } from './favourites.js';
 import { renderRecent } from './recent.js';
 import { renderArchives, renderArchiveToolView, setNavigateToModule as setArchiveNav, setActivateNavForArchives, routeZipToExtractor } from './archives.js';
@@ -31,6 +32,7 @@ import { loadModuleStatuses }    from './modulelock.js';
 import { setZipExtractRouter }   from '../tools/shared/progress.js';
 import { getToolById }           from './searchEngine.js';
 import { closeWatermarkPreview } from '../tools/documents/pdf_tools/water_mark/water_mark.js';
+import { smoothScrollTo }        from './smoothScroll.js';
 
 // ── Category → renderer map ──────────────────────────────────────────────────
 // Add future categories here.  Value is a function(container) that fills it.
@@ -43,6 +45,7 @@ const CATEGORY_RENDERERS = {
   Images     : renderImageFormats,
   Modules    : renderModules,
   Features   : renderFeatures,
+  Updates    : renderUpdates,
   Favorites  : renderFavourites,
   Favourites : renderFavourites,
   Recent     : renderRecent,
@@ -145,6 +148,7 @@ export function initNavigation() {
         dashPanel.classList.remove('modules-active');
       }
       dashPanel.classList.toggle('features-active', label === 'Features');
+      dashPanel.classList.toggle('updates-active', label === 'Updates');
 
       if (label === 'Recent') {
         dashPanel.classList.add('recent-active');
@@ -201,18 +205,16 @@ export function initNavigation() {
     }
 
     exploreSection.classList.remove('explore-swap-fade');
-    void exploreSection.offsetWidth;
-    exploreSection.classList.add('explore-swap-fade');
-
-    // ── Scroll explore section into view so the user sees the tools ──────
-    // #main-content is a fixed-position scroll container, so we must scroll it
-    // directly rather than using scrollIntoView (which doesn't cross fixed roots).
-    setTimeout(() => {
+    requestAnimationFrame(() => {
+      exploreSection.classList.add('explore-swap-fade');
+      // ── Scroll explore section into view immediately on next paint frame ──
+      // #main-content is a fixed-position scroll container, so we must scroll it
+      // directly rather than using scrollIntoView (which doesn't cross fixed roots).
       const mainContent = document.getElementById('main-content');
       if (mainContent) {
-        mainContent.scrollTo({ top: exploreSection.offsetTop - 16, behavior: 'smooth' });
+        smoothScrollTo(mainContent, Math.max(0, exploreSection.offsetTop - 16), 220);
       }
-    }, 60);
+    });
   }
 
   // ── Wire activateNav into archives and progress for ZIP extract shortcut ────
@@ -318,7 +320,7 @@ export function initNavigation() {
     // 2. Clear any conflicting panel states (modules-active, recent-active, about-active)
     const dashPanel = document.getElementById('dashboard-panel');
     if (dashPanel) {
-      dashPanel.classList.remove('modules-active', 'recent-active', 'about-active');
+      dashPanel.classList.remove('modules-active', 'features-active', 'updates-active', 'recent-active', 'about-active');
     }
     document.body.classList.remove('about-active');
 
@@ -362,8 +364,9 @@ export function initNavigation() {
       }
 
       exploreSection.classList.remove('explore-swap-fade');
-      void exploreSection.offsetWidth;
-      exploreSection.classList.add('explore-swap-fade');
+      requestAnimationFrame(() => {
+        exploreSection.classList.add('explore-swap-fade');
+      });
     }
 
     // 5. Activate the tool in toolstate (this updates the hero dropzone)

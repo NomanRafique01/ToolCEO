@@ -13,6 +13,7 @@ import { getAllImageTools } from './images.js';
 import { getAllEbookTools } from './ebooks.js';
 import { getAllArchiveTools } from './archives.js';
 import { getAllCustomTools } from './customTools.js';
+import { smoothScrollTo } from './smoothScroll.js';
 
 let _navigateToModule = null;
 export function setNavigateToModule(fn) {
@@ -27,7 +28,7 @@ function _handleLockedClick(moduleId, toolLabel) {
 
 function _scrollToDropZone() {
   const mainContent = document.getElementById('main-content');
-  if (mainContent) mainContent.scrollTo({ top: 0, behavior: 'smooth' });
+  if (mainContent) smoothScrollTo(mainContent, 0, 220);
 }
 
 // ─── FAMILY / CATEGORY DEFINITIONS ───────────────────────────────────────────
@@ -261,11 +262,15 @@ export function renderAllTools(container, activateNav) {
     activateNav('Dashboard');
   });
 
-  // ─── CARD CLICKS (IDENTICAL LOAD LOGIC) ──────────────────────────────────────
-  container.querySelectorAll('.fmt-card').forEach((card) => {
-    card.addEventListener('click', (e) => {
+  // ─── CARD CLICKS (DELEGATED, O(1) SELECTION) ─────────────────────────────────
+  const directoryEl = container.querySelector('#all-tools-directory');
+  if (directoryEl) {
+    directoryEl.addEventListener('click', (e) => {
       // Ignore if favourite star was clicked (handled globally)
       if (e.target.closest('.card-fav-btn')) return;
+
+      const card = e.target.closest('.fmt-card');
+      if (!card || !directoryEl.contains(card)) return;
 
       const toolId = card.dataset.id;
       const tool = allToolsFlat.find((t) => t.id === toolId);
@@ -278,8 +283,9 @@ export function renderAllTools(container, activateNav) {
         return;
       }
 
-      // Mark card visually selected across the view
-      container.querySelectorAll('.fmt-card').forEach((c) => c.classList.remove('selected'));
+      // Mark card visually selected across the view without scanning all 100+ cards
+      const prevSelected = directoryEl.querySelector('.fmt-card.selected');
+      if (prevSelected && prevSelected !== card) prevSelected.classList.remove('selected');
       card.classList.add('selected');
 
       // Activate tool in dropzone
@@ -288,7 +294,7 @@ export function renderAllTools(container, activateNav) {
       // Smooth scroll up to drop zone
       _scrollToDropZone();
     });
-  });
+  }
 
   // ─── FILTERING BY CATEGORY PILLS ───────────────────────────────────────────
   let activeFamily = 'all';
