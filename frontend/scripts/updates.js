@@ -96,7 +96,7 @@ function _renderCards(grid) {
   if (_state.status === 'downloading') {
     statusMessage = _state.connectionLost
       ? `Connection lost while downloading v${_state.availableVersion || ''}. Waiting to reconnect…`
-      : `Downloading v${_state.availableVersion || ''}…`;
+      : '';
   } else if (_state.status === 'downloaded') {
     statusMessage = `v${_state.availableVersion || ''} downloaded. Restart to apply update.`;
   } else if (_state.status === 'aborted') {
@@ -163,7 +163,10 @@ function _renderCards(grid) {
   if (latestEl) latestEl.textContent = latestLabel;
 
   const msgEl = card.querySelector('#updates-message');
-  if (msgEl) msgEl.textContent = statusMessage;
+  if (msgEl) {
+    msgEl.textContent = statusMessage;
+    msgEl.hidden = !statusMessage;
+  }
 
   const actionsEl = card.querySelector('#updates-actions');
   const actionStateKey = `${_state.status}:${_state.availableVersion || ''}`;
