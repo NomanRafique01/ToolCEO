@@ -1237,7 +1237,9 @@ async function _submitSplitFile(file, fromVal, toVal, customParts = null) {
       // Capture base name before removeSplitPanel clears it
       const currentBase = _splitBaseName || baseName;
       // Remove the split panel on success
-      removeSplitPanel();
+      if (getActiveTool()?.id === tool.id) {
+        removeSplitPanel();
+      }
       // Build filename: original PDF base name + "_split_pages.zip"
       const dlName = data.filename
         ? `${currentBase}_${data.filename}`

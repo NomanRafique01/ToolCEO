@@ -135,6 +135,11 @@ export function showProgress(zone, pct, color, label, toolId) {
   if (!activeTool) return;
   if (toolId && activeTool.id !== toolId) return;
 
+  const progressWrap = zone?.querySelector('.dz-progress-wrap');
+  if (progressWrap?.dataset?.toolId && toolId && progressWrap.dataset.toolId !== toolId) {
+    return;
+  }
+
   captureToolDropZoneSnapshot(toolId || activeTool.id, zone);
   resetZoneContent(zone);
   zone.classList.add('dz-state-processing');
@@ -155,6 +160,11 @@ export function showScanProgress(zone, color, label, toolId, { preserveContent =
   const activeTool = getActiveTool();
   if (!activeTool) return;
   if (toolId && activeTool.id !== toolId) return;
+
+  const progressWrap = zone?.querySelector('.dz-progress-wrap');
+  if (progressWrap?.dataset?.toolId && toolId && progressWrap.dataset.toolId !== toolId) {
+    return;
+  }
   if (!zone) return;
 
   const owner = toolId || activeTool.id;
@@ -254,8 +264,12 @@ export function updateProgress(zone, pct, color, toolId) {
  * @param {HTMLElement} zone
  * @param {Function}    [onReset]
  */
-export function resetAfterSave(zone, onReset) {
+export function resetAfterSave(zone, onReset, toolId) {
   setTimeout(() => {
+    const activeTool = getActiveTool();
+    if (toolId && activeTool?.id !== toolId) {
+      return;
+    }
     resetZoneContent(zone);
     clearBgJob();
     if (typeof onReset === 'function') onReset();
@@ -282,6 +296,11 @@ export function showDownload(zone, filename, jobId, color, onReset, toolId) {
   // Use caller-supplied toolId first (most reliable), fall back to bgJob lookup.
   const ownerToolId = toolId || getBgJob(jobId)?.tool?.id;
   if (ownerToolId && activeTool.id !== ownerToolId) return;
+
+  const progressWrap = zone?.querySelector('.dz-progress-wrap');
+  if (progressWrap?.dataset?.toolId && ownerToolId && progressWrap.dataset.toolId !== ownerToolId) {
+    return;
+  }
 
   // The download card is being rendered directly to the user — they can see the
   // result right now. Mark the bg job as already-notified so that navigating away
@@ -480,7 +499,7 @@ export function showDownload(zone, filename, jobId, color, onReset, toolId) {
           _hideZipExtras();
           wrap.querySelector('.dz-save-done').classList.add('dz-save-done--visible');
           clearBgJob(jobId, true);
-          resetAfterSave(zone, onReset);
+          resetAfterSave(zone, onReset, ownerToolId);
         } else {
           btn.disabled = false;
           btn.innerHTML = _SAVE_BTN_INNER;
@@ -578,6 +597,11 @@ export function showDownloadBlobCard(zone, blob, filename, color, onReset, toolI
   const activeTool = getActiveTool();
   if (!activeTool) return;
   if (toolId && activeTool.id !== toolId) return;
+
+  const progressWrap = zone?.querySelector('.dz-progress-wrap');
+  if (progressWrap?.dataset?.toolId && toolId && progressWrap.dataset.toolId !== toolId) {
+    return;
+  }
 
   // Download card is visible to the user right now — suppress any future
   // navigation-triggered "completed" notification for this tool's bg job.
@@ -729,7 +753,7 @@ export function showDownloadBlobCard(zone, blob, filename, color, onReset, toolI
           _hideZipExtras();
           wrap.querySelector('.dz-save-done').classList.add('dz-save-done--visible');
           clearBgJob();
-          resetAfterSave(zone, onReset);
+          resetAfterSave(zone, onReset, toolId || activeTool?.id);
         } else {
           btn.disabled = false;
           btn.innerHTML = `<svg width="13" height="13" viewBox="0 0 24 24" fill="none"
@@ -748,7 +772,7 @@ export function showDownloadBlobCard(zone, blob, filename, color, onReset, toolI
         _hideZipExtras();
         wrap.querySelector('.dz-save-done').classList.add('dz-save-done--visible');
         clearBgJob();
-        resetAfterSave(zone, onReset);
+        resetAfterSave(zone, onReset, toolId || activeTool?.id);
       }
     } catch (err) {
       btn.disabled = false;

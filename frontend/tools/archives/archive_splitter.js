@@ -312,7 +312,9 @@ async function _submitSplit(file, outputName, partSizeMb) {
 
     if (data.state === 'done') {
       updateProgress(zone, 100, color, tool.id);
-      removeArchiveSplitterPanel();
+      if (getActiveTool()?.id === tool.id) {
+        removeArchiveSplitterPanel();
+      }
       const dlName = data.filename || earlyName;
       const onReset = () => {
         removeArchiveSplitterPanel();

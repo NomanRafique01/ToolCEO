@@ -334,7 +334,9 @@ async function _submitConvert(file, outputFilename) {
 
     if (state === 'done') {
       updateProgress(zone, 100, color, tool.id);
-      removeCsvPanel();
+      if (getActiveTool()?.id === tool.id) {
+        removeCsvPanel();
+      }
       const dlName = data.filename || earlyName;
       const onReset = () => {
         removeCsvPanel();

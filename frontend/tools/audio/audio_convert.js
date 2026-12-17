@@ -345,7 +345,9 @@ async function _submitConvert(file, outputFilename) {
 
     if (state === 'done') {
       updateProgress(zone, 100, color, tool.id);
-      removeAudioPanel();
+      if (getActiveTool()?.id === tool.id) {
+        removeAudioPanel();
+      }
       const dlName = data.filename || earlyFilename;
       const onReset = () => {
         removeAudioPanel();
