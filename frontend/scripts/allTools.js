@@ -1,7 +1,7 @@
 /**
  * allTools.js
  * Master All Tools directory rendering all conversion and utility tool cards
- * from Documents, Images, eBooks, and Archives ordered family-wise.
+ * from Documents, Images, Audio, eBooks, and Archives ordered family-wise.
  */
 
 import { setBreadcrumb } from './navigation.js';
@@ -10,6 +10,7 @@ import { getLockedModuleId } from './modulelock.js';
 import { isFavourite } from './favourites.js';
 import { getAllDocumentTools } from './documents.js';
 import { getAllImageTools } from './images.js';
+import { getAllAudioTools } from './audio.js';
 import { getAllEbookTools } from './ebooks.js';
 import { getAllArchiveTools } from './archives.js';
 import { getAllCustomTools } from './customTools.js';
@@ -76,6 +77,28 @@ const FAMILIES = [
     getTools: getAllImageTools,
   },
   {
+    id: 'audio',
+    name: 'Audio',
+    color: '#FB923C',
+    bg: 'rgba(251, 146, 60, 0.12)',
+    desc: 'Cross-format audio conversions across lossless & compressed codecs',
+    highlights: [
+      'MP3 & WAV Studio',
+      'FLAC Lossless Audio',
+      'AAC & M4A Streams',
+      'OGG Vorbis & OPUS',
+      'WMA Format Converter',
+    ],
+    icon: `<svg width="20" height="20" viewBox="0 0 16 16" fill="none">
+      <line x1="8"  y1="2"  x2="8"  y2="14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+      <line x1="5"  y1="4"  x2="5"  y2="12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+      <line x1="11" y1="4"  x2="11" y2="12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+      <line x1="2"  y1="6"  x2="2"  y2="10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+      <line x1="14" y1="6"  x2="14" y2="10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+    </svg>`,
+    getTools: getAllAudioTools,
+  },
+  {
     id: 'ebook',
     name: 'eBooks',
     color: '#FBBF24',
@@ -107,13 +130,10 @@ const FAMILIES = [
       'Password Encryption',
       'TAR & Compression Engines',
     ],
-    icon: `<svg width="20" height="20" viewBox="0 0 16 16" fill="none">
-      <rect x="2" y="5" width="12" height="9" rx="1.5" stroke="currentColor" stroke-width="1.3"/>
-      <path d="M1 5h14v2H1V5Z" stroke="currentColor" stroke-width="1.1"/>
-      <line x1="8" y1="2"  x2="8"  y2="5"  stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-      <line x1="6" y1="3"  x2="10" y2="3"  stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
-      <line x1="7" y1="8"  x2="9"  y2="8"  stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
-      <line x1="7" y1="10" x2="9"  y2="10" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+    icon: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="2.5" y="4" width="19" height="4.5" rx="1.4" fill="currentColor" fill-opacity="0.14"/>
+      <path d="M4.5 8.5v9.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8.5"/>
+      <path d="M9.5 13h5"/>
     </svg>`,
     getTools: getAllArchiveTools,
   },

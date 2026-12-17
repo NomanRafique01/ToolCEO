@@ -727,3 +727,47 @@ export function renderAudioFormats(container, activateNav) {
 
 // Legacy export kept so old callers don't break
 export function initAudio() {}
+
+/**
+ * Returns all Audio cross-format conversion tools with formatted drop text
+ * and category metadata. Used by All Tools and Search Engine.
+ */
+export function getAllAudioTools() {
+  const result = [];
+  for (const fmt of AUDIO_FORMATS) {
+    const items = AUDIO_CONVERSIONS[fmt.id] || [];
+    for (const item of items) {
+      const targetFmt = _formatById(item.target) || fmt;
+      result.push({
+        ...item,
+        ext: fmt.ext,
+        color: targetFmt.color,
+        bg: targetFmt.bg,
+        icon: targetFmt.icon,
+        tag: 'Convert',
+        mainText: `Drop ${fmt.label} file to Convert to ${targetFmt.label}`,
+        subText: `or click to select a ${fmt.ext} file for ${item.label}`,
+        family: 'audio',
+        subCategory: fmt.label,
+      });
+    }
+  }
+  return result;
+}
+
+/**
+ * Renders the specific Audio source-format conversion panel that contains the given tool.
+ * Used when activating a tool from universal search or quick launcher.
+ * @param {HTMLElement} container
+ * @param {Function} activateNav
+ * @param {string} toolId
+ */
+export function renderAudioToolView(container, activateNav, toolId) {
+  const match = /^audio-([a-z0-9]+)-to-/i.exec(toolId || '');
+  const fmt = match ? _formatById(match[1].toLowerCase()) : null;
+  if (fmt && (AUDIO_CONVERSIONS[fmt.id] || []).length > 0) {
+    renderAudioConversions(container, activateNav, fmt);
+    return;
+  }
+  renderAudioFormats(container, activateNav);
+}
