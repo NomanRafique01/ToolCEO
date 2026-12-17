@@ -185,6 +185,12 @@ const AUDIO_CONVERSIONS = {
       label: 'MP3 to OGG',
       desc: 'Ogg Vorbis open audio',
     },
+    {
+      id: 'audio-mp3-to-m4a',
+      target: 'm4a',
+      label: 'MP3 to M4A',
+      desc: 'MPEG-4 AAC container audio',
+    },
   ],
 };
 
