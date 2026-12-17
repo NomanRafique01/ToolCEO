@@ -69,139 +69,95 @@ function _hasPendingUpdate(status) {
   return status === 'available' || status === 'paused' || status === 'downloaded' || status === 'aborted' || status === 'offline-available';
 }
 
-function _shouldShowUpdateCard(status) {
-  return status === 'available'
-    || status === 'downloading'
-    || status === 'paused'
-    || status === 'downloaded'
-    || status === 'aborted'
-    || status === 'offline-available';
-}
-
 function _modSpinnerIcon(size = 12) {
   return `<svg class="mod-spinner" width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" aria-hidden="true">
     <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="2" stroke-dasharray="28" stroke-dashoffset="10"/>
   </svg>`;
 }
 
-function _statusIconSvg(kind) {
-  if (kind === 'spinner') return _modSpinnerIcon(14);
-  if (kind === 'wifi-off') {
-    return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <line x1="2" y1="2" x2="22" y2="22"/>
-      <path d="M8.5 16.5a5 5 0 0 1 7 0"/>
-      <path d="M2 8.82a15 15 0 0 1 4.17-2.65"/>
-      <path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"/>
-      <path d="M16.85 11.25a10 10 0 0 1 2.22 1.68"/>
-      <path d="M5 13a10 10 0 0 1 5.24-2.76"/>
-      <line x1="12" y1="20" x2="12.01" y2="20"/>
-    </svg>`;
+function _statusMeta(state) {
+  switch (state.status) {
+    case 'checking':
+      return { pillClass: 'updates-status-pill--checking', label: 'Checking' };
+    case 'available':
+      return { pillClass: 'updates-status-pill--available', label: 'Update Available' };
+    case 'downloading':
+      return {
+        pillClass: state.connectionLost ? 'updates-status-pill--offline' : 'updates-status-pill--downloading',
+        label: state.connectionLost ? 'Waiting…' : 'Downloading',
+      };
+    case 'paused':
+      return { pillClass: 'updates-status-pill--offline', label: 'Paused' };
+    case 'downloaded':
+      return { pillClass: 'updates-status-pill--available', label: 'Ready to Install' };
+    case 'aborted':
+      return { pillClass: 'updates-status-pill--error', label: 'Stopped' };
+    case 'offline':
+    case 'offline-available':
+      return { pillClass: 'updates-status-pill--offline', label: 'Offline' };
+    case 'error':
+      return { pillClass: 'updates-status-pill--error', label: 'Error' };
+    default:
+      return { pillClass: '', label: 'Up to Date' };
   }
-  if (kind === 'check') {
-    return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <polyline points="20 6 9 17 4 12"/>
-    </svg>`;
-  }
-  if (kind === 'alert') {
-    return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <circle cx="12" cy="12" r="9"/>
-      <line x1="12" y1="8" x2="12" y2="12"/>
-      <line x1="12" y1="16" x2="12.01" y2="16"/>
-    </svg>`;
-  }
-  return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="M12 3v12m-4.5-4.5L12 15l4.5-4.5M5 20h14"/>
-  </svg>`;
 }
 
-function _statusBoxData(state) {
-  const transferBadge = state.total > 0
-    ? `${_fmtMB(state.transferred)} / ${_fmtMB(state.total)}`
-    : (state.transferred > 0 ? `${_fmtMB(state.transferred)} downloaded` : '');
-
+function _statusMessageText(state) {
   switch (state.status) {
+    case 'checking':
+      return 'Checking for updates…';
     case 'available':
-      return { tone: 'info', icon: 'download', title: `ToolCEO v${state.availableVersion || ''} is available`, detail: 'Ready to download and install.', badge: '' };
+      return `ToolCEO v${state.availableVersion} is available.`;
     case 'downloading':
-      if (state.connectionLost) {
-        return {
-          tone: 'warning',
-          icon: 'wifi-off',
-          title: 'Waiting for internet connection…',
-          detail: 'Download will resume automatically once connected.',
-          badge: transferBadge,
-        };
-      }
-      return null;
+      return state.connectionLost
+        ? 'Waiting for internet connection…'
+        : `Downloading v${state.availableVersion || ''}…`;
     case 'paused':
-      return {
-        tone: 'warning',
-        icon: 'wifi-off',
-        title: 'Download paused',
-        detail: 'Waiting for internet connection to resume automatically…',
-        badge: transferBadge,
-      };
+      return 'Download paused — waiting for connection to resume…';
     case 'downloaded':
-      return {
-        tone: 'success',
-        icon: 'check',
-        title: `v${state.availableVersion || ''} ready to install`,
-        detail: 'Restart ToolCEO to launch the installer and complete the update.',
-        badge: '',
-      };
+      return `v${state.availableVersion || ''} downloaded. Restart to apply update.`;
+    case 'not-available':
+      return `ToolCEO v${state.currentVersion} is the latest version.`;
     case 'aborted':
-      return {
-        tone: 'error',
-        icon: 'alert',
-        title: 'Update download stopped',
-        detail: state.error || 'Internet connection lost. Click Update to retry.',
-        badge: '',
-      };
+      return state.error || 'Internet connection lost. Click Update to retry.';
     case 'offline-available':
-      return {
-        tone: 'warning',
-        icon: 'wifi-off',
-        title: `ToolCEO v${state.availableVersion || ''} is available`,
-        detail: 'You are currently offline. Connect to the internet to download.',
-        badge: '',
-      };
+      return `ToolCEO v${state.availableVersion} is available. Connect to download.`;
+    case 'offline':
+      return 'You are currently offline. Connect to check for updates.';
+    case 'error':
+      return state.error || 'Unable to check for updates. Verify your connection and retry.';
     default:
-      return { tone: 'info', icon: 'download', title: `ToolCEO v${state.availableVersion || ''} is available`, detail: 'Ready to download and install.', badge: '' };
+      return `ToolCEO v${state.currentVersion} is up to date.`;
   }
+}
+
+function _downloadedBadgeText(state) {
+  if (state.status !== 'downloading' && state.status !== 'paused' && state.status !== 'aborted') {
+    return '';
+  }
+  const transferred = Number(state.transferred) || 0;
+  if (transferred <= 0) return '';
+  const total = Number(state.total) || 0;
+  return total > 0 ? `${_fmtMB(transferred)} / ${_fmtMB(total)}` : _fmtMB(transferred);
 }
 
 function _renderCards(grid) {
+  const { pillClass, label } = _statusMeta(_state);
   const dot = document.getElementById('sidebar-update-dot');
   if (dot) {
     dot.hidden = !_hasPendingUpdate(_state.status);
   }
 
-  if (!_shouldShowUpdateCard(_state.status)) {
-    grid.classList.add('updates-grid--empty');
-    let emptyTitle = 'Up to Date';
-    let emptyMessage = `ToolCEO v${_state.currentVersion} is the latest version.`;
-    if (_state.status === 'checking') {
-      emptyTitle = 'Checking for Updates';
-      emptyMessage = 'Looking for the latest release…';
-    } else if (_state.status === 'offline') {
-      emptyTitle = 'Offline';
-      emptyMessage = `You are currently offline. Installed: v${_state.currentVersion}.`;
-    }
-    grid.innerHTML = `
-      <div class="updates-empty-state" role="status">
-        <div class="updates-empty-icon" aria-hidden="true">${_shieldUpdateIcon()}</div>
-        <h2 class="updates-empty-title">${emptyTitle}</h2>
-        <p class="updates-empty-text">${emptyMessage}</p>
-      </div>`;
-    return;
-  }
-
-  grid.classList.remove('updates-grid--empty');
-
-  const statusBox = _statusBoxData(_state);
+  const statusMessage = _statusMessageText(_state);
+  const mbBadgeText = _downloadedBadgeText(_state);
 
   let actionsHTML = '';
-  if (_state.status === 'available' || _state.status === 'aborted' || _state.status === 'offline-available') {
+  if (_state.status === 'checking') {
+    actionsHTML = `<button class="mod-card-btn mod-card-btn--downloading updates-check-btn" disabled>
+      ${_circularCheckIcon(true)}
+      Checking…
+    </button>`;
+  } else if (_state.status === 'available' || _state.status === 'aborted' || _state.status === 'offline-available') {
     const btnLabel = _state.availableVersion ? `Update to v${_state.availableVersion}` : 'Update Now';
     actionsHTML = `<button class="mod-card-btn mod-card-btn--download" data-update-action="download">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13m-5-5 5 5 5-5M5 20h14"/></svg>
@@ -209,22 +165,23 @@ function _renderCards(grid) {
     </button>`;
   } else if (_state.status === 'paused') {
     actionsHTML = `<button class="mod-card-btn mod-card-btn--downloading" disabled>
-      <svg class="mod-spinner" width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="2" stroke-dasharray="28" stroke-dashoffset="10"/>
-      </svg>
+      ${_modSpinnerIcon(12)}
       Paused — Waiting for Connection…
     </button>`;
   } else if (_state.status === 'downloading') {
     actionsHTML = `<button class="mod-card-btn mod-card-btn--downloading" disabled>
-      <svg class="mod-spinner" width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-        <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="2" stroke-dasharray="28" stroke-dashoffset="10"/>
-      </svg>
+      ${_modSpinnerIcon(12)}
       Downloading…
     </button>`;
   } else if (_state.status === 'downloaded') {
     actionsHTML = `<button class="mod-card-btn mod-card-btn--install-now" data-update-action="install">
       ${_circularCheckIcon(false)}
       Install &amp; Restart
+    </button>`;
+  } else {
+    actionsHTML = `<button class="mod-card-btn mod-card-btn--download updates-check-btn" data-update-action="check">
+      ${_circularCheckIcon(false)}
+      Check for Updates
     </button>`;
   }
 
@@ -242,6 +199,7 @@ function _renderCards(grid) {
               <span class="updates-version-line">Installed v${_state.currentVersion}</span>
             </div>
           </div>
+          <span class="updates-status-pill" id="updates-status-pill"></span>
         </div>
 
         <div class="updates-meta-list">
@@ -253,47 +211,39 @@ function _renderCards(grid) {
             <span class="updates-meta-label">Latest Release</span>
             <span class="updates-meta-value" id="updates-latest-release"></span>
           </div>
+          <div class="updates-meta-row">
+            <span class="updates-meta-label">Channel</span>
+            <span class="updates-meta-value">Stable</span>
+          </div>
         </div>
 
-        <div class="updates-status-box" id="updates-status-box" role="status" aria-live="polite"></div>
+        <div class="updates-status-row">
+          <p class="updates-message" id="updates-message"></p>
+          <span class="updates-mb-badge" id="updates-mb-badge" hidden></span>
+        </div>
         <div class="updates-actions" id="updates-actions"></div>
       </article>`;
     card = grid.querySelector('.updates-card');
   }
 
+  const pillEl = card.querySelector('#updates-status-pill');
+  if (pillEl) {
+    pillEl.className = `updates-status-pill ${pillClass}`.trim();
+    pillEl.textContent = label;
+  }
+
   const latestEl = card.querySelector('#updates-latest-release');
   if (latestEl) latestEl.textContent = latestLabel;
 
-  const statusEl = card.querySelector('#updates-status-box');
-  if (statusEl) {
-    if (!statusBox) {
-      statusEl.hidden = true;
-    } else {
-      statusEl.hidden = false;
-      statusEl.className = `updates-status-box updates-status-box--${statusBox.tone}`;
-      const statusKey = `${statusBox.tone}:${statusBox.icon}:${statusBox.title}:${statusBox.detail}`;
-      if (statusEl.dataset.statusKey !== statusKey) {
-        statusEl.dataset.statusKey = statusKey;
-        statusEl.innerHTML = `
-          <div class="updates-status-icon" aria-hidden="true">${_statusIconSvg(statusBox.icon)}</div>
-          <div class="updates-status-content">
-            <div class="updates-status-header">
-              <span class="updates-status-title"></span>
-              <span class="updates-status-badge" hidden></span>
-            </div>
-            <p class="updates-status-detail"></p>
-          </div>`;
-        statusEl.querySelector('.updates-status-title').textContent = statusBox.title;
-        const detailEl = statusEl.querySelector('.updates-status-detail');
-        detailEl.textContent = statusBox.detail;
-        detailEl.hidden = !statusBox.detail;
-      }
-      const badgeEl = statusEl.querySelector('.updates-status-badge');
-      if (badgeEl) {
-        badgeEl.textContent = statusBox.badge;
-        badgeEl.hidden = !statusBox.badge;
-      }
-    }
+  const msgEl = card.querySelector('#updates-message');
+  if (msgEl && msgEl.textContent !== statusMessage) {
+    msgEl.textContent = statusMessage;
+  }
+
+  const mbBadgeEl = card.querySelector('#updates-mb-badge');
+  if (mbBadgeEl) {
+    mbBadgeEl.textContent = mbBadgeText;
+    mbBadgeEl.hidden = !mbBadgeText;
   }
 
   const actionsEl = card.querySelector('#updates-actions');
@@ -308,8 +258,23 @@ function _renderCards(grid) {
 }
 
 async function _handleAction(action, grid) {
-  if (action === 'download' && window.toolceo?.downloadUpdate) {
-    _state = { ..._state, status: 'downloading', percent: 0, connectionLost: false, error: null };
+  // Electron autoUpdater IPC hooks (wired in next step)
+  if (action === 'check') {
+    if (window.toolceo?.checkForUpdates) {
+      _state = { ..._state, status: 'checking', error: null };
+      _renderCards(grid);
+      await window.toolceo.checkForUpdates();
+    } else {
+      _state = { ..._state, status: 'checking', error: null };
+      _renderCards(grid);
+      setTimeout(() => {
+        _state = { ..._state, status: 'not-available', error: null };
+        const activeGrid = document.getElementById('updates-grid');
+        if (activeGrid) _renderCards(activeGrid);
+      }, 650);
+    }
+  } else if (action === 'download' && window.toolceo?.downloadUpdate) {
+    _state = { ..._state, status: 'downloading', connectionLost: false, error: null };
     _renderCards(grid);
     const res = await window.toolceo.downloadUpdate();
     if (res && !res.ok && res.reason === 'offline') {
@@ -397,9 +362,9 @@ function _applyUpdaterEvent(payload) {
     }
     showAppUpdateProgress({
       version: payload.availableVersion || '',
-      percent: 0,
-      transferred: 0,
-      total: 0,
+      percent: payload.percent || 0,
+      transferred: payload.transferred || 0,
+      total: payload.total || 0,
       connectionLost: false,
     });
   } else if (payload.status === 'downloading') {

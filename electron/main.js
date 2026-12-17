@@ -50,6 +50,8 @@ let _updateCancellationToken = null;
 let _updateMonitorTimer = null;
 let _lastDownloadProgressAt = 0;
 let _disconnectDetectedAt = 0;
+let _updateDownloadInfo = null; // { version, tag, fileName, downloadUrl, sha512, totalSize }
+let _activeUpdateRequest = null; // { req, res, writeStream, cancelled }
 let _updaterState = {
   status: 'idle', // 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'paused' | 'downloaded' | 'aborted' | 'offline-available' | 'offline' | 'error'
   currentVersion: app.getVersion(),
@@ -142,9 +144,259 @@ function _isTransientNetworkError(err) {
   return /ERR_INTERNET_DISCONNECTED|ECONNRESET|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ECONNABORTED|EPIPE|ERR_NETWORK|socket hang up|network|timed out|aborted/i.test(msg);
 }
 
+function _getPendingUpdatesDir() {
+  return path.join(app.getPath('userData'), 'pending-updates');
+}
+
+function _resolveUpdateDownloadInfo(info) {
+  if (!info || !info.version) return null;
+  const version = String(info.version);
+  const files = Array.isArray(info.files) ? info.files : [];
+  const exeEntry = files.find((f) => f && typeof f.url === 'string' && /\.exe(\?|$)/i.test(f.url)) || files[0] || null;
+  const rawUrl = exeEntry?.url || info.path || '';
+  const cleanName = rawUrl ? path.basename(rawUrl.split('?')[0]) : `ToolCEO-Setup-${version}.exe`;
+  const fileName = cleanName.replace(/ /g, '-');
+  const tag = info.tag || `v${version}`;
+  const downloadUrl = /^https?:\/\//i.test(rawUrl)
+    ? rawUrl
+    : `https://github.com/NomanRafique01/ToolCEO/releases/download/${encodeURIComponent(tag)}/${encodeURIComponent(fileName)}`;
+  return {
+    version,
+    tag,
+    fileName,
+    downloadUrl,
+    sha512: exeEntry?.sha512 || info.sha512 || null,
+    totalSize: Number(exeEntry?.size) || 0,
+  };
+}
+
+function _abortActiveUpdateRequest() {
+  const active = _activeUpdateRequest;
+  _activeUpdateRequest = null;
+  if (!active) return;
+  active.cancelled = true;
+  try { active.res?.destroy(); } catch (_) {}
+  try { active.req?.destroy(); } catch (_) {}
+  try { active.writeStream?.end(); } catch (_) {}
+}
+
+function _verifyFileSha512(filePath, expectedBase64) {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha512');
+    const stream = fs.createReadStream(filePath);
+    stream.on('data', (chunk) => hash.update(chunk));
+    stream.on('end', () => {
+      const actual = hash.digest('base64');
+      resolve(actual === expectedBase64);
+    });
+    stream.on('error', reject);
+  });
+}
+
+async function _downloadUpdateResumable(info) {
+  const pendingDir = _getPendingUpdatesDir();
+  fs.mkdirSync(pendingDir, { recursive: true });
+
+  // Remove stale files from older update versions
+  try {
+    for (const entry of fs.readdirSync(pendingDir)) {
+      if (entry !== info.fileName && entry !== `${info.fileName}.part`) {
+        try { fs.rmSync(path.join(pendingDir, entry), { force: true }); } catch (_) {}
+      }
+    }
+  } catch (_) {}
+
+  const destPath = path.join(pendingDir, info.fileName);
+  const partPath = `${destPath}.part`;
+
+  if (fs.existsSync(destPath)) {
+    const valid = info.sha512
+      ? await _verifyFileSha512(destPath, info.sha512).catch(() => false)
+      : (info.totalSize > 0 && fs.statSync(destPath).size === info.totalSize);
+    if (valid) return destPath;
+    try { fs.unlinkSync(destPath); } catch (_) {}
+  }
+
+  let existingBytes = fs.existsSync(partPath) ? fs.statSync(partPath).size : 0;
+  if (info.totalSize > 0 && existingBytes > info.totalSize) {
+    try { fs.unlinkSync(partPath); } catch (_) {}
+    existingBytes = 0;
+  }
+
+  if (info.totalSize > 0 && existingBytes === info.totalSize) {
+    const valid = info.sha512 ? await _verifyFileSha512(partPath, info.sha512).catch(() => false) : true;
+    if (valid) {
+      fs.renameSync(partPath, destPath);
+      return destPath;
+    }
+    try { fs.unlinkSync(partPath); } catch (_) {}
+    existingBytes = 0;
+  }
+
+  _lastTransferredBytes = existingBytes;
+  if (info.totalSize > 0) {
+    _lastTotalBytes = info.totalSize;
+    _lastPercent = Math.min(99, (existingBytes / info.totalSize) * 100);
+  }
+  _sendUpdaterEvent({
+    status: 'downloading',
+    availableVersion: info.version,
+    percent: _lastPercent,
+    transferred: _lastTransferredBytes,
+    total: _lastTotalBytes,
+    bytesPerSecond: 0,
+    offline: false,
+    connectionLost: false,
+    error: null,
+  });
+
+  const headers = { 'User-Agent': 'ToolCEO/1.0' };
+  if (existingBytes > 0) {
+    headers['Range'] = `bytes=${existingBytes}-`;
+  }
+
+  let { res, req } = await _httpsGetFollow(info.downloadUrl, headers);
+  if (res.statusCode === 416 && existingBytes > 0) {
+    res.resume();
+    try { fs.unlinkSync(partPath); } catch (_) {}
+    existingBytes = 0;
+    ({ res, req } = await _httpsGetFollow(info.downloadUrl, { 'User-Agent': 'ToolCEO/1.0' }));
+  }
+
+  if (res.statusCode >= 400) {
+    res.resume();
+    throw new Error(`HTTP ${res.statusCode}`);
+  }
+
+  const isPartial = res.statusCode === 206 && existingBytes > 0;
+  const contentLength = parseInt(res.headers['content-length'] || '0', 10);
+  let received = isPartial ? existingBytes : 0;
+  const total = isPartial
+    ? (contentLength > 0 ? existingBytes + contentLength : info.totalSize)
+    : (contentLength > 0 ? contentLength : info.totalSize);
+
+  const writeFlag = isPartial ? 'a' : 'w';
+  const writeStream = fs.createWriteStream(partPath, { flags: writeFlag });
+  const active = { req, res, writeStream, cancelled: false };
+  _activeUpdateRequest = active;
+
+  let lastEmitAt = 0;
+  let sampleTime = Date.now();
+  let sampleBytes = received;
+  let bytesPerSecond = 0;
+
+  await new Promise((resolve, reject) => {
+    let settled = false;
+    let streamEnded = false;
+    const finish = (err) => {
+      if (settled) return;
+      settled = true;
+      if (_activeUpdateRequest === active) _activeUpdateRequest = null;
+      res.removeAllListeners();
+      req.removeAllListeners();
+      if (err) reject(err);
+      else resolve();
+    };
+
+    res.on('data', (chunk) => {
+      if (active.cancelled) {
+        finish(new CancellationError());
+        return;
+      }
+      _lastDownloadProgressAt = Date.now();
+      _isUpdatePaused = false;
+      _disconnectDetectedAt = 0;
+
+      received += chunk.length;
+      if (!writeStream.write(chunk)) {
+        res.pause();
+        writeStream.once('drain', () => {
+          if (!active.cancelled) res.resume();
+        });
+      }
+
+      const now = Date.now();
+      const dt = (now - sampleTime) / 1000;
+      if (dt >= 0.5) {
+        bytesPerSecond = Math.max(0, Math.round((received - sampleBytes) / dt));
+        sampleTime = now;
+        sampleBytes = received;
+      }
+
+      _lastTransferredBytes = Math.max(_lastTransferredBytes, received);
+      _lastTotalBytes = total || _lastTotalBytes;
+      _lastPercent = _lastTotalBytes > 0
+        ? Math.min(99, (_lastTransferredBytes / _lastTotalBytes) * 100)
+        : _lastPercent;
+
+      if (now - lastEmitAt >= 150) {
+        lastEmitAt = now;
+        _sendUpdaterEvent({
+          status: 'downloading',
+          availableVersion: info.version,
+          percent: _lastPercent,
+          transferred: _lastTransferredBytes,
+          total: _lastTotalBytes,
+          bytesPerSecond,
+          offline: false,
+          connectionLost: false,
+          error: null,
+        });
+      }
+    });
+
+    res.on('end', () => {
+      streamEnded = true;
+      writeStream.end();
+    });
+
+    res.on('close', () => {
+      if (!streamEnded && !active.cancelled && !settled) {
+        writeStream.end(() => finish(new Error('ECONNRESET: connection closed before download completed')));
+      }
+    });
+
+    res.on('error', (err) => {
+      writeStream.end(() => finish(active.cancelled ? new CancellationError() : err));
+    });
+
+    req.on('error', (err) => {
+      writeStream.end(() => finish(active.cancelled ? new CancellationError() : err));
+    });
+
+    writeStream.on('finish', () => {
+      if (active.cancelled) {
+        finish(new CancellationError());
+      } else if (!streamEnded || (total > 0 && received < total)) {
+        finish(new Error('ECONNRESET: download incomplete'));
+      } else {
+        finish(null);
+      }
+    });
+
+    writeStream.on('error', (err) => {
+      finish(err);
+    });
+  });
+
+  if (info.sha512) {
+    const valid = await _verifyFileSha512(partPath, info.sha512);
+    if (!valid) {
+      try { fs.unlinkSync(partPath); } catch (_) {}
+      const err = new Error('Downloaded update failed SHA-512 verification.');
+      err.code = 'ERR_CHECKSUM_MISMATCH';
+      throw err;
+    }
+  }
+
+  fs.renameSync(partPath, destPath);
+  return destPath;
+}
+
 function _pauseAppUpdateDownload() {
   _isDownloadingUpdate = false;
   _isUpdatePaused = true;
+  _abortActiveUpdateRequest();
   const token = _updateCancellationToken;
   _updateCancellationToken = null;
   if (token) {
@@ -191,18 +443,8 @@ function _startUpdateMonitor() {
 
       if (online) {
         if (_disconnectDetectedAt !== 0 || _isUpdatePaused) {
-          // If a previous stalled/cancelled downloadPromise is still hanging, cancel and clear it so resume never blocks
-          if (autoUpdater.downloadPromise) {
-            const oldToken = _updateCancellationToken;
-            _updateCancellationToken = null;
-            if (oldToken) {
-              try { oldToken.cancel(); } catch (_) {}
-            }
-            if (_isUpdatePaused || msSinceProgress >= 4000) {
-              try { autoUpdater.downloadPromise = null; } catch (_) {}
-            } else {
-              return;
-            }
+          if (_activeUpdateRequest && (_isUpdatePaused || msSinceProgress >= 4000)) {
+            _abortActiveUpdateRequest();
           }
           _disconnectDetectedAt = 0;
           _isUpdatePaused = false;
@@ -279,21 +521,16 @@ async function _startAppUpdateDownload(isResume = false) {
     return { ok: false, reason: 'offline', error: 'You are currently offline.' };
   }
 
-  if (!isResume && _isDownloadingUpdate && autoUpdater.downloadPromise) {
+  if (!isResume && _isDownloadingUpdate && (_activeUpdateRequest || autoUpdater.downloadPromise)) {
     return { ok: true, alreadyDownloading: true };
   }
 
-  if (isResume && autoUpdater.downloadPromise) {
-    const oldToken = _updateCancellationToken;
-    _updateCancellationToken = null;
-    if (oldToken) {
-      try { oldToken.cancel(); } catch (_) {}
-    }
-    try { autoUpdater.downloadPromise = null; } catch (_) {}
+  if (isResume && _activeUpdateRequest) {
+    _abortActiveUpdateRequest();
   }
 
   try {
-    if (!_hasCheckedWithUpdater) {
+    if (!_hasCheckedWithUpdater || !_updateDownloadInfo) {
       _autoStartDownloadOnAvailable = false;
       await autoUpdater.checkForUpdates();
     }
@@ -301,17 +538,41 @@ async function _startAppUpdateDownload(isResume = false) {
       return { ok: false, reason: 'not-available' };
     }
 
-    if (isResume) {
-      _lastPercent = 0;
-      _lastTransferredBytes = 0;
-    }
-
-    const token = new CancellationToken();
-    _updateCancellationToken = token;
     _isDownloadingUpdate = true;
     _isUpdatePaused = false;
     _startUpdateMonitor();
 
+    if (_updateDownloadInfo && _updateDownloadInfo.downloadUrl) {
+      const downloadedFile = await _downloadUpdateResumable(_updateDownloadInfo);
+      _stopUpdateMonitor();
+      _isDownloadingUpdate = false;
+      _isUpdatePaused = false;
+      const ver = _updateDownloadInfo.version;
+      const total = _lastTotalBytes || _updateDownloadInfo.totalSize || 0;
+      _lastTransferredBytes = 0;
+      _lastTotalBytes = 0;
+      _lastPercent = 0;
+      _writeUpdaterCache({
+        availableVersion: ver,
+        downloadedVersion: ver,
+        downloadedFile,
+      });
+      _sendUpdaterEvent({
+        status: 'downloaded',
+        availableVersion: ver,
+        percent: 100,
+        transferred: total,
+        total,
+        bytesPerSecond: 0,
+        offline: false,
+        connectionLost: false,
+        error: null,
+      });
+      return { ok: true };
+    }
+
+    const token = new CancellationToken();
+    _updateCancellationToken = token;
     _sendUpdaterEvent({
       status: 'downloading',
       percent: _lastPercent,
@@ -322,7 +583,6 @@ async function _startAppUpdateDownload(isResume = false) {
       connectionLost: false,
       error: null,
     });
-
     await autoUpdater.downloadUpdate(token);
     return { ok: true };
   } catch (err) {
@@ -404,10 +664,31 @@ function _initAutoUpdater() {
     const ver = info?.version || null;
     if (ver) _writeUpdaterCache(ver);
 
+    _updateDownloadInfo = _resolveUpdateDownloadInfo(info);
+    let initialTransferred = 0;
+    let initialTotal = _updateDownloadInfo?.totalSize || 0;
+    let initialPercent = 0;
+    if (_updateDownloadInfo) {
+      const partPath = path.join(_getPendingUpdatesDir(), `${_updateDownloadInfo.fileName}.part`);
+      if (fs.existsSync(partPath)) {
+        try {
+          initialTransferred = fs.statSync(partPath).size;
+          if (initialTotal > 0) {
+            initialPercent = Math.min(99, (initialTransferred / initialTotal) * 100);
+          }
+        } catch (_) {}
+      }
+    }
+    _lastTransferredBytes = initialTransferred;
+    _lastTotalBytes = initialTotal;
+    _lastPercent = initialPercent;
+
     _sendUpdaterEvent({
       status: 'available',
       availableVersion: ver,
-      percent: 0,
+      percent: initialPercent,
+      transferred: initialTransferred,
+      total: initialTotal,
       bytesPerSecond: 0,
       offline: false,
       connectionLost: false,
