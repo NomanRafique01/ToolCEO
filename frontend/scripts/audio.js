@@ -224,18 +224,9 @@ export function buildAudioThumbSvg(formatId, color, svgClass = 'dz-ebook-thumb-i
     .replace(/<\/svg>\s*$/i, '');
 
   return `<svg class="${svgClass}" viewBox="0 0 90 116" xmlns="http://www.w3.org/2000/svg">
-    <defs>
-      <linearGradient id="audBg_${key}" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#0d1f1c"/>
-        <stop offset="100%" stop-color="#071210"/>
-      </linearGradient>
-      <radialGradient id="audGlow_${key}" cx="50%" cy="50%" r="48%">
-        <stop offset="0%" stop-color="${safeColor}" stop-opacity="0.24"/>
-        <stop offset="100%" stop-color="${safeColor}" stop-opacity="0"/>
-      </radialGradient>
-    </defs>
-    <rect x="0" y="0" width="90" height="116" fill="url(#audBg_${key})"/>
-    <rect x="0" y="0" width="90" height="116" fill="url(#audGlow_${key})"/>
+    <rect x="0" y="0" width="90" height="116" fill="#091815"/>
+    <circle cx="45" cy="58" r="38" fill="${safeColor}" fill-opacity="0.09"/>
+    <circle cx="45" cy="58" r="24" fill="${safeColor}" fill-opacity="0.08"/>
     <rect x="0" y="0" width="90" height="4" fill="${safeColor}"/>
     <g transform="translate(21, 34) scale(3)" style="color:${safeColor}">
       ${innerSvg}
