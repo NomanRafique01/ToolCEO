@@ -75,20 +75,17 @@ function _validExt(file, toolId) {
 }
 
 /**
- * Unique dark-studio Audio SVG thumbnail tailored to the active tool card's
- * accent color and source -> target format pair.
+ * Clean, minimal dark-studio Audio SVG thumbnail tinted to the active tool's accent color.
  */
-function _buildAudioThumbSvg(src, dst, color) {
-  const srcLabel = src.toUpperCase();
-  const dstLabel = dst.toUpperCase();
+function _buildAudioThumbSvg(color) {
   return `<svg class="dz-ebook-thumb-icon" viewBox="0 0 90 116" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <linearGradient id="audBg" x1="0" y1="0" x2="0" y2="1">
         <stop offset="0%" stop-color="#0d1f1c"/>
         <stop offset="100%" stop-color="#071210"/>
       </linearGradient>
-      <radialGradient id="audGlow" cx="50%" cy="38%" r="48%">
-        <stop offset="0%" stop-color="${color}" stop-opacity="0.28"/>
+      <radialGradient id="audGlow" cx="50%" cy="50%" r="48%">
+        <stop offset="0%" stop-color="${color}" stop-opacity="0.24"/>
         <stop offset="100%" stop-color="${color}" stop-opacity="0"/>
       </radialGradient>
     </defs>
@@ -100,27 +97,12 @@ function _buildAudioThumbSvg(src, dst, color) {
     <!-- Top accent bar -->
     <rect x="0" y="0" width="90" height="4" fill="${color}"/>
 
-    <!-- Vinyl / audio disc emblem -->
-    <circle cx="45" cy="40" r="21" fill="#0a1614" stroke="${color}" stroke-width="1.6" stroke-opacity="0.9"/>
-    <circle cx="45" cy="40" r="15" fill="none" stroke="${color}" stroke-width="0.7" stroke-opacity="0.35"/>
-    <circle cx="45" cy="40" r="10" fill="none" stroke="${color}" stroke-width="0.7" stroke-opacity="0.25"/>
-    <circle cx="45" cy="40" r="5" fill="${color}" fill-opacity="0.22" stroke="${color}" stroke-width="1.2"/>
-    <circle cx="45" cy="40" r="1.8" fill="${color}"/>
-
-    <!-- Equalizer waveform bars -->
-    <rect x="17" y="72" width="3.5" height="9"  rx="1.75" fill="${color}" fill-opacity="0.55"/>
-    <rect x="24" y="68" width="3.5" height="17" rx="1.75" fill="${color}" fill-opacity="0.8"/>
-    <rect x="31" y="70" width="3.5" height="13" rx="1.75" fill="${color}" fill-opacity="0.65"/>
-    <rect x="38" y="66" width="3.5" height="21" rx="1.75" fill="${color}"/>
-    <rect x="45" y="69" width="3.5" height="15" rx="1.75" fill="${color}" fill-opacity="0.85"/>
-    <rect x="52" y="67" width="3.5" height="19" rx="1.75" fill="${color}" fill-opacity="0.9"/>
-    <rect x="59" y="71" width="3.5" height="11" rx="1.75" fill="${color}" fill-opacity="0.65"/>
-    <rect x="66" y="73" width="3.5" height="7"  rx="1.75" fill="${color}" fill-opacity="0.5"/>
-
-    <!-- Format conversion badge -->
-    <rect x="10" y="93" width="70" height="15" rx="7.5" fill="${color}" fill-opacity="0.16" stroke="${color}" stroke-width="0.9" stroke-opacity="0.65"/>
-    <text x="45" y="101" font-family="Arial,sans-serif" font-size="8.2" font-weight="bold"
-          fill="#ffffff" text-anchor="middle" dominant-baseline="middle" letter-spacing="0.4">${srcLabel} &#x2192; ${dstLabel}</text>
+    <!-- Single centered audio disc icon -->
+    <circle cx="45" cy="58" r="24" fill="#0a1614" stroke="${color}" stroke-width="1.8" stroke-opacity="0.92"/>
+    <circle cx="45" cy="58" r="17.5" fill="none" stroke="${color}" stroke-width="0.75" stroke-opacity="0.35"/>
+    <circle cx="45" cy="58" r="11.5" fill="none" stroke="${color}" stroke-width="0.75" stroke-opacity="0.25"/>
+    <circle cx="45" cy="58" r="6" fill="${color}" fill-opacity="0.22" stroke="${color}" stroke-width="1.4"/>
+    <circle cx="45" cy="58" r="2.2" fill="${color}"/>
   </svg>`;
 }
 
@@ -144,14 +126,13 @@ function _showThumb(zone, file, color) {
   const old = zone.querySelector('.dz-ebook-thumb-wrap');
   if (old) old.remove();
 
-  const { src, dst } = _parseToolId(_audioToolId);
   const wrap = document.createElement('div');
   wrap.className = 'dz-ebook-thumb-wrap';
   wrap.style.setProperty('--eb-color', color);
   wrap.innerHTML = `
     <div class="dz-ebook-thumb-card">
       <div class="dz-ebook-thumb-frame" style="border:2px solid ${color};box-shadow:0 4px 18px rgba(0,0,0,0.45)">
-        ${_buildAudioThumbSvg(src, dst, color)}
+        ${_buildAudioThumbSvg(color)}
       </div>
       <button class="dz-ebook-thumb-remove" title="Remove file"
               aria-label="Remove file">&#x2715;</button>
