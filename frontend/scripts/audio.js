@@ -191,6 +191,12 @@ const AUDIO_CONVERSIONS = {
       label: 'MP3 to M4A',
       desc: 'MPEG-4 AAC container audio',
     },
+    {
+      id: 'audio-mp3-to-opus',
+      target: 'opus',
+      label: 'MP3 to OPUS',
+      desc: 'Opus high-efficiency interactive audio',
+    },
   ],
 };
 
