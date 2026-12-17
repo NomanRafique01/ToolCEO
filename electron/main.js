@@ -1195,7 +1195,12 @@ async function registerWindowsPdfContextMenu() {
   const runReg = (args) => new Promise((resolve) => {
     execFile('reg', args, { windowsHide: true }, () => resolve());
   });
-  for (const ext of ['.pdf', '.ppt', '.pptx', '.doc', '.docx', '.png', '.jpg', '.jpeg', '.svg', '.webp']) {
+  const quickConvertExts = [
+    '.pdf', '.ppt', '.pptx', '.doc', '.docx',
+    '.png', '.jpg', '.jpeg', '.svg', '.webp',
+    '.mp3', '.wav', '.flac', '.aac', '.ogg', '.wma', '.m4a', '.opus',
+  ];
+  for (const ext of quickConvertExts) {
     const baseKey = `HKCU\\Software\\Classes\\SystemFileAssociations\\${ext}\\shell\\ToolCEOConvert`;
     const cmdKey = `${baseKey}\\command`;
     await runReg(['add', baseKey, '/ve', '/d', 'Convert with ToolCEO', '/f']);

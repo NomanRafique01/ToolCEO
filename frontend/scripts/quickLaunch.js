@@ -427,6 +427,127 @@ function buildImageQuickTools(srcFmt) {
   return [...baseTools, ...convertTools];
 }
 
+const AUDIO_FORMAT_META = {
+  mp3: {
+    label: 'MP3',
+    color: '#FB923C',
+    bg: 'rgba(251,146,60,0.15)',
+    icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+      <circle cx="8" cy="9" r="3" stroke="currentColor" stroke-width="1.3"/>
+      <circle cx="8" cy="9" r="1" fill="currentColor"/>
+      <path d="M11 9V4l3-1v3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+    </svg>`,
+  },
+  wav: {
+    label: 'WAV',
+    color: '#60A5FA',
+    bg: 'rgba(96,165,250,0.15)',
+    icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+      <polyline points="1,8 3,8 4,4 5,12 6,6 7,10 8,8 9,5 10,11 11,7 12,9 13,8 15,8"
+        stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    </svg>`,
+  },
+  flac: {
+    label: 'FLAC',
+    color: '#34D399',
+    bg: 'rgba(52,211,153,0.15)',
+    icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+      <line x1="8" y1="2" x2="8" y2="14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+      <line x1="5" y1="4" x2="5" y2="12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+      <line x1="11" y1="4" x2="11" y2="12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+      <line x1="2" y1="6" x2="2" y2="10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+      <line x1="14" y1="6" x2="14" y2="10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+    </svg>`,
+  },
+  aac: {
+    label: 'AAC',
+    color: '#A78BFA',
+    bg: 'rgba(167,139,250,0.15)',
+    icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+      <path d="M5 12V6l3-2 3 2v6" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+      <line x1="5" y1="9" x2="11" y2="9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+    </svg>`,
+  },
+  ogg: {
+    label: 'OGG',
+    color: '#FBBF24',
+    bg: 'rgba(251,191,36,0.15)',
+    icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+      <circle cx="8" cy="8" r="5.5" stroke="currentColor" stroke-width="1.3"/>
+      <path d="M5.5 8a2.5 2.5 0 0 1 5 0" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+      <circle cx="8" cy="8" r="1" fill="currentColor"/>
+    </svg>`,
+  },
+  wma: {
+    label: 'WMA',
+    color: '#F472B6',
+    bg: 'rgba(244,114,182,0.15)',
+    icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+      <rect x="2" y="5" width="4" height="6" rx="1" stroke="currentColor" stroke-width="1.3"/>
+      <path d="M6 7l3-2v6l-3-2V7Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+      <path d="M11 6.5a2.5 2.5 0 0 1 0 3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+    </svg>`,
+  },
+  m4a: {
+    label: 'M4A',
+    color: '#2DD4BF',
+    bg: 'rgba(45,212,191,0.15)',
+    icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+      <circle cx="8" cy="9" r="3" stroke="currentColor" stroke-width="1.3"/>
+      <circle cx="8" cy="9" r="1" fill="currentColor"/>
+      <line x1="11" y1="9" x2="14" y2="9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+      <line x1="14" y1="9" x2="14" y2="5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+      <line x1="14" y1="5" x2="11" y2="5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/>
+    </svg>`,
+  },
+  opus: {
+    label: 'OPUS',
+    color: '#84CC16',
+    bg: 'rgba(132,204,22,0.15)',
+    icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+      <path d="M4 10V6l4-2 4 2v4l-4 2-4-2Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+      <line x1="8" y1="4" x2="8" y2="12" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+    </svg>`,
+  },
+};
+
+const AUDIO_FORMAT_ORDER = ['mp3', 'wav', 'flac', 'aac', 'ogg', 'wma', 'm4a', 'opus'];
+
+function buildAudioQuickTools(srcFmt) {
+  const src = AUDIO_FORMAT_META[srcFmt] ? srcFmt : 'mp3';
+  const srcLabel = AUDIO_FORMAT_META[src].label;
+  return AUDIO_FORMAT_ORDER
+    .filter((f) => f !== src)
+    .map((tgt) => {
+      const meta = AUDIO_FORMAT_META[tgt];
+      return {
+        id: `audio-${src}-to-${tgt}`,
+        label: `${srcLabel} to ${meta.label}`,
+        endpoint: '/api/audio/convert',
+        outExt: `.${tgt}`,
+        fieldName: 'file',
+        extraFields: { target_format: tgt },
+        color: meta.color,
+        bg: meta.bg,
+        icon: meta.icon,
+      };
+    });
+}
+
+function buildAudioCenterSvg(srcFmt) {
+  const meta = AUDIO_FORMAT_META[srcFmt] || AUDIO_FORMAT_META.mp3;
+  return `<svg class="ql-center-pdf-svg" viewBox="0 0 90 116" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <rect x="0" y="0" width="90" height="116" fill="#091815"/>
+    <circle cx="45" cy="54" r="34" fill="${meta.color}" fill-opacity="0.10"/>
+    <circle cx="45" cy="54" r="22" fill="${meta.color}" fill-opacity="0.09"/>
+    <rect x="0" y="0" width="90" height="4" fill="${meta.color}"/>
+    <rect x="0" y="42" width="90" height="26" fill="${meta.color}"/>
+    <text x="45" y="56" font-family="Arial,sans-serif" font-size="14"
+          font-weight="bold" fill="#091815"
+          text-anchor="middle" dominant-baseline="middle">${meta.label}</text>
+  </svg>`;
+}
+
 const MERGE_TOOL = {
   id: 'merge',
   label: 'Merge PDF',
@@ -529,6 +650,14 @@ function getImageFormat(filePath) {
   return null;
 }
 
+function getAudioFormat(filePath) {
+  const lower = String(filePath || '').toLowerCase();
+  for (const fmt of AUDIO_FORMAT_ORDER) {
+    if (lower.endsWith(`.${fmt}`)) return fmt;
+  }
+  return null;
+}
+
 function isPptMode() {
   if (forcedMode === 'ppt') return true;
   return Boolean(currentFilePath && isPptFile(currentFilePath));
@@ -544,8 +673,13 @@ function isImgMode() {
   return Boolean(currentFilePath && getImageFormat(currentFilePath));
 }
 
+function isAudioMode() {
+  if (forcedMode === 'audio') return true;
+  return Boolean(currentFilePath && getAudioFormat(currentFilePath));
+}
+
 function isMergeMode() {
-  if (isPptMode() || isDocMode() || isImgMode()) return false;
+  if (isPptMode() || isDocMode() || isImgMode() || isAudioMode()) return false;
   return currentFilePaths.length >= 2;
 }
 
@@ -564,6 +698,14 @@ function updateCenterFileDisplay() {
   centerTileEl.classList.toggle('is-ppt-mode', isPptMode());
   centerTileEl.classList.toggle('is-doc-mode', isDocMode());
   centerTileEl.classList.toggle('is-img-mode', isImgMode());
+  const audioMode = isAudioMode();
+  centerTileEl.classList.toggle('is-audio-mode', audioMode);
+  if (audioMode) {
+    const audioFmt = getAudioFormat(currentFilePath) || 'mp3';
+    centerTileEl.style.setProperty('--ql-audio-color', (AUDIO_FORMAT_META[audioFmt] || AUDIO_FORMAT_META.mp3).color);
+  } else {
+    centerTileEl.style.removeProperty('--ql-audio-color');
+  }
   const hasFile = Boolean(currentFilePath);
   centerTileEl.classList.toggle('has-file', hasFile);
   if (hasFile) {
@@ -592,10 +734,11 @@ function setCurrentFiles(filePaths, singlePath = null, mode = null) {
   const wasPpt = isPptMode();
   const wasDoc = isDocMode();
   const wasImg = isImgMode();
+  const wasAudio = isAudioMode();
   forcedMode = mode || null;
   currentFilePaths = list;
   currentFilePath = list[0] || null;
-  if (wasMerge !== isMergeMode() || wasPpt !== isPptMode() || wasDoc !== isDocMode() || wasImg !== isImgMode() || isMergeMode()) {
+  if (wasMerge !== isMergeMode() || wasPpt !== isPptMode() || wasDoc !== isDocMode() || wasImg !== isImgMode() || wasAudio !== isAudioMode() || isMergeMode()) {
     if (centerTileEl) renderGrid();
   } else {
     updateCenterFileDisplay();
@@ -625,17 +768,24 @@ function renderGrid() {
   const pptMode = isPptMode();
   const docMode = isDocMode();
   const imgMode = isImgMode();
+  const audioMode = isAudioMode();
   const imgSrcFmt = imgMode ? (getImageFormat(currentFilePath) || 'png') : null;
+  const audioSrcFmt = audioMode ? (getAudioFormat(currentFilePath) || 'mp3') : null;
   const imgTools = imgMode ? buildImageQuickTools(imgSrcFmt) : null;
-  const customTools = pptMode ? PPT_QUICK_TOOLS : (docMode ? DOC_QUICK_TOOLS : imgTools);
-  const customGridMap = (customTools && customTools.length === 5)
-    ? { 0: 0, 2: 1, 6: 2, 7: 3, 8: 4 }
-    : { 0: 0, 1: 1, 2: 2, 6: 3, 7: 4, 8: 5 };
+  const audioTools = audioMode ? buildAudioQuickTools(audioSrcFmt) : null;
+  const customTools = pptMode ? PPT_QUICK_TOOLS : (docMode ? DOC_QUICK_TOOLS : (imgTools || audioTools));
+  const customGridMap = !customTools
+    ? null
+    : customTools.length === 5
+      ? { 0: 0, 2: 1, 6: 2, 7: 3, 8: 4 }
+      : customTools.length === 7
+        ? { 0: 0, 1: 1, 2: 2, 3: 3, 5: 4, 6: 5, 8: 6 }
+        : { 0: 0, 1: 1, 2: 2, 6: 3, 7: 4, 8: 5 };
   const sixToolMode = Boolean(customTools);
   const mergeSlots = currentFilePaths.slice(0, 8);
   const centerDocSvg = pptMode
     ? DEFAULT_PPT_SVG
-    : (docMode ? DEFAULT_DOC_SVG : (imgMode ? DEFAULT_IMG_SVG : DEFAULT_PDF_SVG));
+    : (docMode ? DEFAULT_DOC_SVG : (imgMode ? DEFAULT_IMG_SVG : (audioMode ? buildAudioCenterSvg(audioSrcFmt) : DEFAULT_PDF_SVG)));
 
   for (let i = 0; i < 9; i++) {
     if (i === 4) {
@@ -1091,7 +1241,23 @@ async function handleToolClick(tool) {
                 ? 'image/svg+xml'
                 : lowerName.endsWith('.webp')
                   ? 'image/webp'
-                  : 'application/pdf';
+                  : lowerName.endsWith('.mp3')
+                    ? 'audio/mpeg'
+                    : lowerName.endsWith('.wav')
+                      ? 'audio/wav'
+                      : lowerName.endsWith('.flac')
+                        ? 'audio/flac'
+                        : lowerName.endsWith('.aac')
+                          ? 'audio/aac'
+                          : lowerName.endsWith('.ogg')
+                            ? 'audio/ogg'
+                            : lowerName.endsWith('.wma')
+                              ? 'audio/x-ms-wma'
+                              : lowerName.endsWith('.m4a')
+                                ? 'audio/mp4'
+                                : lowerName.endsWith('.opus')
+                                  ? 'audio/opus'
+                                  : 'application/pdf';
   const fileBlob = new Blob([readRes.buffer], { type: mimeType });
 
   if (tool.clientSvgWrap) {
