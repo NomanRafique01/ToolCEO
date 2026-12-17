@@ -134,6 +134,7 @@
   background: rgba(255, 255, 255, 0.04);
   color: var(--text-muted);
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .updates-status-pill--available,
@@ -183,6 +184,7 @@
   font-size: var(--fs-subtitle);
   color: var(--text-muted);
   line-height: 1.45;
+  min-height: 1.45em;
   margin: 0;
 }
 
@@ -222,6 +224,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 10px;
+  min-height: 34px;
   padding-top: 2px;
 }
 
