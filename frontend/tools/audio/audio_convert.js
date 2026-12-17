@@ -101,7 +101,7 @@ function _showThumb(zone, file, color) {
   wrap.style.setProperty('--eb-color', color);
   wrap.innerHTML = `
     <div class="dz-ebook-thumb-card">
-      <div class="dz-ebook-thumb-frame" style="border:2px solid ${color};box-shadow:0 4px 18px rgba(0,0,0,0.45)">
+      <div class="dz-ebook-thumb-frame" style="border:2px solid ${color};background:#091815;box-shadow:0 4px 18px rgba(0,0,0,0.45)">
         ${buildAudioThumbSvg(src, color, 'dz-ebook-thumb-icon')}
       </div>
       <button class="dz-ebook-thumb-remove" title="Remove file"

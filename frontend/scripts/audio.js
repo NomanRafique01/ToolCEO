@@ -223,11 +223,11 @@ export function buildAudioThumbSvg(formatId, color, svgClass = 'dz-ebook-thumb-i
     .replace(/^<svg[^>]*>/i, '')
     .replace(/<\/svg>\s*$/i, '');
 
-  return `<svg class="${svgClass}" viewBox="0 0 90 116" xmlns="http://www.w3.org/2000/svg">
-    <rect x="0" y="0" width="90" height="116" fill="#091815"/>
+  return `<svg class="${svgClass}" viewBox="0 0 90 116" width="100%" height="100%" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg" style="display:block;width:100%;height:100%;background:#091815">
+    <rect x="-2" y="-2" width="94" height="120" fill="#091815"/>
     <circle cx="45" cy="58" r="38" fill="${safeColor}" fill-opacity="0.09"/>
     <circle cx="45" cy="58" r="24" fill="${safeColor}" fill-opacity="0.08"/>
-    <rect x="0" y="0" width="90" height="4" fill="${safeColor}"/>
+    <rect x="-2" y="0" width="94" height="4" fill="${safeColor}"/>
     <g transform="translate(21, 34) scale(3)" style="color:${safeColor}">
       ${innerSvg}
     </g>

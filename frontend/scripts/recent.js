@@ -378,9 +378,11 @@ function renderPreviewTile(category, format, filename, inputFormat, originalFile
   }
 
   // 4. All other formats (Documents #FF6B6B, Data #2DD4BF, Ebooks #FBBF24, Audio #FB923C, Video #38BDF8)
+  const isAudioFmt = ['MP3', 'WAV', 'FLAC', 'AAC', 'OGG', 'WMA', 'M4A', 'OPUS', 'AUDIO'].includes(fmt);
+  const sheetBg = isAudioFmt ? 'background:#091815;' : '';
   return `
     <div class="win-tile-container win-tile--doc">
-      <div class="win-doc-preview-sheet" style="border:2px solid ${color};">
+      <div class="win-doc-preview-sheet" style="border:2px solid ${color};${sheetBg}">
         ${getDropZoneDocThumbSvg(fmt, color)}
       </div>
     </div>
