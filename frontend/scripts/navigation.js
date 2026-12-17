@@ -20,6 +20,7 @@ import { renderDataFormats,     setNavigateToModule as setDataNav } from './data
 import { renderImageFormats,    renderImageToolView,    setNavigateToModule as setImgNav } from './images.js';
 import { renderModules, setPendingLockContext } from './modules.js';
 import { renderFeatures } from './features.js';
+import { renderUpdates } from './updates.js';
 import { renderFavourites, setNavigateToModule as setFavNav } from './favourites.js';
 import { renderRecent } from './recent.js';
 import { renderArchives, renderArchiveToolView, setNavigateToModule as setArchiveNav, setActivateNavForArchives, routeZipToExtractor } from './archives.js';
@@ -43,6 +44,7 @@ const CATEGORY_RENDERERS = {
   Images     : renderImageFormats,
   Modules    : renderModules,
   Features   : renderFeatures,
+  Updates    : renderUpdates,
   Favorites  : renderFavourites,
   Favourites : renderFavourites,
   Recent     : renderRecent,
@@ -145,6 +147,7 @@ export function initNavigation() {
         dashPanel.classList.remove('modules-active');
       }
       dashPanel.classList.toggle('features-active', label === 'Features');
+      dashPanel.classList.toggle('updates-active', label === 'Updates');
 
       if (label === 'Recent') {
         dashPanel.classList.add('recent-active');
@@ -318,7 +321,7 @@ export function initNavigation() {
     // 2. Clear any conflicting panel states (modules-active, recent-active, about-active)
     const dashPanel = document.getElementById('dashboard-panel');
     if (dashPanel) {
-      dashPanel.classList.remove('modules-active', 'recent-active', 'about-active');
+      dashPanel.classList.remove('modules-active', 'features-active', 'updates-active', 'recent-active', 'about-active');
     }
     document.body.classList.remove('about-active');
 
