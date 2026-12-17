@@ -167,6 +167,12 @@ const AUDIO_CONVERSIONS = {
       label: 'MP3 to WAV',
       desc: 'Uncompressed lossless Waveform audio',
     },
+    {
+      id: 'audio-mp3-to-flac',
+      target: 'flac',
+      label: 'MP3 to FLAC',
+      desc: 'Free Lossless Audio Codec',
+    },
   ],
 };
 
