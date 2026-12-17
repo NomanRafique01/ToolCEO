@@ -6,7 +6,7 @@
       "downloadUrl": "https://github.com/NomanRafique01/ToolCEO_Modules/releases/download/v1.0.0/office-module.zip"
     },
     "ocr": {
-      "name": "OCR Module",
+      "name": "Scan & OCR Module",
       "status": "not_installed",
       "downloadUrl": "https://github.com/NomanRafique01/ToolCEO_Modules/releases/download/v1.0.0/ocr-module.zip"
     },
