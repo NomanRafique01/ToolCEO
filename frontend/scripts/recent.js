@@ -505,6 +505,11 @@ export async function renderRecent(container, activateNav) {
       let origExt = origFileLower.includes('.')
         ? origFileLower.split('.').pop().toUpperCase()
         : inFmt;
+      if (origExt === 'AUDIO' || inFmt === 'AUDIO') {
+        const knownAudio = ['mp3', 'wav', 'flac', 'aac', 'ogg', 'wma', 'm4a', 'opus']
+          .find((f) => origFileLower.includes(`.${f}`) || origFileLower.includes(`_${f}_`) || origFileLower.startsWith(`${f}_`));
+        if (knownAudio) origExt = knownAudio.toUpperCase();
+      }
       // Derive actual output extension from output filename
       let outExt = outFileLower.includes('.')
         ? outFileLower.split('.').pop().toUpperCase()
@@ -562,25 +567,31 @@ export async function renderRecent(container, activateNav) {
           resolvedCat = displayInner === 'PDF' ? 'document' : 'image';
         }
       }
-      // Case 2: Same input and output format → special operation (compress, rotate, etc.)
+      // Case 2: Same input and output format → exact tool operation
       else if (inFmt && outFmt && inFmt === outFmt && inFmt !== 'ZIP') {
         const outNameLower = outFileLower;
         if (outNameLower.includes('compress') || outNameLower.includes('compre')) {
-          formatBadge = `${outFmt} → Compressed`;
+          formatBadge = `${outFmt} → Compress ${outFmt}`;
         } else if (outNameLower.includes('rotat')) {
-          formatBadge = `${outFmt} → Rotated`;
+          formatBadge = `${outFmt} → Rotate ${outFmt}`;
         } else if (outNameLower.includes('merge') || outNameLower.includes('combined')) {
-          formatBadge = `${outFmt} → Merged`;
+          formatBadge = `${outFmt} → Merge ${outFmt}`;
         } else if (outNameLower.includes('split')) {
-          formatBadge = `${outFmt} → Split`;
+          formatBadge = `${outFmt} → Split ${outFmt}`;
         } else if (outNameLower.includes('watermark')) {
-          formatBadge = `${outFmt} → Watermarked`;
+          formatBadge = `${outFmt} → Watermark ${outFmt}`;
         } else if (outNameLower.includes('protect') || outNameLower.includes('encrypt')) {
-          formatBadge = `${outFmt} → Protected`;
+          formatBadge = `${outFmt} → Protect ${outFmt}`;
         } else if (outNameLower.includes('unlock') || outNameLower.includes('decrypt')) {
-          formatBadge = `${outFmt} → Unlocked`;
+          formatBadge = `${outFmt} → Unlock ${outFmt}`;
+        } else if (outNameLower.includes('repair')) {
+          formatBadge = `${outFmt} → Repair ${outFmt}`;
+        } else if (outNameLower.includes('page')) {
+          formatBadge = `${outFmt} → Add Pages`;
+        } else if (outNameLower.includes('edit')) {
+          formatBadge = `${outFmt} → Edit ${outFmt}`;
         } else {
-          formatBadge = `${outFmt} → Processed`;
+          formatBadge = `${outFmt} → ${outFmt}`;
         }
       }
       // Case 3: Archive family tools (e.g. ZIP → TAR) or normal conversions
@@ -627,7 +638,6 @@ export async function renderRecent(container, activateNav) {
             <div class="recent-card-filename" title="${escapeAttr(filename)}">${escapeHtml(filename)}</div>
             <div class="recent-card-meta">
               <span class="recent-format-badge" style="color:${badgeColor};background:${badgeColor}1a;">${escapeHtml(formatBadge)}</span>
-              <span class="recent-status-dot ${isSuccess ? 'status-dot--success' : 'status-dot--failed'}" title="${isSuccess ? 'Converted successfully' : 'Conversion failed'}"></span>
             </div>
             <div class="recent-card-date">${dateStr}</div>
           </div>
