@@ -78,6 +78,104 @@ function _shouldShowUpdateCard(status) {
     || status === 'offline-available';
 }
 
+function _modSpinnerIcon(size = 12) {
+  return `<svg class="mod-spinner" width="${size}" height="${size}" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+    <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="2" stroke-dasharray="28" stroke-dashoffset="10"/>
+  </svg>`;
+}
+
+function _statusIconSvg(kind) {
+  if (kind === 'spinner') return _modSpinnerIcon(14);
+  if (kind === 'wifi-off') {
+    return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <line x1="2" y1="2" x2="22" y2="22"/>
+      <path d="M8.5 16.5a5 5 0 0 1 7 0"/>
+      <path d="M2 8.82a15 15 0 0 1 4.17-2.65"/>
+      <path d="M10.66 5c4.01-.36 8.14.9 11.34 3.76"/>
+      <path d="M16.85 11.25a10 10 0 0 1 2.22 1.68"/>
+      <path d="M5 13a10 10 0 0 1 5.24-2.76"/>
+      <line x1="12" y1="20" x2="12.01" y2="20"/>
+    </svg>`;
+  }
+  if (kind === 'check') {
+    return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <polyline points="20 6 9 17 4 12"/>
+    </svg>`;
+  }
+  if (kind === 'alert') {
+    return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="9"/>
+      <line x1="12" y1="8" x2="12" y2="12"/>
+      <line x1="12" y1="16" x2="12.01" y2="16"/>
+    </svg>`;
+  }
+  return `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M12 3v12m-4.5-4.5L12 15l4.5-4.5M5 20h14"/>
+  </svg>`;
+}
+
+function _statusBoxData(state) {
+  const transferBadge = state.total > 0
+    ? `${_fmtMB(state.transferred)} / ${_fmtMB(state.total)}`
+    : (state.transferred > 0 ? `${_fmtMB(state.transferred)} downloaded` : '');
+
+  switch (state.status) {
+    case 'available':
+      return { tone: 'info', icon: 'download', title: `ToolCEO v${state.availableVersion || ''} is available`, detail: 'Ready to download and install.', badge: '' };
+    case 'downloading':
+      if (state.connectionLost) {
+        return {
+          tone: 'warning',
+          icon: 'wifi-off',
+          title: 'Waiting for internet connection…',
+          detail: 'Download will resume automatically once connected.',
+          badge: transferBadge,
+        };
+      }
+      return {
+        tone: 'info',
+        icon: 'spinner',
+        title: `Downloading ToolCEO v${state.availableVersion || ''}…`,
+        detail: 'Download progress is shown in the bottom-right panel.',
+        badge: transferBadge,
+      };
+    case 'paused':
+      return {
+        tone: 'warning',
+        icon: 'wifi-off',
+        title: 'Download paused',
+        detail: 'Waiting for internet connection to resume automatically…',
+        badge: transferBadge,
+      };
+    case 'downloaded':
+      return {
+        tone: 'success',
+        icon: 'check',
+        title: `v${state.availableVersion || ''} ready to install`,
+        detail: 'Restart ToolCEO to launch the installer and complete the update.',
+        badge: '',
+      };
+    case 'aborted':
+      return {
+        tone: 'error',
+        icon: 'alert',
+        title: 'Update download stopped',
+        detail: state.error || 'Internet connection lost. Click Update to retry.',
+        badge: '',
+      };
+    case 'offline-available':
+      return {
+        tone: 'warning',
+        icon: 'wifi-off',
+        title: `ToolCEO v${state.availableVersion || ''} is available`,
+        detail: 'You are currently offline. Connect to the internet to download.',
+        badge: '',
+      };
+    default:
+      return { tone: 'info', icon: 'download', title: `ToolCEO v${state.availableVersion || ''} is available`, detail: 'Ready to download and install.', badge: '' };
+  }
+}
+
 function _renderCards(grid) {
   const dot = document.getElementById('sidebar-update-dot');
   if (dot) {
@@ -106,23 +204,7 @@ function _renderCards(grid) {
 
   grid.classList.remove('updates-grid--empty');
 
-  let statusMessage = `ToolCEO v${_state.availableVersion || ''} is available.`;
-  if (_state.status === 'downloading') {
-    statusMessage = _state.connectionLost
-      ? `Waiting for internet connection… (${_fmtMB(_state.transferred)} downloaded)`
-      : '';
-  } else if (_state.status === 'paused') {
-    const dlPart = _state.total > 0
-      ? `${_fmtMB(_state.transferred)} / ${_fmtMB(_state.total)} downloaded`
-      : `${_fmtMB(_state.transferred)} downloaded`;
-    statusMessage = `Download paused (${dlPart}). Waiting for internet connection to resume automatically…`;
-  } else if (_state.status === 'downloaded') {
-    statusMessage = `v${_state.availableVersion || ''} downloaded. Restart to apply update.`;
-  } else if (_state.status === 'aborted') {
-    statusMessage = _state.error || 'Internet connection lost. Update download was stopped.';
-  } else if (_state.status === 'offline-available') {
-    statusMessage = `ToolCEO v${_state.availableVersion} is available, but you are currently offline.`;
-  }
+  const statusBox = _statusBoxData(_state);
 
   let actionsHTML = '';
   if (_state.status === 'available' || _state.status === 'aborted' || _state.status === 'offline-available') {
@@ -179,7 +261,7 @@ function _renderCards(grid) {
           </div>
         </div>
 
-        <p class="updates-message" id="updates-message"></p>
+        <div class="updates-status-box" id="updates-status-box" role="status" aria-live="polite"></div>
         <div class="updates-actions" id="updates-actions"></div>
       </article>`;
     card = grid.querySelector('.updates-card');
@@ -188,10 +270,31 @@ function _renderCards(grid) {
   const latestEl = card.querySelector('#updates-latest-release');
   if (latestEl) latestEl.textContent = latestLabel;
 
-  const msgEl = card.querySelector('#updates-message');
-  if (msgEl) {
-    msgEl.textContent = statusMessage;
-    msgEl.hidden = !statusMessage;
+  const statusEl = card.querySelector('#updates-status-box');
+  if (statusEl) {
+    statusEl.className = `updates-status-box updates-status-box--${statusBox.tone}`;
+    const statusKey = `${statusBox.tone}:${statusBox.icon}:${statusBox.title}:${statusBox.detail}`;
+    if (statusEl.dataset.statusKey !== statusKey) {
+      statusEl.dataset.statusKey = statusKey;
+      statusEl.innerHTML = `
+        <div class="updates-status-icon" aria-hidden="true">${_statusIconSvg(statusBox.icon)}</div>
+        <div class="updates-status-content">
+          <div class="updates-status-header">
+            <span class="updates-status-title"></span>
+            <span class="updates-status-badge" hidden></span>
+          </div>
+          <p class="updates-status-detail"></p>
+        </div>`;
+      statusEl.querySelector('.updates-status-title').textContent = statusBox.title;
+      const detailEl = statusEl.querySelector('.updates-status-detail');
+      detailEl.textContent = statusBox.detail;
+      detailEl.hidden = !statusBox.detail;
+    }
+    const badgeEl = statusEl.querySelector('.updates-status-badge');
+    if (badgeEl) {
+      badgeEl.textContent = statusBox.badge;
+      badgeEl.hidden = !statusBox.badge;
+    }
   }
 
   const actionsEl = card.querySelector('#updates-actions');
