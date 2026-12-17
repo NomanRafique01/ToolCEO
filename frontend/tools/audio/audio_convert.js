@@ -1,0 +1,377 @@
+/**
+ * tools/audio/audio_convert.js
+ *
+ * Shared handler for Audio cross-format conversion tools (e.g. MP3 -> WAV, FLAC, etc.).
+ * Reuses the app's progress ring, SSE background job tracking, and drop-zone panel
+ * styling while rendering a bespoke dark-studio Audio SVG thumbnail per tool color.
+ *
+ * Exports:
+ *   handleAudioFilePicked(file, toolId) - call when an audio file is picked/dropped
+ *   removeAudioPanel()                  - teardown on tool change / reset
+ *   AUDIO_TOOL_IDS                      - Set of supported audio conversion tool IDs
+ */
+
+import { getActiveTool, setBgJob, getBgJob, syncBgJobBar, clearBgJob } from '../../scripts/toolstate.js';
+import { pushNotification } from '../../scripts/notificationStore.js';
+import { buildAudioThumbSvg } from '../../scripts/audio.js';
+import {
+  showScanProgress,
+  showProgress,
+  updateProgress,
+  resetZoneContent,
+  showDownload,
+  showError,
+} from '../shared/progress.js';
+
+const BACKEND = 'http://127.0.0.1:8765';
+
+const FORMAT_EXTS = {
+  mp3:  ['.mp3'],
+  wav:  ['.wav'],
+  flac: ['.flac'],
+  aac:  ['.aac'],
+  ogg:  ['.ogg'],
+  m4a:  ['.m4a'],
+  opus: ['.opus'],
+  wma:  ['.wma'],
+};
+
+export const AUDIO_TOOL_IDS = new Set([
+  'audio-mp3-to-wav',
+  'audio-mp3-to-flac',
+  'audio-mp3-to-aac',
+  'audio-mp3-to-ogg',
+  'audio-mp3-to-m4a',
+  'audio-mp3-to-opus',
+  'audio-mp3-to-wma',
+  'audio-wav-to-mp3',
+  'audio-wav-to-flac',
+  'audio-wav-to-aac',
+  'audio-wav-to-ogg',
+  'audio-wav-to-m4a',
+  'audio-wav-to-opus',
+  'audio-wav-to-wma',
+  'audio-flac-to-mp3',
+  'audio-flac-to-wav',
+  'audio-flac-to-aac',
+  'audio-flac-to-ogg',
+  'audio-flac-to-m4a',
+  'audio-flac-to-opus',
+  'audio-flac-to-wma',
+  'audio-aac-to-mp3',
+  'audio-aac-to-wav',
+  'audio-aac-to-flac',
+  'audio-aac-to-ogg',
+  'audio-aac-to-m4a',
+  'audio-aac-to-opus',
+  'audio-aac-to-wma',
+  'audio-ogg-to-mp3',
+  'audio-ogg-to-wav',
+  'audio-ogg-to-flac',
+  'audio-ogg-to-aac',
+  'audio-ogg-to-m4a',
+  'audio-ogg-to-opus',
+  'audio-ogg-to-wma',
+  'audio-wma-to-mp3',
+  'audio-wma-to-wav',
+  'audio-wma-to-flac',
+  'audio-wma-to-aac',
+  'audio-wma-to-ogg',
+  'audio-wma-to-m4a',
+  'audio-wma-to-opus',
+  'audio-m4a-to-mp3',
+  'audio-m4a-to-wav',
+  'audio-m4a-to-flac',
+  'audio-m4a-to-aac',
+  'audio-m4a-to-ogg',
+  'audio-m4a-to-opus',
+  'audio-m4a-to-wma',
+  'audio-opus-to-mp3',
+  'audio-opus-to-wav',
+  'audio-opus-to-flac',
+  'audio-opus-to-aac',
+  'audio-opus-to-ogg',
+  'audio-opus-to-m4a',
+  'audio-opus-to-wma',
+]);
+
+let _audioFile     = null;
+let _audioBaseName = '';
+let _audioToolId   = '';
+
+function _esc(str) {
+  return String(str)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function _fmt(bytes) {
+  if (bytes < 1024)        return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+/** Parse "audio-mp3-to-wav" -> { src: "mp3", dst: "wav" } */
+function _parseToolId(toolId) {
+  const m = /^audio-([a-z0-9]+)-to-([a-z0-9]+)$/i.exec(toolId || '');
+  return m ? { src: m[1].toLowerCase(), dst: m[2].toLowerCase() } : { src: 'mp3', dst: 'wav' };
+}
+
+function _validExt(file, toolId) {
+  const { src } = _parseToolId(toolId);
+  const exts = FORMAT_EXTS[src] || [];
+  const name = (file.name || '').toLowerCase();
+  return exts.some((e) => name.endsWith(e));
+}
+
+export function removeAudioPanel() {
+  const panel = document.getElementById('audio-settings-panel');
+  if (panel) panel.remove();
+
+  const zone = document.getElementById('drop-zone');
+  if (zone) {
+    const thumb = zone.querySelector('.dz-ebook-thumb-wrap');
+    if (thumb) thumb.remove();
+    zone.classList.remove('dz-has-ebook-thumb');
+  }
+
+  _audioFile     = null;
+  _audioBaseName = '';
+  _audioToolId   = '';
+}
+
+function _showThumb(zone, file, color) {
+  const old = zone.querySelector('.dz-ebook-thumb-wrap');
+  if (old) old.remove();
+
+  const { src } = _parseToolId(_audioToolId);
+  const wrap = document.createElement('div');
+  wrap.className = 'dz-ebook-thumb-wrap';
+  wrap.style.setProperty('--eb-color', color);
+  wrap.innerHTML = `
+    <div class="dz-ebook-thumb-card">
+      <div class="dz-ebook-thumb-frame" style="border:2px solid ${color};background:#091815;box-shadow:0 4px 18px rgba(0,0,0,0.45)">
+        ${buildAudioThumbSvg(src, color, 'dz-ebook-thumb-icon')}
+      </div>
+      <button class="dz-ebook-thumb-remove" title="Remove file"
+              aria-label="Remove file">&#x2715;</button>
+    </div>
+    <span class="dz-ebook-thumb-name">${_esc(file.name)}</span>
+    <span class="dz-ebook-thumb-size">${_fmt(file.size)}</span>`;
+
+  zone.classList.add('dz-has-ebook-thumb');
+  zone.appendChild(wrap);
+
+  wrap.querySelector('.dz-ebook-thumb-remove').addEventListener('click', (e) => {
+    e.stopPropagation();
+    removeAudioPanel();
+    resetZoneContent(zone);
+    import('../../scripts/dropzone.js').then(({ _updateDropZoneForTool }) => {
+      const t = getActiveTool();
+      if (t && _updateDropZoneForTool) _updateDropZoneForTool(t);
+    }).catch(() => {});
+  });
+}
+
+function _showSettingsPanel(fileSize, color) {
+  const existing = document.getElementById('audio-settings-panel');
+  if (existing) existing.remove();
+
+  const heroCard = document.querySelector('.hero-card');
+  if (!heroCard) return;
+
+  const { dst } = _parseToolId(_audioToolId);
+  const label = getActiveTool() ? getActiveTool().label : `Convert to ${dst.toUpperCase()}`;
+
+  const panel = document.createElement('div');
+  panel.id        = 'audio-settings-panel';
+  panel.className = 'eb-panel';
+  panel.style.setProperty('--eb-color', color);
+
+  panel.innerHTML = `
+    <div class="eb-header">
+      <span class="eb-header-badge">
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+          <line x1="8"  y1="2" x2="8"  y2="14" stroke="${color}" stroke-width="1.4" stroke-linecap="round"/>
+          <line x1="5"  y1="4" x2="5"  y2="12" stroke="${color}" stroke-width="1.4" stroke-linecap="round"/>
+          <line x1="11" y1="4" x2="11" y2="12" stroke="${color}" stroke-width="1.4" stroke-linecap="round"/>
+          <line x1="2"  y1="6" x2="2"  y2="10" stroke="${color}" stroke-width="1.4" stroke-linecap="round"/>
+          <line x1="14" y1="6" x2="14" y2="10" stroke="${color}" stroke-width="1.4" stroke-linecap="round"/>
+        </svg>
+        <span class="eb-header-text">
+          <strong>${_fmt(fileSize)}</strong>
+        </span>
+      </span>
+      <button class="eb-change-btn" id="audio-change-btn" title="Pick a different file">
+        Change file
+      </button>
+    </div>
+
+    <div class="eb-actions">
+      <input class="eb-filename-input" id="audio-filename-input"
+             type="text" placeholder="Output filename (optional)"
+             maxlength="120" spellcheck="false"/>
+      <span class="eb-filename-ext">.${dst}</span>
+      <button class="eb-submit-btn" id="audio-submit-btn">${label}</button>
+    </div>`;
+
+  heroCard.appendChild(panel);
+  requestAnimationFrame(() => panel.classList.add('eb-panel--visible'));
+
+  const filenameInput = panel.querySelector('#audio-filename-input');
+  if (filenameInput && _audioBaseName) filenameInput.value = _audioBaseName;
+
+  panel.querySelector('#audio-change-btn').addEventListener('click', () => {
+    const tool = getActiveTool();
+    removeAudioPanel();
+    const zone = document.getElementById('drop-zone');
+    resetZoneContent(zone);
+    if (tool) {
+      import('../../scripts/dropzone.js').then(({ _updateDropZoneForTool }) => {
+        if (_updateDropZoneForTool) _updateDropZoneForTool(tool);
+      }).catch(() => {});
+    }
+  });
+
+  panel.querySelector('#audio-submit-btn').addEventListener('click', () => {
+    if (!_audioFile) return;
+    const nameEl  = panel.querySelector('#audio-filename-input');
+    const outName = (nameEl ? nameEl.value.trim() : '') || _audioBaseName;
+    document.getElementById('main-content')?.scrollTo({ top: 0, behavior: 'smooth' });
+    _submitConvert(_audioFile, outName);
+  });
+}
+
+export async function handleAudioFilePicked(file, toolId) {
+  if (!file || !_validExt(file, toolId)) {
+    const { src } = _parseToolId(toolId);
+    pushNotification({
+      type: 'warning',
+      message: `Invalid File Format. Please select a valid ${src.toUpperCase()} audio file.`,
+    });
+    return;
+  }
+
+  const tool  = getActiveTool();
+  const color = tool ? (tool.color || '#FB923C') : '#FB923C';
+  const zone  = document.getElementById('drop-zone');
+
+  _audioToolId = toolId;
+  removeAudioPanel();
+  showScanProgress(zone, color);
+
+  // Brief yield so the loading progress ring paints cleanly before thumbnail swap
+  await new Promise((r) => setTimeout(r, 120));
+  resetZoneContent(zone);
+
+  _audioFile     = file;
+  _audioBaseName = file.name.replace(/\.[^.]+$/, '');
+  _audioToolId   = toolId;
+
+  _showThumb(zone, file, color);
+  _showSettingsPanel(file.size, color);
+}
+
+async function _submitConvert(file, outputFilename) {
+  const tool = getActiveTool();
+  if (!tool) return;
+
+  const zone  = document.getElementById('drop-zone');
+  const color = tool.color || '#FB923C';
+  const { dst } = _parseToolId(_audioToolId);
+
+  const panel = document.getElementById('audio-settings-panel');
+  if (panel) panel.remove();
+  const thumb = zone ? zone.querySelector('.dz-ebook-thumb-wrap') : null;
+  if (thumb) thumb.remove();
+  if (zone) zone.classList.remove('dz-has-ebook-thumb');
+
+  const fd = new FormData();
+  fd.append('file', file);
+  fd.append('target_format', dst);
+  fd.append('output_filename', outputFilename);
+
+  showProgress(zone, 10, color, 'Converting…', tool.id);
+
+  const earlyFilename = `${_audioBaseName || outputFilename}.${dst}`;
+  const clientJobKey = setBgJob({ jobId: null, tool, filename: earlyFilename, progress: 5, state: 'submitting', sse: null });
+
+  let jobId;
+  try {
+    const res  = await fetch(`${BACKEND}/api/audio/convert`, { method: 'POST', body: fd });
+    const json = await res.json();
+    if (!res.ok) {
+      const detail = json.detail;
+      const msg = Array.isArray(detail)
+        ? detail.map((d) => d.msg || JSON.stringify(d)).join('; ')
+        : (typeof detail === 'string' ? detail : JSON.stringify(detail));
+      throw new Error(msg || `Server error ${res.status}`);
+    }
+    jobId = json.job_id;
+  } catch (err) {
+    showError(zone, `Upload failed: ${err.message}`, tool.id);
+    clearBgJob(clientJobKey);
+    return;
+  }
+
+  const sse   = new EventSource(`${BACKEND}/api/progress/${jobId}`);
+  let lastPct = 0;
+
+  setBgJob({ jobId, tool, filename: earlyFilename, progress: 10, state: 'running', sse });
+
+  sse.onmessage = (event) => {
+    let data;
+    try { data = JSON.parse(event.data); } catch { return; }
+
+    const { state, progress, error } = data;
+    const rawPct = typeof progress === 'number' ? progress : lastPct;
+    const pct    = Math.max(lastPct, rawPct);
+    lastPct      = pct;
+
+    const bg = getBgJob(jobId);
+    if (bg && bg.jobId === jobId) {
+      bg.progress = Math.max(10, Math.min(100, pct));
+      bg.state    = state === 'done' ? 'done' : (state === 'error' ? 'error' : 'running');
+      if (data.filename) bg.filename = data.filename;
+      syncBgJobBar();
+    }
+
+    if (state === 'running' || state === 'pending') {
+      updateProgress(zone, Math.max(10, Math.min(98, pct)), color, tool.id);
+      return;
+    }
+
+    sse.close();
+
+    if (state === 'done') {
+      updateProgress(zone, 100, color, tool.id);
+      if (getActiveTool()?.id === tool.id) {
+        removeAudioPanel();
+      }
+      const dlName = data.filename || earlyFilename;
+      const onReset = () => {
+        removeAudioPanel();
+        const activeTool = getActiveTool();
+        if (activeTool) {
+          import('../../scripts/dropzone.js').then(({ _updateDropZoneForTool }) => {
+            if (_updateDropZoneForTool) _updateDropZoneForTool(activeTool);
+          }).catch(() => {});
+        }
+      };
+      setTimeout(() => showDownload(zone, dlName, jobId, color, onReset, tool.id), 200);
+      if (getActiveTool()?.id === tool.id) {
+        document.getElementById('main-content')?.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      return;
+    }
+
+    if (state === 'error') {
+      showError(zone, error || 'Conversion failed. Please try again.', tool.id);
+    }
+  };
+
+  sse.onerror = () => {
+    sse.close();
+    showError(zone, 'Lost connection to backend. Is the server running?', tool.id);
+  };
+}

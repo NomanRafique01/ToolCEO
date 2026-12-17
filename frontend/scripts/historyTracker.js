@@ -103,11 +103,29 @@ export function buildConversionMeta(opts = {}) {
     if (!cat && activeTool.category) {
       cat = activeTool.category.toLowerCase();
     }
-    // If input extension still unknown, extract from tool id (e.g. 'pdf-docx')
+    // If input extension still unknown, extract from tool id (e.g. 'pdf-docx', 'audio-mp3-to-wma', 'arc-zip-to-7z')
     if (!inExt && activeTool.id) {
-      const parts = String(activeTool.id).toLowerCase().split(/[-_]/);
-      if (parts.length >= 2 && parts[0] && parts[0] !== parts[1]) {
-        inExt = parts[0];
+      const tid = String(activeTool.id).toLowerCase();
+      const audioMatch = /^audio-([a-z0-9]+)-to-([a-z0-9]+)$/.exec(tid);
+      const arcMatch   = /^arc-([a-z0-9-]+)-to-([a-z0-9-]+)$/.exec(tid);
+      const extMatch   = /^archive-extract-([a-z0-9-]+)$/.exec(tid);
+      if (audioMatch) {
+        inExt = audioMatch[1];
+        if (!cat) cat = 'audio';
+      } else if (arcMatch) {
+        inExt = arcMatch[1].replace(/-/g, '.');
+        if (!cat) cat = 'archive';
+      } else if (extMatch) {
+        inExt = extMatch[1].replace(/-/g, '.');
+        if (!cat) cat = 'archive';
+      } else if (['split', 'merge', 'compress', 'encrypt', 'unlock', 'rotate', 'watermark', 'add-pages', 'editor', 'extract', 'pdf-split', 'pdf-merge', 'pdf-compress', 'pdf-encrypt', 'pdf-unlock', 'pdf-rotate', 'pdf-watermark', 'pdf-add-pages', 'pdf-editor', 'pdf-extract'].includes(tid)) {
+        inExt = 'pdf';
+        if (!cat) cat = 'document';
+      } else {
+        const parts = tid.split(/[-_]/);
+        if (parts.length >= 2 && parts[0] && parts[0] !== parts[1]) {
+          inExt = parts[0];
+        }
       }
     }
   }

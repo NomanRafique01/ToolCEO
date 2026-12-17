@@ -329,7 +329,9 @@ async function _submitConvert(file, outputFilename) {
 
     if (state === 'done') {
       updateProgress(zone, 100, color, tool.id);
-      removePdfExcelPanel();
+      if (getActiveTool()?.id === tool.id) {
+        removePdfExcelPanel();
+      }
       const dlName = data.filename || `${_pdfExcelBaseName}.xlsx`;
       const onReset = () => {
         removePdfExcelPanel();

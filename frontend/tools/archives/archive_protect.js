@@ -543,7 +543,9 @@ async function _submitProtect(file, password, outputFormat, encryptHeader, outpu
 
     if (data.state === 'done') {
       updateProgress(zone, 100, color, tool.id);
-      removeArchiveProtectPanel();
+      if (getActiveTool()?.id === tool.id) {
+        removeArchiveProtectPanel();
+      }
       const dlName = data.filename || earlyName;
       const onReset = () => {
         removeArchiveProtectPanel();
@@ -644,7 +646,9 @@ async function _submitUnlock(file, password, outputName) {
 
     if (data.state === 'done') {
       updateProgress(zone, 100, color, tool.id);
-      removeArchiveProtectPanel();
+      if (getActiveTool()?.id === tool.id) {
+        removeArchiveProtectPanel();
+      }
       const dlName = data.filename || earlyName;
       const onReset = () => {
         removeArchiveProtectPanel();

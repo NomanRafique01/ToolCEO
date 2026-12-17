@@ -1,6 +1,6 @@
 {
   "name": "toolceo",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "description": "ToolCEO Desktop Application",
   "author": "ToolCEO Team",
   "license": "MIT",
@@ -20,6 +20,13 @@
   "build": {
     "appId": "com.nythris.toolceo",
     "productName": "ToolCEO",
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "NomanRafique01",
+        "repo": "ToolCEO"
+      }
+    ],
     "npmRebuild": false,
     "compression": "normal",
     "afterPack": "scripts/trim-electron.js",

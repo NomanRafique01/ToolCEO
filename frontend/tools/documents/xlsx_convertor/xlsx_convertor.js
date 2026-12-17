@@ -326,7 +326,9 @@ async function _submitConvert(file, outputFilename) {
 
     if (state === 'done') {
       updateProgress(zone, 100, color, tool.id);
-      removeXlsxPanel();
+      if (getActiveTool()?.id === tool.id) {
+        removeXlsxPanel();
+      }
       const dlName = data.filename || earlyName;
       const onReset = () => {
         removeXlsxPanel();
