@@ -60,11 +60,12 @@
   height: 116px;
   border-radius: 6px;
   overflow: hidden;
-  background: var(--bg-card, #0d1117);
+  background: #ffffff;
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 2px solid color-mix(in srgb, var(--ext-color, #00E5C0) 80%, var(--border, #21262d));
+  border: 1px solid rgba(203, 213, 225, 0.55);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.45);
 }
 
 .dz-extract-thumb-frame svg {
