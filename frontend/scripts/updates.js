@@ -195,8 +195,8 @@ function _renderCards(grid) {
             <span class="updates-meta-value" id="updates-latest-release"></span>
           </div>
           <div class="updates-meta-row">
-            <span class="updates-meta-label">Source</span>
-            <span class="updates-meta-value">NomanRafique01/ToolCEO</span>
+            <span class="updates-meta-label">Channel</span>
+            <span class="updates-meta-value">Stable</span>
           </div>
         </div>
 
@@ -412,7 +412,7 @@ export function renderUpdates(container, activateNav) {
       <div class="updates-page-icon">${_updatesIcon()}</div>
       <div class="updates-page-heading">
         <span class="explore-title">Updates</span>
-        <span class="updates-page-subtitle">NomanRafique01/ToolCEO • v${_state.currentVersion}</span>
+        <span class="updates-page-subtitle">ToolCEO Desktop • v${_state.currentVersion}</span>
       </div>
     </div>
     <div class="updates-grid" id="updates-grid"></div>
