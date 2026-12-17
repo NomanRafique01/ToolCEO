@@ -61,42 +61,52 @@ function _hasPendingUpdate(status) {
   return status === 'available' || status === 'downloaded' || status === 'aborted' || status === 'offline-available';
 }
 
+function _shouldShowUpdateCard(status) {
+  return status === 'available'
+    || status === 'downloading'
+    || status === 'downloaded'
+    || status === 'aborted'
+    || status === 'offline-available';
+}
+
 function _renderCards(grid) {
   const dot = document.getElementById('sidebar-update-dot');
   if (dot) {
     dot.hidden = !_hasPendingUpdate(_state.status);
   }
 
-  let statusMessage = `ToolCEO v${_state.currentVersion} is up to date.`;
-  if (_state.status === 'checking') {
-    statusMessage = 'Checking for updates…';
-  } else if (_state.status === 'available') {
-    statusMessage = `ToolCEO v${_state.availableVersion} is available.`;
-  } else if (_state.status === 'downloading') {
+  if (!_shouldShowUpdateCard(_state.status)) {
+    grid.classList.add('updates-grid--empty');
+    let emptyMessage = `ToolCEO v${_state.currentVersion} is the latest version.`;
+    if (_state.status === 'checking') {
+      emptyMessage = 'Checking for updates…';
+    } else if (_state.status === 'offline') {
+      emptyMessage = 'You are currently offline.';
+    }
+    grid.innerHTML = `
+      <div class="updates-empty-state" role="status">
+        <p class="updates-empty-text">${emptyMessage}</p>
+      </div>`;
+    return;
+  }
+
+  grid.classList.remove('updates-grid--empty');
+
+  let statusMessage = `ToolCEO v${_state.availableVersion || ''} is available.`;
+  if (_state.status === 'downloading') {
     statusMessage = _state.connectionLost
       ? `Connection lost while downloading v${_state.availableVersion || ''}. Waiting to reconnect…`
       : `Downloading v${_state.availableVersion || ''}…`;
   } else if (_state.status === 'downloaded') {
     statusMessage = `v${_state.availableVersion || ''} downloaded. Restart to apply update.`;
-  } else if (_state.status === 'not-available') {
-    statusMessage = `ToolCEO v${_state.currentVersion} is the latest version.`;
   } else if (_state.status === 'aborted') {
     statusMessage = _state.error || 'Internet connection lost. Update download was stopped.';
   } else if (_state.status === 'offline-available') {
     statusMessage = `ToolCEO v${_state.availableVersion} is available, but you are currently offline.`;
-  } else if (_state.status === 'offline') {
-    statusMessage = 'You are currently offline. Connect to the internet to check for updates.';
-  } else if (_state.status === 'error') {
-    statusMessage = _state.error || 'Unable to check for updates. Verify your connection and retry.';
   }
 
   let actionsHTML = '';
-  if (_state.status === 'checking') {
-    actionsHTML = `<button class="mod-card-btn mod-card-btn--downloading updates-check-btn" disabled>
-      ${_circularCheckIcon(true)}
-      Checking…
-    </button>`;
-  } else if (_state.status === 'available' || _state.status === 'aborted' || _state.status === 'offline-available') {
+  if (_state.status === 'available' || _state.status === 'aborted' || _state.status === 'offline-available') {
     const btnLabel = _state.availableVersion ? `Update to v${_state.availableVersion}` : 'Update Now';
     actionsHTML = `<button class="mod-card-btn mod-card-btn--download" data-update-action="download">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13m-5-5 5 5 5-5M5 20h14"/></svg>
@@ -113,11 +123,6 @@ function _renderCards(grid) {
     actionsHTML = `<button class="mod-card-btn mod-card-btn--install-now" data-update-action="install">
       ${_circularCheckIcon(false)}
       Install &amp; Restart
-    </button>`;
-  } else {
-    actionsHTML = `<button class="mod-card-btn mod-card-btn--download updates-check-btn" data-update-action="check">
-      ${_circularCheckIcon(false)}
-      Check for Updates
     </button>`;
   }
 
@@ -146,10 +151,6 @@ function _renderCards(grid) {
             <span class="updates-meta-label">Latest Release</span>
             <span class="updates-meta-value" id="updates-latest-release"></span>
           </div>
-          <div class="updates-meta-row">
-            <span class="updates-meta-label">Channel</span>
-            <span class="updates-meta-value">Stable</span>
-          </div>
         </div>
 
         <p class="updates-message" id="updates-message"></p>
@@ -174,22 +175,7 @@ function _renderCards(grid) {
 }
 
 async function _handleAction(action, grid) {
-  // Electron autoUpdater IPC hooks (wired in next step)
-  if (action === 'check') {
-    if (window.toolceo?.checkForUpdates) {
-      _state = { ..._state, status: 'checking', error: null };
-      _renderCards(grid);
-      await window.toolceo.checkForUpdates();
-    } else {
-      _state = { ..._state, status: 'checking', error: null };
-      _renderCards(grid);
-      setTimeout(() => {
-        _state = { ..._state, status: 'not-available', error: null };
-        const activeGrid = document.getElementById('updates-grid');
-        if (activeGrid) _renderCards(activeGrid);
-      }, 650);
-    }
-  } else if (action === 'download' && window.toolceo?.downloadUpdate) {
+  if (action === 'download' && window.toolceo?.downloadUpdate) {
     _state = { ..._state, status: 'downloading', percent: 0, connectionLost: false, error: null };
     _renderCards(grid);
     const res = await window.toolceo.downloadUpdate();

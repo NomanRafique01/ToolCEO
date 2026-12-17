@@ -57,6 +57,29 @@
   margin-top: 4px;
 }
 
+.updates-grid--empty {
+  grid-template-columns: 1fr;
+  min-height: clamp(240px, 42vh, 420px);
+  place-items: center;
+}
+
+.updates-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px 16px;
+}
+
+.updates-empty-text {
+  margin: 0;
+  font-size: var(--fs-subtitle);
+  color: var(--text-muted);
+  letter-spacing: 0.01em;
+  line-height: 1.5;
+}
+
 .updates-card {
   background: var(--bg-card);
   border: 1.5px solid var(--border);
