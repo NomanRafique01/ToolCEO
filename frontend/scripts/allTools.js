@@ -196,11 +196,11 @@ export function renderAllTools(container, activateNav) {
           </svg>
         </button>
         <div class="fmt-category-icon" style="background:rgba(0,229,192,0.15);color:#00E5C0">
-          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-            <rect x="1" y="1" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.3"/>
-            <rect x="9" y="1" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.3"/>
-            <rect x="1" y="9" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.3"/>
-            <rect x="9" y="9" width="6" height="6" rx="1.5" stroke="currentColor" stroke-width="1.3"/>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 6V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V6"/>
+            <rect x="3" y="6" width="18" height="14" rx="2.5" fill="currentColor" fill-opacity="0.14"/>
+            <path d="M3 11.5h18"/>
+            <path d="M9.5 11.5v2a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-2"/>
           </svg>
         </div>
         <div>
