@@ -214,18 +214,29 @@ export async function renderDashboardRecent() {
       convText = `${displayIn} → ${displayInner}`;
     } else if (inFmt && outFmt && inFmt === outFmt && inFmt !== 'ZIP') {
       if (outFileLower.includes('compress') || outFileLower.includes('compre')) {
-        convText = `${outFmt} → Compressed`;
+        convText = `${outFmt} → Compress ${outFmt}`;
       } else if (outFileLower.includes('rotat')) {
-        convText = `${outFmt} → Rotated`;
+        convText = `${outFmt} → Rotate ${outFmt}`;
       } else if (outFileLower.includes('merge') || outFileLower.includes('combined')) {
-        convText = `${outFmt} → Merged`;
+        convText = `${outFmt} → Merge ${outFmt}`;
       } else if (outFileLower.includes('split')) {
-        convText = `${outFmt} → Split`;
+        convText = `${outFmt} → Split ${outFmt}`;
+      } else if (outFileLower.includes('watermark')) {
+        convText = `${outFmt} → Watermark ${outFmt}`;
+      } else if (outFileLower.includes('protect') || outFileLower.includes('encrypt')) {
+        convText = `${outFmt} → Protect ${outFmt}`;
+      } else if (outFileLower.includes('unlock') || outFileLower.includes('decrypt')) {
+        convText = `${outFmt} → Unlock ${outFmt}`;
       } else {
-        convText = `${outFmt} → Processed`;
+        convText = `${outFmt} → ${outFmt}`;
       }
     } else {
-      const displayIn = origExt || inFmt || 'FILE';
+      let displayIn = origExt || inFmt || 'FILE';
+      if (displayIn === 'AUDIO') {
+        const knownAudio = ['mp3', 'wav', 'flac', 'aac', 'ogg', 'wma', 'm4a', 'opus']
+          .find((f) => origFileLower.includes(`.${f}`) || origFileLower.includes(`_${f}_`) || origFileLower.startsWith(`${f}_`));
+        if (knownAudio) displayIn = knownAudio.toUpperCase();
+      }
       const displayOut = outExt || outFmt || 'FILE';
       convText = `${displayIn} → ${displayOut}`;
     }

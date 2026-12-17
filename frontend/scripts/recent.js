@@ -25,6 +25,7 @@ import { setBreadcrumb } from './navigation.js';
 import { getOfflinePdfInfo } from '../tools/shared/pdfRenderer.js';
 import { getArchiveFileIconSvg, getArchiveFormatLabel } from '../tools/shared/archiveIcon.js';
 import { getToolFamily, getToolFamilyColor } from './toolFamily.js';
+import { buildAudioThumbSvg } from './audio.js';
 
 // Cache for generated data URLs to avoid re-rendering
 const THUMB_CACHE = new Map();
@@ -260,6 +261,10 @@ export function getDropZoneDocThumbSvg(format, color) {
   if (fmt.length >= 5) fontSize = 10;
   else if (fmt.length <= 3) fontSize = 13;
 
+  if (['MP3', 'WAV', 'FLAC', 'AAC', 'OGG', 'WMA', 'M4A', 'OPUS', 'AUDIO'].includes(fmt)) {
+    return buildAudioThumbSvg(fmt, safeColor, 'win-doc-thumb-icon');
+  }
+
   let contentGraphics = '';
   if (['CSV', 'XLS', 'XLSX', 'ODS'].includes(fmt)) {
     // Spreadsheet / table grid lines (matching drop zone)
@@ -276,18 +281,6 @@ export function getDropZoneDocThumbSvg(format, color) {
       <rect x="12" y="80" width="40" height="28" rx="2" fill="none" stroke="#dddddd" stroke-width="1.5"/>
       <line x1="12" y1="89" x2="52" y2="89" stroke="#eeeeee" stroke-width="1"/>
       <line x1="22" y1="80" x2="22" y2="108" stroke="#eeeeee" stroke-width="1"/>
-    `;
-  } else if (['MP3', 'WAV', 'FLAC', 'AAC', 'OGG', 'WMA', 'M4A', 'AUDIO'].includes(fmt)) {
-    // Audio waveform bars
-    contentGraphics = `
-      <line x1="16" y1="92" x2="16" y2="98" stroke="#cccccc" stroke-width="2" stroke-linecap="round"/>
-      <line x1="24" y1="85" x2="24" y2="105" stroke="#cccccc" stroke-width="2" stroke-linecap="round"/>
-      <line x1="32" y1="80" x2="32" y2="110" stroke="#cccccc" stroke-width="2" stroke-linecap="round"/>
-      <line x1="40" y1="88" x2="40" y2="102" stroke="#cccccc" stroke-width="2" stroke-linecap="round"/>
-      <line x1="48" y1="78" x2="48" y2="112" stroke="#cccccc" stroke-width="2" stroke-linecap="round"/>
-      <line x1="56" y1="84" x2="56" y2="106" stroke="#cccccc" stroke-width="2" stroke-linecap="round"/>
-      <line x1="64" y1="89" x2="64" y2="101" stroke="#cccccc" stroke-width="2" stroke-linecap="round"/>
-      <line x1="72" y1="93" x2="72" y2="97" stroke="#cccccc" stroke-width="2" stroke-linecap="round"/>
     `;
   } else if (['MP4', 'WEBM', 'MKV', 'AVI', 'MOV', 'FLV', 'VIDEO'].includes(fmt)) {
     // Video play box
@@ -385,9 +378,11 @@ function renderPreviewTile(category, format, filename, inputFormat, originalFile
   }
 
   // 4. All other formats (Documents #FF6B6B, Data #2DD4BF, Ebooks #FBBF24, Audio #FB923C, Video #38BDF8)
+  const isAudioFmt = ['MP3', 'WAV', 'FLAC', 'AAC', 'OGG', 'WMA', 'M4A', 'OPUS', 'AUDIO'].includes(fmt);
+  const sheetBg = isAudioFmt ? 'background:#091815;' : '';
   return `
     <div class="win-tile-container win-tile--doc">
-      <div class="win-doc-preview-sheet" style="border:2px solid ${color};">
+      <div class="win-doc-preview-sheet" style="border:2px solid ${color};${sheetBg}">
         ${getDropZoneDocThumbSvg(fmt, color)}
       </div>
     </div>
@@ -512,6 +507,11 @@ export async function renderRecent(container, activateNav) {
       let origExt = origFileLower.includes('.')
         ? origFileLower.split('.').pop().toUpperCase()
         : inFmt;
+      if (origExt === 'AUDIO' || inFmt === 'AUDIO') {
+        const knownAudio = ['mp3', 'wav', 'flac', 'aac', 'ogg', 'wma', 'm4a', 'opus']
+          .find((f) => origFileLower.includes(`.${f}`) || origFileLower.includes(`_${f}_`) || origFileLower.startsWith(`${f}_`));
+        if (knownAudio) origExt = knownAudio.toUpperCase();
+      }
       // Derive actual output extension from output filename
       let outExt = outFileLower.includes('.')
         ? outFileLower.split('.').pop().toUpperCase()
@@ -569,25 +569,31 @@ export async function renderRecent(container, activateNav) {
           resolvedCat = displayInner === 'PDF' ? 'document' : 'image';
         }
       }
-      // Case 2: Same input and output format → special operation (compress, rotate, etc.)
+      // Case 2: Same input and output format → exact tool operation
       else if (inFmt && outFmt && inFmt === outFmt && inFmt !== 'ZIP') {
         const outNameLower = outFileLower;
         if (outNameLower.includes('compress') || outNameLower.includes('compre')) {
-          formatBadge = `${outFmt} → Compressed`;
+          formatBadge = `${outFmt} → Compress ${outFmt}`;
         } else if (outNameLower.includes('rotat')) {
-          formatBadge = `${outFmt} → Rotated`;
+          formatBadge = `${outFmt} → Rotate ${outFmt}`;
         } else if (outNameLower.includes('merge') || outNameLower.includes('combined')) {
-          formatBadge = `${outFmt} → Merged`;
+          formatBadge = `${outFmt} → Merge ${outFmt}`;
         } else if (outNameLower.includes('split')) {
-          formatBadge = `${outFmt} → Split`;
+          formatBadge = `${outFmt} → Split ${outFmt}`;
         } else if (outNameLower.includes('watermark')) {
-          formatBadge = `${outFmt} → Watermarked`;
+          formatBadge = `${outFmt} → Watermark ${outFmt}`;
         } else if (outNameLower.includes('protect') || outNameLower.includes('encrypt')) {
-          formatBadge = `${outFmt} → Protected`;
+          formatBadge = `${outFmt} → Protect ${outFmt}`;
         } else if (outNameLower.includes('unlock') || outNameLower.includes('decrypt')) {
-          formatBadge = `${outFmt} → Unlocked`;
+          formatBadge = `${outFmt} → Unlock ${outFmt}`;
+        } else if (outNameLower.includes('repair')) {
+          formatBadge = `${outFmt} → Repair ${outFmt}`;
+        } else if (outNameLower.includes('page')) {
+          formatBadge = `${outFmt} → Add Pages`;
+        } else if (outNameLower.includes('edit')) {
+          formatBadge = `${outFmt} → Edit ${outFmt}`;
         } else {
-          formatBadge = `${outFmt} → Processed`;
+          formatBadge = `${outFmt} → ${outFmt}`;
         }
       }
       // Case 3: Archive family tools (e.g. ZIP → TAR) or normal conversions
@@ -634,7 +640,6 @@ export async function renderRecent(container, activateNav) {
             <div class="recent-card-filename" title="${escapeAttr(filename)}">${escapeHtml(filename)}</div>
             <div class="recent-card-meta">
               <span class="recent-format-badge" style="color:${badgeColor};background:${badgeColor}1a;">${escapeHtml(formatBadge)}</span>
-              <span class="recent-status-dot ${isSuccess ? 'status-dot--success' : 'status-dot--failed'}" title="${isSuccess ? 'Converted successfully' : 'Conversion failed'}"></span>
             </div>
             <div class="recent-card-date">${dateStr}</div>
           </div>

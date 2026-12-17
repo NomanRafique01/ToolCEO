@@ -606,7 +606,9 @@ async function _submitMerge(outputName, outputFormat) {
 
     if (data.state === 'done') {
       updateProgress(zone, 100, color, tool.id);
-      removeArchiveMergerPanel();
+      if (getActiveTool()?.id === tool.id) {
+        removeArchiveMergerPanel();
+      }
       const dlName = data.filename || earlyName;
       const onReset = () => {
         removeArchiveMergerPanel();

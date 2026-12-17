@@ -388,7 +388,9 @@ async function _submitCompress(file, opts, outputFilename) {
 
     if (state === 'done') {
       updateProgress(zone, 100, color, tool.id);
-      removeCompressPanel();
+      if (getActiveTool()?.id === tool.id) {
+        removeCompressPanel();
+      }
       const dlName = data.filename || `${_compressBaseName}_compressed.pdf`;
       const onReset = () => {
         removeCompressPanel();

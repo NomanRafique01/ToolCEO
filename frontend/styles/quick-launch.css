@@ -356,6 +356,10 @@ body {
 .ql-center-tile.is-img-mode .ql-center-pdf-frame {
   border-color: #34D399;
 }
+
+.ql-center-tile.is-audio-mode .ql-center-pdf-frame {
+  border-color: var(--ql-audio-color, #FB923C);
+}
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
   overflow: hidden;
   flex-shrink: 0;

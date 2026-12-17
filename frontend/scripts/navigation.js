@@ -14,7 +14,7 @@
 
 import { renderDocumentFormats, renderDocumentToolView, setNavigateToModule as setDocNav } from './documents.js';
 import { renderEbookFormats,    renderEbookToolView,    setNavigateToModule as setEbookNav } from './ebooks.js';
-import { renderAudioFormats,    setNavigateToModule as setAudioNav } from './audio.js';
+import { renderAudioFormats,    renderAudioToolView,    setNavigateToModule as setAudioNav } from './audio.js';
 import { renderVideoFormats,    setNavigateToModule as setVideoNav } from './video.js';
 import { renderDataFormats,     setNavigateToModule as setDataNav } from './data.js';
 import { renderImageFormats,    renderImageToolView,    setNavigateToModule as setImgNav } from './images.js';
@@ -292,7 +292,7 @@ export function initNavigation() {
     ) {
       return 'Archives';
     }
-    if (id.startsWith('audio-') || ['mp3', 'wav', 'flac', 'aac', 'ogg', 'wma', 'm4a'].includes(id)) {
+    if (id.startsWith('audio-') || ['mp3', 'wav', 'flac', 'aac', 'ogg', 'wma', 'm4a', 'opus'].includes(id)) {
       return 'Audio';
     }
     if (id.startsWith('video-') || ['mp4', 'webm', 'mkv', 'avi', 'mov', 'flv'].includes(id)) {
@@ -359,6 +359,8 @@ export function initNavigation() {
         renderEbookToolView(exploreSection, activateNav, fullTool.id);
       } else if (navLabel === 'Archives') {
         renderArchiveToolView(exploreSection, activateNav, fullTool.id);
+      } else if (navLabel === 'Audio') {
+        renderAudioToolView(exploreSection, activateNav, fullTool.id);
       } else if (CATEGORY_RENDERERS[navLabel]) {
         CATEGORY_RENDERERS[navLabel](exploreSection, activateNav);
       }

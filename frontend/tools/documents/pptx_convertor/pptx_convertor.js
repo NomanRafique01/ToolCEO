@@ -342,7 +342,9 @@ async function _submitConvert(file, outputFilename) {
 
     if (state === 'done') {
       updateProgress(zone, 100, color, tool.id);
-      removePptxPanel();
+      if (getActiveTool()?.id === tool.id) {
+        removePptxPanel();
+      }
       const dlName = data.filename || earlyName;
       const onReset = () => {
         removePptxPanel();

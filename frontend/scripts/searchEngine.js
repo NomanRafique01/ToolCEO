@@ -7,6 +7,7 @@
 import Fuse from '../vendor/fuse/fuse.mjs';
 import { getAllDocumentTools } from './documents.js';
 import { getAllImageTools }    from './images.js';
+import { getAllAudioTools }    from './audio.js';
 import { getAllEbookTools }    from './ebooks.js';
 import { getAllArchiveTools }  from './archives.js';
 import { getAllCustomTools }   from './customTools.js';
@@ -74,6 +75,16 @@ const SYNONYM_MAP = {
   'cutter':     'slice cutter crop sprite cut image png',
   'crop':       'crop slice cutter trim cut image',
   'custom':     'custom tools slice cutter utility',
+  'audio':      'audio sound music song track codec convert',
+  'sound':      'audio sound music track convert',
+  'mp3':        'mp3 audio mpeg music sound',
+  'wav':        'wav waveform lossless audio sound',
+  'flac':       'flac lossless audio codec sound',
+  'aac':        'aac advanced audio coding stream',
+  'ogg':        'ogg vorbis open audio sound',
+  'wma':        'wma windows media audio',
+  'm4a':        'm4a mpeg4 apple audio',
+  'opus':       'opus interactive audio codec',
 };
 
 // ─── Enrichment ───────────────────────────────────────────────────────────────
@@ -114,13 +125,15 @@ function _buildIndex() {
       .map((t) => _enrich(t, 'document', 'Document'));
     const imgTools = (typeof getAllImageTools === 'function' ? getAllImageTools() : [])
       .map((t) => _enrich(t, 'image', 'Image'));
+    const audioTools = (typeof getAllAudioTools === 'function' ? getAllAudioTools() : [])
+      .map((t) => _enrich(t, 'audio', 'Audio'));
     const ebTools = (typeof getAllEbookTools === 'function' ? getAllEbookTools() : [])
       .map((t) => _enrich(t, 'ebook', 'eBook'));
     const arcTools = (typeof getAllArchiveTools === 'function' ? getAllArchiveTools() : [])
       .map((t) => _enrich(t, 'archive', 'Archive'));
     const customTools = (typeof getAllCustomTools === 'function' ? getAllCustomTools() : [])
       .map((t) => _enrich(t, 'custom', 'Custom Tools'));
-    _toolIndex = [...docTools, ...imgTools, ...ebTools, ...arcTools, ...customTools];
+    _toolIndex = [...docTools, ...imgTools, ...audioTools, ...ebTools, ...arcTools, ...customTools];
   } catch (err) {
     console.warn('[SearchEngine] Failed to build tool index:', err);
     _toolIndex = [];
@@ -162,7 +175,7 @@ export function initSearchEngine() {
 /**
  * Fuzzy search tools.
  * @param {string} query
- * @param {string} filter  'all' | 'document' | 'image' | 'ebook' | 'archive'
+ * @param {string} filter  'all' | 'document' | 'image' | 'audio' | 'ebook' | 'archive'
  * @param {number} limit
  * @returns {object[]}
  */

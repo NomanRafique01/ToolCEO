@@ -872,7 +872,9 @@ async function _submitNumbering(file, opts, outputFilename) {
 
     if (state === 'done') {
       updateProgress(zone, 100, color, tool.id);
-      removeAddPagesPanel();
+      if (getActiveTool()?.id === tool.id) {
+        removeAddPagesPanel();
+      }
       const dlName = data.filename || earlyFilename;
       const onReset = () => {
         removeAddPagesPanel();
