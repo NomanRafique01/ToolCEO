@@ -77,14 +77,17 @@ function _readUpdaterCache() {
   }
 }
 
-function _writeUpdaterCache(availableVersion) {
+function _writeUpdaterCache(payload) {
   const cachePath = _getUpdaterCachePath();
   try {
-    if (!availableVersion) {
+    if (!payload) {
       if (fs.existsSync(cachePath)) fs.unlinkSync(cachePath);
       return;
     }
-    fs.writeFileSync(cachePath, JSON.stringify({ availableVersion: String(availableVersion) }), 'utf8');
+    const next = typeof payload === 'string'
+      ? { availableVersion: String(payload) }
+      : { ...payload };
+    fs.writeFileSync(cachePath, JSON.stringify(next), 'utf8');
   } catch (_) {}
 }
 
@@ -295,7 +298,29 @@ function _initAutoUpdater() {
   _updaterInitialized = true;
 
   autoUpdater.autoDownload = false;
-  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.autoInstallOnAppQuit = false;
+
+  const cached = _readUpdaterCache();
+  if (cached?.downloadedVersion) {
+    if (
+      _isNewerVersion(cached.downloadedVersion, app.getVersion()) &&
+      cached.downloadedFile &&
+      fs.existsSync(cached.downloadedFile)
+    ) {
+      _updaterState = {
+        ..._updaterState,
+        status: 'downloaded',
+        availableVersion: cached.downloadedVersion,
+        percent: 100,
+        bytesPerSecond: 0,
+        offline: false,
+        connectionLost: false,
+        error: null,
+      };
+    } else if (!_isNewerVersion(cached.downloadedVersion, app.getVersion())) {
+      _writeUpdaterCache(null);
+    }
+  }
   try {
     autoUpdater.setFeedURL({
       provider: 'github',
@@ -377,10 +402,15 @@ function _initAutoUpdater() {
     _lastTotalBytes = 0;
     _lastPercent = 0;
     _updateCancellationToken = null;
-    _writeUpdaterCache(null);
+    const ver = info?.version || _updaterState.availableVersion;
+    _writeUpdaterCache({
+      availableVersion: ver,
+      downloadedVersion: ver,
+      downloadedFile: info?.downloadedFile || null,
+    });
     _sendUpdaterEvent({
       status: 'downloaded',
-      availableVersion: info?.version || _updaterState.availableVersion,
+      availableVersion: ver,
       percent: 100,
       bytesPerSecond: 0,
       offline: false,
@@ -417,6 +447,28 @@ function _initAutoUpdater() {
 }
 
 async function _runSilentUpdateCheck() {
+  const cached = _readUpdaterCache();
+  if (cached?.downloadedVersion && !_isNewerVersion(cached.downloadedVersion, app.getVersion())) {
+    _writeUpdaterCache(null);
+  } else if (
+    cached?.downloadedVersion &&
+    _isNewerVersion(cached.downloadedVersion, app.getVersion()) &&
+    cached.downloadedFile &&
+    fs.existsSync(cached.downloadedFile)
+  ) {
+    _initAutoUpdater();
+    _sendUpdaterEvent({
+      status: 'downloaded',
+      availableVersion: cached.downloadedVersion,
+      percent: 100,
+      bytesPerSecond: 0,
+      offline: false,
+      connectionLost: false,
+      error: null,
+    });
+    return;
+  }
+
   if (!app.isPackaged && !fs.existsSync(path.join(__dirname, '..', 'dev-app-update.yml'))) {
     return;
   }
@@ -5024,6 +5076,24 @@ app.whenReady().then(async () => {
     // Bypass exit-confirmation guard so quitAndInstall launches the setup wizard immediately
     _allowWindowClose = true;
     _exitConfirmed = true;
+    if (autoUpdater.installerPath) {
+      autoUpdater.quitAndInstall(false, true);
+      return { ok: true };
+    }
+    const cached = _readUpdaterCache();
+    if (cached?.downloadedFile && fs.existsSync(cached.downloadedFile)) {
+      try {
+        const child = spawn(cached.downloadedFile, ['--updated', '--force-run'], {
+          detached: true,
+          stdio: 'ignore',
+        });
+        child.unref();
+        app.quit();
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: err.message };
+      }
+    }
     autoUpdater.quitAndInstall(false, true);
     return { ok: true };
   });
