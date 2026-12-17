@@ -47,11 +47,12 @@ export function isDownloadActive() {
  * Drive the existing module download window (#mod-dl-panel) for mandatory
  * app update downloads, with the Cancel button hidden.
  */
-export function showAppUpdateProgress({ version = '', percent = 0, transferred = 0, total = 0 } = {}) {
+export function showAppUpdateProgress({ version = '', percent = 0, transferred = 0, total = 0, connectionLost = false } = {}) {
   const panel = document.getElementById('mod-dl-panel');
   if (!panel) return;
 
   _active = true;
+  _paused = false;
   _currentPhase = 'downloading';
   _currentModuleId = null;
   _currentModuleName = version ? `ToolCEO v${version}` : 'ToolCEO Update';
@@ -69,6 +70,12 @@ export function showAppUpdateProgress({ version = '', percent = 0, transferred =
   const cancelBtn = document.getElementById('mod-dl-cancel-btn');
   if (cancelBtn) cancelBtn.style.display = 'none';
 
+  if (connectionLost) {
+    _showStatusMsg('Connection lost — waiting to reconnect…', false);
+  } else {
+    _hideStatusMsg();
+  }
+
   _updateProgress({
     percent,
     receivedBytes: transferred,
@@ -79,10 +86,14 @@ export function showAppUpdateProgress({ version = '', percent = 0, transferred =
 
 export function hideAppUpdateProgress() {
   _active = false;
+  _paused = false;
   _currentModuleId = null;
   _currentModuleName = null;
   const titleEl = _el('mod-dl-title');
   if (titleEl) delete titleEl.dataset.phase;
+  const cancelBtn = document.getElementById('mod-dl-cancel-btn');
+  if (cancelBtn) cancelBtn.style.display = '';
+  _hideStatusMsg();
   _hidePanel();
 }
 
@@ -822,6 +833,8 @@ export function initModuleDownloadPanel() {
 
   // Online / offline
   window.addEventListener('online', () => {
+    const titleEl = _el('mod-dl-title');
+    if (titleEl && titleEl.dataset.phase === 'app-update') return;
     if (_active && _paused && _currentPhase === 'downloading') {
       if (window.electronAPI && window.electronAPI.resumeModuleDownload) {
         window.electronAPI.resumeModuleDownload();
@@ -830,6 +843,8 @@ export function initModuleDownloadPanel() {
   });
 
   window.addEventListener('offline', () => {
+    const titleEl = _el('mod-dl-title');
+    if (titleEl && titleEl.dataset.phase === 'app-update') return;
     if (_active && !_paused && _currentPhase === 'downloading') {
       _paused = true;
       _hideStatusMsg();

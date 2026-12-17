@@ -26,22 +26,88 @@ const http      = require('http');
 const crypto    = require('crypto');
 const AdmZip    = require('adm-zip');
 const { autoUpdater } = require('electron-updater');
+const { CancellationToken, CancellationError } = require('builder-util-runtime');
 const historyDb = require('./database');
 const { spawn, execFile, execFileSync } = require('child_process');
 
 const APP_USER_MODEL_ID = 'com.nythris.toolceo';
 
 // ─── App Auto-Updater State ──────────────────────────────────────────────────
+const UPDATE_DISCONNECT_ABORT_MS = 12000; // Wait 10–15s on connection loss before aborting download
+const UPDATE_RECONNECT_POLL_MS   = 2000;
+const UPDATE_CONNECTIVITY_URL    = 'https://github.com';
+
 let _updaterInitialized = false;
 let _isSilentUpdateCheck = false;
+let _autoStartDownloadOnAvailable = false;
+let _hasCheckedWithUpdater = false;
+let _isDownloadingUpdate = false;
+let _updateCancellationToken = null;
+let _updateMonitorTimer = null;
+let _lastDownloadProgressAt = 0;
+let _disconnectDetectedAt = 0;
 let _updaterState = {
-  status: 'idle', // 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'error'
+  status: 'idle', // 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'downloaded' | 'aborted' | 'offline-available' | 'offline' | 'error'
   currentVersion: app.getVersion(),
   availableVersion: null,
   percent: 0,
   bytesPerSecond: 0,
+  offline: false,
+  connectionLost: false,
   error: null,
 };
+
+function _getUpdaterCachePath() {
+  return path.join(app.getPath('userData'), 'updater-cache.json');
+}
+
+function _readUpdaterCache() {
+  try {
+    const raw = fs.readFileSync(_getUpdaterCachePath(), 'utf8');
+    const parsed = JSON.parse(raw);
+    return (parsed && typeof parsed === 'object') ? parsed : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function _writeUpdaterCache(availableVersion) {
+  const cachePath = _getUpdaterCachePath();
+  try {
+    if (!availableVersion) {
+      if (fs.existsSync(cachePath)) fs.unlinkSync(cachePath);
+      return;
+    }
+    fs.writeFileSync(cachePath, JSON.stringify({ availableVersion: String(availableVersion) }), 'utf8');
+  } catch (_) {}
+}
+
+function _isNewerVersion(candidate, current) {
+  if (!candidate || !current) return false;
+  const parse = (v) => String(v).replace(/^v/i, '').split('-')[0].split('.').map((n) => parseInt(n, 10) || 0);
+  const a = parse(candidate);
+  const b = parse(current);
+  const len = Math.max(a.length, b.length);
+  for (let i = 0; i < len; i++) {
+    const diff = (a[i] || 0) - (b[i] || 0);
+    if (diff > 0) return true;
+    if (diff < 0) return false;
+  }
+  return false;
+}
+
+async function _isAppOnline() {
+  if (!net.isOnline()) return false;
+  return _checkInternetConnection(UPDATE_CONNECTIVITY_URL, 3500);
+}
+
+function _stopUpdateMonitor() {
+  if (_updateMonitorTimer) {
+    clearInterval(_updateMonitorTimer);
+    _updateMonitorTimer = null;
+  }
+  _disconnectDetectedAt = 0;
+}
 
 function _sendUpdaterEvent(patch) {
   _updaterState = { ..._updaterState, ...patch, currentVersion: app.getVersion() };
@@ -50,11 +116,169 @@ function _sendUpdaterEvent(patch) {
   }
 }
 
+function _abortAppUpdateDownload(reasonMessage) {
+  _stopUpdateMonitor();
+  _isDownloadingUpdate = false;
+  const token = _updateCancellationToken;
+  _updateCancellationToken = null;
+  if (token) {
+    try { token.cancel(); } catch (_) {}
+  }
+  _sendUpdaterEvent({
+    status: 'aborted',
+    availableVersion: _updaterState.availableVersion,
+    percent: 0,
+    bytesPerSecond: 0,
+    offline: !net.isOnline(),
+    connectionLost: false,
+    error: reasonMessage || 'Internet connection lost. Update download was stopped.',
+  });
+}
+
+function _startUpdateMonitor() {
+  _stopUpdateMonitor();
+  _lastDownloadProgressAt = Date.now();
+  _disconnectDetectedAt = 0;
+  let checking = false;
+
+  _updateMonitorTimer = setInterval(async () => {
+    if (!_isDownloadingUpdate) {
+      _stopUpdateMonitor();
+      return;
+    }
+    if (checking) return;
+    checking = true;
+    try {
+      const msSinceProgress = Date.now() - _lastDownloadProgressAt;
+      if (net.isOnline() && msSinceProgress < 4000) {
+        if (_disconnectDetectedAt !== 0) {
+          _disconnectDetectedAt = 0;
+          _sendUpdaterEvent({ connectionLost: false, offline: false });
+        }
+        return;
+      }
+
+      const online = await _isAppOnline();
+      if (!_isDownloadingUpdate) return;
+
+      if (online) {
+        if (_disconnectDetectedAt !== 0) {
+          _disconnectDetectedAt = 0;
+          _sendUpdaterEvent({ connectionLost: false, offline: false });
+          // If the underlying download promise dropped on socket disconnect, resume it
+          if (!autoUpdater.downloadPromise) {
+            _startAppUpdateDownload().catch(() => {});
+          }
+        }
+        return;
+      }
+
+      if (_disconnectDetectedAt === 0) {
+        _disconnectDetectedAt = Date.now();
+        _sendUpdaterEvent({ connectionLost: true, offline: true });
+      } else if (Date.now() - _disconnectDetectedAt >= UPDATE_DISCONNECT_ABORT_MS) {
+        _abortAppUpdateDownload('Internet connection lost for more than 12 seconds. Update download stopped.');
+      }
+    } finally {
+      checking = false;
+    }
+  }, UPDATE_RECONNECT_POLL_MS);
+}
+
+async function _startAppUpdateDownload() {
+  if (!app.isPackaged && !fs.existsSync(path.join(__dirname, '..', 'dev-app-update.yml'))) {
+    return { ok: false, error: 'Updates can only be downloaded in packaged builds.' };
+  }
+
+  const online = await _isAppOnline();
+  if (!online) {
+    const cached = _readUpdaterCache();
+    const knownVersion = _updaterState.availableVersion ||
+      (cached?.availableVersion && _isNewerVersion(cached.availableVersion, app.getVersion()) ? cached.availableVersion : null);
+    if (knownVersion) {
+      _sendUpdaterEvent({
+        status: 'offline-available',
+        availableVersion: knownVersion,
+        percent: 0,
+        bytesPerSecond: 0,
+        offline: true,
+        connectionLost: false,
+        error: null,
+      });
+    } else {
+      _sendUpdaterEvent({
+        status: 'offline',
+        availableVersion: null,
+        percent: 0,
+        bytesPerSecond: 0,
+        offline: true,
+        connectionLost: false,
+        error: null,
+      });
+    }
+    return { ok: false, reason: 'offline', error: 'You are currently offline.' };
+  }
+
+  if (_isDownloadingUpdate && autoUpdater.downloadPromise) {
+    return { ok: true, alreadyDownloading: true };
+  }
+
+  try {
+    if (!_hasCheckedWithUpdater) {
+      _autoStartDownloadOnAvailable = false;
+      await autoUpdater.checkForUpdates();
+    }
+    if (!_updaterState.availableVersion) {
+      return { ok: false, reason: 'not-available' };
+    }
+
+    const token = new CancellationToken();
+    _updateCancellationToken = token;
+    _isDownloadingUpdate = true;
+    _startUpdateMonitor();
+
+    _sendUpdaterEvent({
+      status: 'downloading',
+      percent: 0,
+      bytesPerSecond: 0,
+      offline: false,
+      connectionLost: false,
+      error: null,
+    });
+
+    await autoUpdater.downloadUpdate(token);
+    return { ok: true };
+  } catch (err) {
+    if (err instanceof CancellationError || tokenIsCancelled(err)) {
+      return { ok: false, aborted: true };
+    }
+    // If connection dropped mid-download, let the 12s monitor handle abort/retry
+    const stillOnline = await _isAppOnline();
+    if (!stillOnline && _isDownloadingUpdate) {
+      if (_disconnectDetectedAt === 0) {
+        _disconnectDetectedAt = Date.now();
+        _sendUpdaterEvent({ connectionLost: true, offline: true });
+      }
+      return { ok: false, reason: 'connection-lost' };
+    }
+    _stopUpdateMonitor();
+    _isDownloadingUpdate = false;
+    _updateCancellationToken = null;
+    const msg = err?.message || 'Failed to download update.';
+    _sendUpdaterEvent({ status: 'error', connectionLost: false, error: msg });
+    return { ok: false, error: msg };
+  }
+}
+
+function tokenIsCancelled(err) {
+  return Boolean(err && typeof err.message === 'string' && /cancel/i.test(err.message));
+}
+
 function _initAutoUpdater() {
   if (_updaterInitialized) return;
   _updaterInitialized = true;
 
-  autoUpdater.autoDownload = true;
+  autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
   try {
     autoUpdater.setFeedURL({
@@ -66,62 +290,103 @@ function _initAutoUpdater() {
 
   autoUpdater.on('checking-for-update', () => {
     if (!_isSilentUpdateCheck) {
-      _sendUpdaterEvent({ status: 'checking', error: null });
+      _sendUpdaterEvent({ status: 'checking', offline: false, connectionLost: false, error: null });
     }
   });
 
   autoUpdater.on('update-available', (info) => {
+    _hasCheckedWithUpdater = true;
     _isSilentUpdateCheck = false;
+    const ver = info?.version || null;
+    if (ver) _writeUpdaterCache(ver);
+
     _sendUpdaterEvent({
       status: 'available',
-      availableVersion: info?.version || null,
+      availableVersion: ver,
       percent: 0,
       bytesPerSecond: 0,
+      offline: false,
+      connectionLost: false,
       error: null,
     });
+
+    if (_autoStartDownloadOnAvailable) {
+      _autoStartDownloadOnAvailable = false;
+      _startAppUpdateDownload().catch(() => {});
+    }
   });
 
   autoUpdater.on('update-not-available', () => {
+    _hasCheckedWithUpdater = true;
     _isSilentUpdateCheck = false;
+    _autoStartDownloadOnAvailable = false;
+    _writeUpdaterCache(null);
     _sendUpdaterEvent({
       status: 'not-available',
       availableVersion: null,
       percent: 0,
       bytesPerSecond: 0,
+      offline: false,
+      connectionLost: false,
       error: null,
     });
   });
 
   autoUpdater.on('download-progress', (progress) => {
+    _lastDownloadProgressAt = Date.now();
+    if (_disconnectDetectedAt !== 0) {
+      _disconnectDetectedAt = 0;
+    }
     _sendUpdaterEvent({
       status: 'downloading',
       percent: progress?.percent || 0,
       transferred: progress?.transferred || 0,
       total: progress?.total || 0,
       bytesPerSecond: progress?.bytesPerSecond || 0,
+      offline: false,
+      connectionLost: false,
       error: null,
     });
   });
 
   autoUpdater.on('update-downloaded', (info) => {
+    _stopUpdateMonitor();
+    _isDownloadingUpdate = false;
+    _updateCancellationToken = null;
+    _writeUpdaterCache(null);
     _sendUpdaterEvent({
       status: 'downloaded',
       availableVersion: info?.version || _updaterState.availableVersion,
       percent: 100,
       bytesPerSecond: 0,
+      offline: false,
+      connectionLost: false,
       error: null,
     });
   });
 
   autoUpdater.on('error', (err) => {
+    if (err instanceof CancellationError || tokenIsCancelled(err)) {
+      return;
+    }
+    if (_isDownloadingUpdate) {
+      // Wait for the connection monitor's 12s grace period before aborting
+      if (_disconnectDetectedAt === 0) {
+        _disconnectDetectedAt = Date.now();
+        _sendUpdaterEvent({ connectionLost: true, offline: !net.isOnline() });
+      }
+      return;
+    }
     const wasSilent = _isSilentUpdateCheck;
     _isSilentUpdateCheck = false;
+    _autoStartDownloadOnAvailable = false;
     if (wasSilent) {
       // Do not surface background startup check errors to the UI
       return;
     }
     _sendUpdaterEvent({
       status: 'error',
+      connectionLost: false,
       error: err?.message || 'Unable to check for updates.',
     });
   });
@@ -133,10 +398,41 @@ async function _runSilentUpdateCheck() {
   }
   try {
     _initAutoUpdater();
+    const online = await _isAppOnline();
+    if (!online) {
+      const cached = _readUpdaterCache();
+      const cachedVer = cached?.availableVersion;
+      if (cachedVer && _isNewerVersion(cachedVer, app.getVersion())) {
+        _sendUpdaterEvent({
+          status: 'offline-available',
+          availableVersion: cachedVer,
+          percent: 0,
+          bytesPerSecond: 0,
+          offline: true,
+          connectionLost: false,
+          error: null,
+        });
+      } else {
+        if (cachedVer) _writeUpdaterCache(null);
+        _sendUpdaterEvent({
+          status: 'offline',
+          availableVersion: null,
+          percent: 0,
+          bytesPerSecond: 0,
+          offline: true,
+          connectionLost: false,
+          error: null,
+        });
+      }
+      return;
+    }
+
     _isSilentUpdateCheck = true;
+    _autoStartDownloadOnAvailable = true;
     await autoUpdater.checkForUpdates();
   } catch (_) {
     _isSilentUpdateCheck = false;
+    _autoStartDownloadOnAvailable = false;
   }
 }
 const PHONE_TRANSFER_DOWNLOAD_URL = 'https://github.com/NomanRafique01/ToolCEO_Modules/releases/download/v1.0.0/phone-transfer-feature-v2.0.2-win-x64.zip';
@@ -4702,13 +4998,26 @@ app.whenReady().then(async () => {
   ipcMain.handle('updater:check', async () => {
     _isSilentUpdateCheck = false;
     if (!app.isPackaged && !fs.existsSync(path.join(__dirname, '..', 'dev-app-update.yml'))) {
-      _sendUpdaterEvent({ status: 'not-available', currentVersion: app.getVersion(), availableVersion: null, error: null });
+      _sendUpdaterEvent({ status: 'not-available', currentVersion: app.getVersion(), availableVersion: null, offline: false, connectionLost: false, error: null });
       return { ok: true, devSkipped: true };
     }
+    const online = await _isAppOnline();
+    if (!online) {
+      const cached = _readUpdaterCache();
+      const cachedVer = cached?.availableVersion;
+      if (cachedVer && _isNewerVersion(cachedVer, app.getVersion())) {
+        _sendUpdaterEvent({ status: 'offline-available', availableVersion: cachedVer, offline: true, connectionLost: false, error: null });
+      } else {
+        _sendUpdaterEvent({ status: 'offline', availableVersion: null, offline: true, connectionLost: false, error: null });
+      }
+      return { ok: false, reason: 'offline' };
+    }
     try {
+      _autoStartDownloadOnAvailable = true;
       await autoUpdater.checkForUpdates();
       return { ok: true };
     } catch (err) {
+      _autoStartDownloadOnAvailable = false;
       const msg = err?.message || 'Unable to check for updates.';
       _sendUpdaterEvent({ status: 'error', error: msg });
       return { ok: false, error: msg };
@@ -4716,17 +5025,7 @@ app.whenReady().then(async () => {
   });
 
   ipcMain.handle('updater:download', async () => {
-    if (!app.isPackaged && !fs.existsSync(path.join(__dirname, '..', 'dev-app-update.yml'))) {
-      return { ok: false, error: 'Updates can only be downloaded in packaged builds.' };
-    }
-    try {
-      await autoUpdater.downloadUpdate();
-      return { ok: true };
-    } catch (err) {
-      const msg = err?.message || 'Failed to download update.';
-      _sendUpdaterEvent({ status: 'error', error: msg });
-      return { ok: false, error: msg };
-    }
+    return _startAppUpdateDownload();
   });
 
   ipcMain.handle('updater:install', () => {

@@ -151,6 +151,12 @@
   background: rgba(251, 113, 133, 0.12);
 }
 
+.updates-status-pill--offline {
+  color: #FBBF24;
+  border-color: rgba(251, 191, 36, 0.4);
+  background: rgba(251, 191, 36, 0.12);
+}
+
 .updates-meta-list {
   display: flex;
   flex-direction: column;
