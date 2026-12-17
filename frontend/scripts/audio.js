@@ -197,6 +197,12 @@ const AUDIO_CONVERSIONS = {
       label: 'MP3 to OPUS',
       desc: 'Opus high-efficiency interactive audio',
     },
+    {
+      id: 'audio-mp3-to-wma',
+      target: 'wma',
+      label: 'MP3 to WMA',
+      desc: 'Windows Media Audio format',
+    },
   ],
 };
 
