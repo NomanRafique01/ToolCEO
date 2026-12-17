@@ -79,24 +79,6 @@ function _modSpinnerIcon(size = 12) {
   </svg>`;
 }
 
-function _statusMeta(state) {
-  switch (state.status) {
-    case 'available':
-      return { pillClass: 'updates-status-pill--available', label: 'Update Available', hidden: false };
-    case 'downloading':
-    case 'paused':
-      return { pillClass: '', label: '', hidden: true };
-    case 'downloaded':
-      return { pillClass: 'updates-status-pill--available', label: 'Ready to Install', hidden: false };
-    case 'aborted':
-      return { pillClass: 'updates-status-pill--error', label: 'Stopped', hidden: false };
-    case 'offline-available':
-      return { pillClass: 'updates-status-pill--offline', label: 'Offline', hidden: false };
-    default:
-      return { pillClass: '', label: '', hidden: true };
-  }
-}
-
 function _statusMessageText(state) {
   switch (state.status) {
     case 'available':
@@ -156,7 +138,6 @@ function _renderCards(grid) {
 
   grid.classList.remove('updates-grid--empty');
 
-  const { pillClass, label, hidden: pillHidden } = _statusMeta(_state);
   const statusMessage = _statusMessageText(_state);
   const mbBadgeText = _downloadedBadgeText(_state);
 
@@ -205,7 +186,6 @@ function _renderCards(grid) {
               <span class="updates-version-line">Installed v${_state.currentVersion}</span>
             </div>
           </div>
-          <span class="updates-status-pill" id="updates-status-pill"></span>
         </div>
 
         <div class="updates-meta-list">
@@ -226,13 +206,6 @@ function _renderCards(grid) {
         <div class="updates-actions" id="updates-actions"></div>
       </article>`;
     card = grid.querySelector('.updates-card');
-  }
-
-  const pillEl = card.querySelector('#updates-status-pill');
-  if (pillEl) {
-    pillEl.hidden = pillHidden;
-    pillEl.className = `updates-status-pill ${pillClass}`.trim();
-    pillEl.textContent = label;
   }
 
   const latestEl = card.querySelector('#updates-latest-release');
