@@ -1994,7 +1994,7 @@
   z-index: 9998;
   min-width: 0;
   max-width: calc(100vw - 32px);
-  width: clamp(320px, 26vw, 440px);
+  width: clamp(380px, 30vw, 480px);
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -2060,15 +2060,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 6px 10px;
 }
 
 .bg-job-left {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 0;
-  flex: 1;
+  min-width: 160px;
+  flex: 1 1 160px;
+  overflow: hidden;
 }
 
 .bg-job-icon {
@@ -2162,6 +2164,7 @@
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+  margin-left: auto;
 }
 
 .bg-job-pct {
@@ -2169,9 +2172,11 @@
   font-size: 13px;
   font-weight: 500;
   color: var(--bg-job-color);
-  min-width: 34px;
+  min-width: 36px;
   text-align: right;
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .bg-job-action-container {
