@@ -6,6 +6,7 @@ import { handleArchiveSplitterFilePicked, removeArchiveSplitterPanel } from '../
 import { handleArchiveMergerFilesPicked, removeArchiveMergerPanel } from '../tools/archives/archive_merger.js';
 import { handleArchiveProtectFilePicked, removeArchiveProtectPanel } from '../tools/archives/archive_protect.js';
 import { handleArchiveDuplicateFilePicked, removeArchiveDuplicatePanel } from '../tools/archives/archive_duplicate.js';
+import { handleAudioFilePicked, removeAudioPanel, AUDIO_TOOL_IDS } from '../tools/audio/audio_convert.js';
 /**
  * dropzone.js
  * Wires up the file drop zone: click-to-browse, drag-over highlight,
@@ -521,6 +522,7 @@ function _isDropZoneControlClick(target) {
     '#split-panel, #merge-panel, #compress-panel, #encrypt-panel, #rotate-panel, #add-pages-panel, ' +
     '#editor-panel, #watermark-panel, #extractor-panel, ' +
     '#archive-create-panel, #archive-extract-panel, #archive-convert-panel, #archive-inspector-panel, #archive-splitter-panel, #archive-merger-panel, #archive-protect-panel, #archive-duplicate-panel, ' +
+    '#audio-settings-panel, ' +
     '#image-compressor-panel, .split-info-panel, .merge-queue-panel, .compress-settings-panel, .encrypt-settings-panel, ' +
     '.extractor-info-panel, .imgcmp-panel, .cmp-panel, .enc-panel, .image-preview-container, .ebook-settings-panel, ' +
     '.docx-panel, .xlsx-panel, .pptx-panel, .txt-panel, .odt-panel, .csv-panel'
@@ -664,6 +666,8 @@ function _updateDropZone(tool) {
     removeCsvPdfPanel(); removeCsvTxtPanel(); removeCsvXmlPanel(); removeCsvSqlPanel();
     // Clean up any active ebook panel
     Object.values(_EBOOK_TOOLS).forEach(({ r }) => r());
+    // Clean up any active audio panel
+    removeAudioPanel();
     // Clean up any active image preview + compressor panel
     removeImagePreview();
     removeImageCompressorPanel();
@@ -754,6 +758,8 @@ function _updateDropZone(tool) {
   removeCsvPdfPanel(); removeCsvTxtPanel(); removeCsvXmlPanel(); removeCsvSqlPanel();
   // Clean up any active ebook panel when switching tools
   Object.values(_EBOOK_TOOLS).forEach(({ r }) => r());
+  // Clean up any active audio panel when switching tools
+  removeAudioPanel();
   // Clean up any active image preview + compressor panel when switching tools
   removeImagePreview();
   removeImageCompressorPanel();
@@ -1756,6 +1762,12 @@ async function _submitFile(files, { fromPhone = false } = {}) {
     return;
   }
 
+  // Audio conversion tools — dispatch by tool id
+  if (AUDIO_TOOL_IDS.has(tool.id)) {
+    handleAudioFilePicked(files[0], tool.id);
+    return;
+  }
+
   // DOCX conversion tools — dispatch by tool id
   if (tool.id === 'docx-pdf') { handleDocxPdfFilePicked(files[0]); return; }
   if (tool.id === 'docx-html') { handleDocxHtmlFilePicked(files[0]); return; }
@@ -2171,6 +2183,7 @@ export function initDropZone() {
       '#split-panel, #merge-panel, #compress-panel, #encrypt-panel, #rotate-panel, #add-pages-panel, ' +
       '#editor-panel, #watermark-panel, #extractor-panel, ' +
       '#archive-create-panel, #archive-extract-panel, #archive-convert-panel, #archive-inspector-panel, #archive-splitter-panel, #archive-merger-panel, #archive-protect-panel, #archive-duplicate-panel, ' +
+      '#audio-settings-panel, ' +
       '#image-compressor-panel, .split-info-panel, .merge-queue-panel, .compress-settings-panel, .encrypt-settings-panel, ' +
       '.extractor-info-panel, .imgcmp-panel, .cmp-panel, .enc-panel, .image-preview-container, .ebook-settings-panel, ' +
       '.docx-panel, .xlsx-panel, .pptx-panel, .txt-panel, .odt-panel, .csv-panel, .sc-workspace'
@@ -2487,6 +2500,10 @@ export function initDropZone() {
       if (imgAccept) {
         fileInput.multiple = false;
         fileInput.accept = imgAccept;
+      } else if (AUDIO_TOOL_IDS.has(tool.id)) {
+        const src = tool.id.replace(/^audio-/, '').split('-to-')[0];
+        fileInput.multiple = false;
+        fileInput.accept = src ? `.${src},audio/*` : 'audio/*';
       } else {
         fileInput.multiple = false;
         fileInput.accept = PDF_TOOL_IDS.has(tool.id) ? '.pdf,application/pdf' : '*/*';
