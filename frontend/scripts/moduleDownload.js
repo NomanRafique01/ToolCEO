@@ -30,7 +30,7 @@ let _isCompleting = false;
 
 const MODULE_NAMES = {
   office: 'Office Module',
-  ocr: 'OCR Module',
+  ocr: 'Scan & OCR Module',
   document: 'Document Module',
   ebook: 'eBook Module',
   media: 'Media Module',

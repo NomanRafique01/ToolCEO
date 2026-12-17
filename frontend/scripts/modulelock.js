@@ -139,7 +139,7 @@ export const TOOL_MODULE_MAP = {
 
 export const MODULE_INFO = {
   office   : { name: 'Office Module',   toolCount: 19 },
-  ocr      : { name: 'OCR Module',      toolCount:  5 },
+  ocr      : { name: 'Scan & OCR Module', toolCount:  5 },
   document : { name: 'Document Module', toolCount: 13 },
   ebook    : { name: 'eBook Module',    toolCount: 37 },
   media    : { name: 'Media Module',    toolCount: 54 },
