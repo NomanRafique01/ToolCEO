@@ -70,11 +70,8 @@ export function showAppUpdateProgress({ version = '', percent = 0, transferred =
   const cancelBtn = document.getElementById('mod-dl-cancel-btn');
   if (cancelBtn) cancelBtn.style.display = 'none';
 
-  if (connectionLost) {
-    _showStatusMsg('Connection lost — waiting to reconnect…', false);
-  } else {
-    _hideStatusMsg();
-  }
+  // Never show red warning text inside the floating download bar
+  _hideStatusMsg();
 
   _updateProgress({
     percent,
