@@ -61,40 +61,7 @@ function _hasPendingUpdate(status) {
   return status === 'available' || status === 'downloaded' || status === 'aborted' || status === 'offline-available';
 }
 
-function _statusMeta(state) {
-  switch (state.status) {
-    case 'checking':
-      return { pillClass: 'updates-status-pill--checking', label: 'Checking' };
-    case 'available':
-      return { pillClass: 'updates-status-pill--available', label: `v${state.availableVersion} Available` };
-    case 'downloading':
-      return { pillClass: 'updates-status-pill--downloading', label: state.connectionLost ? 'Reconnecting' : 'Downloading' };
-    case 'downloaded':
-      return { pillClass: 'updates-status-pill--available', label: 'Ready to Install' };
-    case 'not-available':
-      return { pillClass: 'updates-status-pill--available', label: 'Up to Date' };
-    case 'aborted':
-      return { pillClass: 'updates-status-pill--error', label: 'Download Stopped' };
-    case 'offline-available':
-      return { pillClass: 'updates-status-pill--offline', label: `v${state.availableVersion} Available (Offline)` };
-    case 'offline':
-      return { pillClass: 'updates-status-pill--offline', label: 'Offline' };
-    case 'error':
-      return { pillClass: 'updates-status-pill--error', label: 'Check Failed' };
-    default:
-      return { pillClass: '', label: 'Up to Date' };
-  }
-}
-
-function _formatSpeed(bps) {
-  if (!bps || bps <= 0) return '';
-  const mb = bps / (1024 * 1024);
-  if (mb >= 1) return `${mb.toFixed(1)} MB/s`;
-  return `${Math.round(bps / 1024)} KB/s`;
-}
-
 function _renderCards(grid) {
-  const { pillClass, label } = _statusMeta(_state);
   const dot = document.getElementById('sidebar-update-dot');
   if (dot) {
     dot.hidden = !_hasPendingUpdate(_state.status);
@@ -123,22 +90,6 @@ function _renderCards(grid) {
     statusMessage = _state.error || 'Unable to check for updates. Verify your connection and retry.';
   }
 
-  let progressHTML = '';
-  if (_state.status === 'downloading') {
-    const pct = Math.min(100, Math.max(0, Math.round(_state.percent || 0)));
-    const speed = _formatSpeed(_state.bytesPerSecond);
-    progressHTML = `
-      <div class="updates-progress">
-        <div class="updates-progress-meta">
-          <span>${pct}%</span>
-          <span>${speed}</span>
-        </div>
-        <div class="updates-progress-track">
-          <div class="updates-progress-fill" style="width:${pct}%"></div>
-        </div>
-      </div>`;
-  }
-
   let actionsHTML = '';
   if (_state.status === 'checking') {
     actionsHTML = `<button class="mod-card-btn mod-card-btn--downloading updates-check-btn" disabled>
@@ -153,7 +104,9 @@ function _renderCards(grid) {
     </button>`;
   } else if (_state.status === 'downloading') {
     actionsHTML = `<button class="mod-card-btn mod-card-btn--downloading" disabled>
-      ${_circularCheckIcon(true)}
+      <svg class="mod-spinner" width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+        <circle cx="8" cy="8" r="6" stroke="currentColor" stroke-width="2" stroke-dasharray="28" stroke-dashoffset="10"/>
+      </svg>
       Downloading…
     </button>`;
   } else if (_state.status === 'downloaded') {
@@ -182,7 +135,6 @@ function _renderCards(grid) {
               <span class="updates-version-line">Installed v${_state.currentVersion}</span>
             </div>
           </div>
-          <span class="updates-status-pill" id="updates-status-pill"></span>
         </div>
 
         <div class="updates-meta-list">
@@ -201,16 +153,9 @@ function _renderCards(grid) {
         </div>
 
         <p class="updates-message" id="updates-message"></p>
-        <div id="updates-progress-slot"></div>
         <div class="updates-actions" id="updates-actions"></div>
       </article>`;
     card = grid.querySelector('.updates-card');
-  }
-
-  const pillEl = card.querySelector('#updates-status-pill');
-  if (pillEl) {
-    pillEl.className = `updates-status-pill ${pillClass}`.trim();
-    pillEl.textContent = label;
   }
 
   const latestEl = card.querySelector('#updates-latest-release');
@@ -218,9 +163,6 @@ function _renderCards(grid) {
 
   const msgEl = card.querySelector('#updates-message');
   if (msgEl) msgEl.textContent = statusMessage;
-
-  const progressSlot = card.querySelector('#updates-progress-slot');
-  if (progressSlot) progressSlot.innerHTML = progressHTML;
 
   const actionsEl = card.querySelector('#updates-actions');
   if (actionsEl) {
