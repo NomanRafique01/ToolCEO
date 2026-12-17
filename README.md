@@ -24,9 +24,6 @@
 </p>
 
 <p align="center">
-  <a href="#download">
-    <img src="https://img.shields.io/badge/Download-Latest%20Version-00f5d4?style=for-the-badge&logo=windows&logoColor=white&labelColor=1a1a24" alt="Download latest version"/>
-  </a>
   <a href="#tool-catalog">
     <img src="https://img.shields.io/badge/Explore-172%20Tools-7209b7?style=for-the-badge&logo=toolbox&logoColor=white&labelColor=1a1a24" alt="Explore tools"/>
   </a>
@@ -37,11 +34,11 @@
 ## Table of Contents
 
 - [Why ToolCEO](#why-toolceo)
-- [Download](#download)
 - [Features](#features)
 - [Installation](#installation)
 - [Tool Catalog](#tool-catalog)
 - [Modular Engines](#modular-engines)
+- [Download](#download)
 - [Development](#development)
 - [Local API](#local-api)
 - [Roadmap](#roadmap)
@@ -62,19 +59,6 @@ Web converters force you to upload private documents to someone else's server, q
 | Accounts / sign-ups | Usually | **Never** |
 | Batch processing | Paid tiers | **Built in, free** |
 | Cost | Subscriptions | **Free and open source (MIT)** |
-
-## Download
-
-<p align="center">
-  <a href="https://github.com/NomanRafique01/ToolCEO/releases/latest/download/ToolCEO.Setup.3.0.0.exe">
-    <img src="https://img.shields.io/badge/Download-Windows%20x64%20Installer-00f5d4?style=for-the-badge&logo=windows&logoColor=white&labelColor=1a1a24" alt="Download Windows installer"/>
-  </a>
-  <a href="https://github.com/NomanRafique01/ToolCEO/releases/latest">
-    <img src="https://img.shields.io/badge/All%20Releases-GitHub-64748b?style=for-the-badge&logo=github&logoColor=white&labelColor=1a1a24" alt="All releases"/>
-  </a>
-</p>
-
-The latest version is always available on the [releases page](https://github.com/NomanRafique01/ToolCEO/releases/latest). The Windows installer (`ToolCEO.Setup.*.exe`, ~206 MB) includes the full app with all 172 tools; optional conversion engines download on demand from inside the app.
 
 ## Features
 
@@ -106,7 +90,7 @@ Pre-built packages are available for 64-bit Windows.
 
 | Package | Description | Download |
 |---|---|---|
-| **Installer** (`.exe`) | Setup wizard with Start Menu entry, desktop shortcut, and uninstaller | [Download](https://github.com/NomanRafique01/ToolCEO/releases/latest/download/ToolCEO.Setup.3.0.0.exe) |
+| **Installer** (`.exe`) | Setup wizard with Start Menu entry, desktop shortcut, and uninstaller (~250 MB) | [Download](https://github.com/NomanRafique01/ToolCEO/releases/latest) |
 
 ### System Requirements
 
@@ -160,6 +144,28 @@ Heavy processing engines are downloaded from the in-app **Modules** panel and ca
 | **Media** | Audio and video transcoding (coming soon) | ~43 MB |
 
 Once downloaded, modules never need the internet again — everything stays cached on disk.
+
+## Download
+
+> **Recommended:** ToolCEO v2.0.2 is the latest stable release for Windows x64. Click its badge or the v2.0.2 table link to download the installer.
+
+<p align="center">
+  <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v2.0.2/ToolCEO.Setup.2.0.2.exe" title="Download ToolCEO v2.0.2 (Latest Stable)"><img src="assets/btn-download-v2.0.2.svg" alt="Download ToolCEO v2.0.2 (latest stable)" width="264" height="74" /></a>&nbsp;&nbsp;&nbsp;
+  <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v2.0.1/ToolCEO-Setup-2.0.1.exe" title="Download ToolCEO v2.0.1"><img src="assets/btn-download-v2.0.1.svg" alt="Download ToolCEO v2.0.1" width="264" height="74" /></a><br />
+  <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v_2.0.0/ToolCEO.Setup.2.0.0.exe" title="Download ToolCEO v2.0.0"><img src="assets/btn-download-v2.svg" alt="Download ToolCEO v2.0.0" width="264" height="74" /></a>&nbsp;&nbsp;&nbsp;
+  <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v_1.0.0/ToolCEO.Setup.1.0.0.exe" title="Download ToolCEO v1.0.0"><img src="assets/btn-download-v1.svg" alt="Download ToolCEO v1.0.0" width="264" height="74" /></a><br />
+  <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v1.0.0-beta.1/ToolCEO.Setup.1.0.0.exe" title="Download ToolCEO v1.0.0 Beta"><img src="assets/btn-download-beta.svg" alt="Download ToolCEO v1.0.0 Beta" width="264" height="74" /></a>
+</p>
+
+| Version | Release type | Target OS | Installer size | Direct download |
+|:---|:---|:---:|---:|:---|
+| **ToolCEO v2.0.2** | 🟢 **Latest Stable** (Recommended) | Windows 10 / 11 (x64) | ~250 MB | [**ToolCEO.Setup.2.0.2.exe**](https://github.com/NomanRafique01/ToolCEO/releases/download/v2.0.2/ToolCEO.Setup.2.0.2.exe) |
+| **ToolCEO v2.0.1** | 🔵 **Previous Stable** | Windows 10 / 11 (x64) | ~206 MB | [**ToolCEO-Setup-2.0.1.exe**](https://github.com/NomanRafique01/ToolCEO/releases/download/v2.0.1/ToolCEO-Setup-2.0.1.exe) |
+| **ToolCEO v2.0.0** | 🔵 **Version 2.0.0** | Windows 10 / 11 (x64) | ~206 MB | [**ToolCEO.Setup.2.0.0.exe**](https://github.com/NomanRafique01/ToolCEO/releases/download/v_2.0.0/ToolCEO.Setup.2.0.0.exe) |
+| **ToolCEO v1.0.0** | 🔵 **Version 1.0** (Stable) | Windows 10 / 11 (x64) | ~196.5 MB | [**ToolCEO.Setup.1.0.0.exe**](https://github.com/NomanRafique01/ToolCEO/releases/download/v_1.0.0/ToolCEO.Setup.1.0.0.exe) |
+| **ToolCEO Beta** | 🟡 **v1.0.0-beta.1** (Pre-release) | Windows 10 / 11 (x64) | ~196.0 MB | [**ToolCEO.Setup.1.0.0.exe**](https://github.com/NomanRafique01/ToolCEO/releases/download/v1.0.0-beta.1/ToolCEO.Setup.1.0.0.exe) |
+
+The latest version is always available on the [releases page](https://github.com/NomanRafique01/ToolCEO/releases/latest). The Windows installer (`ToolCEO.Setup.*.exe`, ~250 MB) includes the full app with all 172 tools; optional conversion engines download on demand from inside the app.
 
 ## Development
 

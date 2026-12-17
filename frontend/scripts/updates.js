@@ -8,7 +8,7 @@ import { showAppUpdateProgress, hideAppUpdateProgress } from './moduleDownload.j
 
 let _state = {
   status: 'idle', // 'idle' | 'checking' | 'available' | 'not-available' | 'downloading' | 'paused' | 'downloaded' | 'aborted' | 'offline-available' | 'offline' | 'error'
-  currentVersion: '2.0.2',
+  currentVersion: '2.0.3',
   availableVersion: null,
   percent: 0,
   transferred: 0,

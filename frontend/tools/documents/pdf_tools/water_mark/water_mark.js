@@ -1422,7 +1422,9 @@ async function _submitWatermark(file, opts, outputFilename) {
 
     if (state === 'done') {
       updateProgress(zone, 100, color, tool.id);
-      removeWatermarkPanel();
+      if (getActiveTool()?.id === tool.id) {
+        removeWatermarkPanel();
+      }
       const dlName = data.filename || earlyFilename;
       const onReset = () => {
         removeWatermarkPanel();

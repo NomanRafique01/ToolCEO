@@ -326,7 +326,9 @@ async function _submitConvert(file, outputFilename) {
 
     if (state === 'done') {
       updateProgress(zone, 100, color, tool.id);
-      removePdfImagesPanel();
+      if (getActiveTool()?.id === tool.id) {
+        removePdfImagesPanel();
+      }
       const dlName = data.filename || earlyFilename;
       const onReset = () => {
         removePdfImagesPanel();

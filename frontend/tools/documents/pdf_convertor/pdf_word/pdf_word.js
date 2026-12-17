@@ -329,7 +329,9 @@ async function _submitConvert(file, outputFilename) {
 
     if (state === 'done') {
       updateProgress(zone, 100, color, tool.id);
-      removePdfWordPanel();
+      if (getActiveTool()?.id === tool.id) {
+        removePdfWordPanel();
+      }
       const dlName = data.filename || `${_pdfWordBaseName}.docx`;
       const onReset = () => {
         removePdfWordPanel();

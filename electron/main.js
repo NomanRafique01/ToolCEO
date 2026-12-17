@@ -120,6 +120,18 @@ function _stopUpdateMonitor() {
   _disconnectDetectedAt = 0;
 }
 
+function _formatUpdaterError(err, fallback = 'Unable to check for updates right now. Please try again later.') {
+  const raw = String(err?.message || err || '').trim();
+  if (!raw) return fallback;
+  if (/Cannot find latest\.yml/i.test(raw) || /HttpError:\s*404/i.test(raw)) {
+    return 'No update package is available right now. Please try again later.';
+  }
+  if (/ERR_INTERNET_DISCONNECTED|ENOTFOUND|ECONNRESET|ETIMEDOUT|EAI_AGAIN|net::ERR_/i.test(raw)) {
+    return 'Unable to reach the update server. Check your internet connection and try again.';
+  }
+  return fallback;
+}
+
 function _sendUpdaterEvent(patch) {
   _updaterState = { ..._updaterState, ...patch, currentVersion: app.getVersion() };
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -594,7 +606,7 @@ async function _startAppUpdateDownload(isResume = false) {
     _isDownloadingUpdate = false;
     _isUpdatePaused = false;
     _updateCancellationToken = null;
-    const msg = err?.message || 'Failed to download update.';
+    const msg = _formatUpdaterError(err, 'Failed to download update.');
     _sendUpdaterEvent({ status: 'error', connectionLost: false, error: msg });
     return { ok: false, error: msg };
   }
@@ -820,7 +832,7 @@ function _initAutoUpdater() {
     _sendUpdaterEvent({
       status: 'error',
       connectionLost: false,
-      error: err?.message || 'Unable to check for updates.',
+      error: _formatUpdaterError(err, 'Unable to check for updates.'),
     });
   });
 }
@@ -1638,7 +1650,12 @@ async function registerWindowsPdfContextMenu() {
   const runReg = (args) => new Promise((resolve) => {
     execFile('reg', args, { windowsHide: true }, () => resolve());
   });
-  for (const ext of ['.pdf', '.ppt', '.pptx', '.doc', '.docx', '.png', '.jpg', '.jpeg', '.svg', '.webp']) {
+  const quickConvertExts = [
+    '.pdf', '.ppt', '.pptx', '.doc', '.docx',
+    '.png', '.jpg', '.jpeg', '.svg', '.webp',
+    '.mp3', '.wav', '.flac', '.aac', '.ogg', '.wma', '.m4a', '.opus',
+  ];
+  for (const ext of quickConvertExts) {
     const baseKey = `HKCU\\Software\\Classes\\SystemFileAssociations\\${ext}\\shell\\ToolCEOConvert`;
     const cmdKey = `${baseKey}\\command`;
     await runReg(['add', baseKey, '/ve', '/d', 'Convert with ToolCEO', '/f']);
@@ -1674,14 +1691,17 @@ function _isBackendProcessAlive() {
   return Boolean(backendProcess && !backendProcess.killed && backendProcess.exitCode === null);
 }
 
-function stopIncompatibleWindowsBackend() {
+async function stopIncompatibleWindowsBackend() {
   if (!IS_WIN) return false;
 
-  try {
-    const netstat = execFileSync('netstat', ['-ano', '-p', 'tcp'], {
-      encoding: 'utf8',
-      windowsHide: true,
+  const execFileAsync = (cmd, args) => new Promise((resolve) => {
+    execFile(cmd, args, { encoding: 'utf8', windowsHide: true, timeout: 4000 }, (err, stdout) => {
+      resolve(err ? '' : (stdout || ''));
     });
+  });
+
+  try {
+    const netstat = await execFileAsync('netstat', ['-ano', '-p', 'tcp']);
     const listeningPids = new Set();
 
     for (const line of netstat.split(/\r?\n/)) {
@@ -1692,17 +1712,11 @@ function stopIncompatibleWindowsBackend() {
     }
 
     for (const pid of listeningPids) {
-      const task = execFileSync('tasklist', ['/fi', `PID eq ${pid}`, '/fo', 'csv', '/nh'], {
-        encoding: 'utf8',
-        windowsHide: true,
-      });
+      const task = await execFileAsync('tasklist', ['/fi', `PID eq ${pid}`, '/fo', 'csv', '/nh']);
       if (!/"main_backend\.exe"/i.test(task)) continue;
 
       console.warn(`[backend] Replacing incompatible ToolCEO backend on port ${BACKEND_PORT} (pid ${pid}).`);
-      execFileSync('taskkill', ['/pid', pid, '/f', '/t'], {
-        stdio: 'ignore',
-        windowsHide: true,
-      });
+      await execFileAsync('taskkill', ['/pid', pid, '/f', '/t']);
       return true;
     }
   } catch (err) {
@@ -1754,13 +1768,13 @@ function startBackend() {
   });
 
   _backendStartPromise = checkAlreadyRunning()
-    .then((alreadyUp) => {
+    .then(async (alreadyUp) => {
       if (alreadyUp) {
         console.log(`[backend] Backend already running on port ${BACKEND_PORT} — skipping spawn.`);
         startPhoneTransferHost();
         return true;
       }
-      const replaced = stopIncompatibleWindowsBackend();
+      const replaced = await stopIncompatibleWindowsBackend();
       if (replaced) {
         // Give Windows a moment to release the old listener before binding the
         // same port with the current packaged backend.
@@ -1993,7 +2007,7 @@ async function downloadPhoneTransferFeature() {
   const task = { req: null, res: null, output: null, cancelled: false, progress: { received: 0, total: 0, percent: 0 } };
   phoneTransferDownload = task;
   try {
-    const { res, req } = await _httpsGetFollow(PHONE_TRANSFER_DOWNLOAD_URL, { 'User-Agent': 'ToolCEO/2.0.2' });
+    const { res, req } = await _httpsGetFollow(PHONE_TRANSFER_DOWNLOAD_URL, { 'User-Agent': `ToolCEO/${app.getVersion()}` });
     task.req = req;
     task.res = res;
     if (task.cancelled) throw new Error('Download cancelled.');
@@ -2282,8 +2296,8 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      // Keep the native window hidden until the loading screen has rendered.
-      paintWhenInitiallyHidden: false,
+      // Paint while hidden so ready-to-show fires immediately without waiting for all modules
+      paintWhenInitiallyHidden: true,
     },
   });
 
@@ -2324,12 +2338,16 @@ function createWindow() {
     mainWindow.webContents.session.clearCache();
   }
 
-  mainWindow.webContents.once('did-finish-load', () => {
-    // Reveal only after the inline loading screen has been painted, avoiding
-    // a blank native frame during Electron startup.
-    if (mainWindow && !mainWindow.isDestroyed()) {
+  const revealMainWindow = () => {
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible()) {
       mainWindow.show();
     }
+  };
+
+  mainWindow.once('ready-to-show', revealMainWindow);
+
+  mainWindow.webContents.once('did-finish-load', () => {
+    revealMainWindow();
 
     // A .tceo file was queued before the window was ready — send it now.
     if (_pendingVaultFile) {
@@ -4178,8 +4196,10 @@ function _startReconnectMonitor(moduleId, downloadUrl) {
 
 // ─── APP READY ────────────────────────────────────────────────────────────────
 
-app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
-app.commandLine.appendSwitch('disable-http-cache');
+if (!app.isPackaged) {
+  app.commandLine.appendSwitch('disable-gpu-shader-disk-cache');
+  app.commandLine.appendSwitch('disable-http-cache');
+}
 
 app.whenReady().then(async () => {
   try { require('qrcode'); } catch (_) {}
@@ -5441,7 +5461,7 @@ app.whenReady().then(async () => {
       return { ok: true };
     } catch (err) {
       _autoStartDownloadOnAvailable = false;
-      const msg = err?.message || 'Unable to check for updates.';
+      const msg = _formatUpdaterError(err, 'Unable to check for updates.');
       _sendUpdaterEvent({ status: 'error', error: msg });
       return { ok: false, error: msg };
     }
@@ -5684,9 +5704,12 @@ app.whenReady().then(async () => {
     queueQuickConvertFiles(_pendingQuickConvertFiles);
   } else {
     createWindow();
-    startBackend();
-    ensureVaultIcons();           // fire-and-forget — no await
-    registerFileAssociation();    // fire-and-forget
+    // Let the main window paint and appear first before spawning Python backend or running registry/icon sync
+    setTimeout(() => { startBackend(); }, 150);
+    setTimeout(() => {
+      ensureVaultIcons();
+      registerFileAssociation();
+    }, 4000);
   }
 
   app.on('activate', () => {
