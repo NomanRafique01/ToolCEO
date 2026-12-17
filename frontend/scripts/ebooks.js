@@ -13,6 +13,7 @@ import { setBreadcrumb }          from './navigation.js';
 import { setActiveTool, onToolChange } from './toolstate.js';
 import { getLockedModuleId } from './modulelock.js';
 import { isFavourite as _isFavourite } from './favourites.js';
+import { smoothScrollTo } from './smoothScroll.js';
 
 // Sync card selection highlight in the explore-section grid whenever active tool changes
 onToolChange((tool) => {
@@ -867,7 +868,7 @@ function formatCardHTML(item) {
 
 function _scrollToDropZone() {
   const mc = document.getElementById('main-content');
-  if (mc) mc.scrollTo({ top: 0, behavior: 'smooth' });
+  if (mc) smoothScrollTo(mc, 0, 220);
 }
 
 // ─── SUB-PANEL: conversions for one ebook format ──────────────────────────────

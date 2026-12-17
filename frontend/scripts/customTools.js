@@ -6,6 +6,7 @@
 import { setBreadcrumb } from './navigation.js';
 import { setActiveTool } from './toolstate.js';
 import { isFavourite } from './favourites.js';
+import { smoothScrollTo } from './smoothScroll.js';
 
 let _navigateToModule = null;
 let _lastActivateNav = null;
@@ -113,7 +114,7 @@ export function renderCustomTools(container, activateNav) {
       card.classList.add('selected');
       setActiveTool(tool);
       const mainContent = document.getElementById('main-content');
-      if (mainContent) mainContent.scrollTo({ top: 0, behavior: 'smooth' });
+      if (mainContent) smoothScrollTo(mainContent, 0, 220);
     };
 
     card.addEventListener('click', (event) => {

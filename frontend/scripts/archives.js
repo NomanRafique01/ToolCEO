@@ -10,6 +10,7 @@ import { setActiveTool, getActiveTool, onToolChange } from './toolstate.js';
 import { getLockedModuleId } from './modulelock.js';
 import { ARCHIVE_CONVERT_IDS } from '../tools/archives/archive_convert.js';
 import { handleArchiveFilesPicked } from '../tools/archives/archive_extract.js';
+import { smoothScrollTo } from './smoothScroll.js';
 
 // Sync card selection highlight in the explore-section grid whenever active tool changes
 onToolChange((tool) => {
@@ -456,21 +457,18 @@ function categoryCardHTML(category) {
 }
 
 function scrollToArchiveTools() {
-  setTimeout(() => {
+  requestAnimationFrame(() => {
     const mainContent = document.getElementById('main-content');
     const exploreSection = document.getElementById('explore-section');
     if (mainContent && exploreSection) {
-      mainContent.scrollTo({
-        top: Math.max(0, exploreSection.offsetTop - 16),
-        behavior: 'smooth',
-      });
+      smoothScrollTo(mainContent, Math.max(0, exploreSection.offsetTop - 16), 220);
     }
-  }, 60);
+  });
 }
 
 function scrollToDropZone() {
   const mainContent = document.getElementById('main-content');
-  if (mainContent) mainContent.scrollTo({ top: 0, behavior: 'smooth' });
+  if (mainContent) smoothScrollTo(mainContent, 0, 220);
 }
 
 function toolRecords(category) {

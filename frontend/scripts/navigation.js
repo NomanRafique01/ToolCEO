@@ -32,6 +32,7 @@ import { loadModuleStatuses }    from './modulelock.js';
 import { setZipExtractRouter }   from '../tools/shared/progress.js';
 import { getToolById }           from './searchEngine.js';
 import { closeWatermarkPreview } from '../tools/documents/pdf_tools/water_mark/water_mark.js';
+import { smoothScrollTo }        from './smoothScroll.js';
 
 // ── Category → renderer map ──────────────────────────────────────────────────
 // Add future categories here.  Value is a function(container) that fills it.
@@ -204,18 +205,16 @@ export function initNavigation() {
     }
 
     exploreSection.classList.remove('explore-swap-fade');
-    void exploreSection.offsetWidth;
-    exploreSection.classList.add('explore-swap-fade');
-
-    // ── Scroll explore section into view so the user sees the tools ──────
-    // #main-content is a fixed-position scroll container, so we must scroll it
-    // directly rather than using scrollIntoView (which doesn't cross fixed roots).
-    setTimeout(() => {
+    requestAnimationFrame(() => {
+      exploreSection.classList.add('explore-swap-fade');
+      // ── Scroll explore section into view immediately on next paint frame ──
+      // #main-content is a fixed-position scroll container, so we must scroll it
+      // directly rather than using scrollIntoView (which doesn't cross fixed roots).
       const mainContent = document.getElementById('main-content');
       if (mainContent) {
-        mainContent.scrollTo({ top: exploreSection.offsetTop - 16, behavior: 'smooth' });
+        smoothScrollTo(mainContent, Math.max(0, exploreSection.offsetTop - 16), 220);
       }
-    }, 60);
+    });
   }
 
   // ── Wire activateNav into archives and progress for ZIP extract shortcut ────
@@ -365,8 +364,9 @@ export function initNavigation() {
       }
 
       exploreSection.classList.remove('explore-swap-fade');
-      void exploreSection.offsetWidth;
-      exploreSection.classList.add('explore-swap-fade');
+      requestAnimationFrame(() => {
+        exploreSection.classList.add('explore-swap-fade');
+      });
     }
 
     // 5. Activate the tool in toolstate (this updates the hero dropzone)
