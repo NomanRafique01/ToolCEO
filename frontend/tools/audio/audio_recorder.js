@@ -43,6 +43,7 @@ let _onPanelRefresh = null;
 let _stopFinalized  = false;
 let _activeTogglePause = null;
 let _activeStopRec     = null;
+let _navigateOnStop    = false;
 
 function _esc(str) {
   return String(str)
@@ -175,6 +176,7 @@ function _showMiniWidget() {
     _updateMiniWidget();
   });
   pill.querySelector('#rec-mini-stop').addEventListener('click', () => {
+    _navigateOnStop = true;
     if (_activeStopRec) _activeStopRec();
     _removeMiniWidget();
   });
@@ -702,6 +704,12 @@ export function openAudioRecorderStudio(onBack) {
     _mediaRecorder = null;
     _state = _recordings.length ? 'ready' : 'idle';
     if (_onPanelRefresh) _onPanelRefresh();
+    if (_navigateOnStop && _recorderTool) {
+      _navigateOnStop = false;
+      if (!document.getElementById('audio-recorder-panel')) {
+        document.dispatchEvent(new CustomEvent('bg-job-switch', { detail: { tool: _recorderTool } }));
+      }
+    }
   };
 
   const stopRecording = () => {
@@ -758,6 +766,7 @@ export function openAudioRecorderStudio(onBack) {
     _chunks        = [];
     _elapsedMs     = 0;
     _stopFinalized = false;
+    _navigateOnStop = false;
 
     try {
       const constraints = {
