@@ -437,3 +437,103 @@
 .rec-item-save-btn:hover {
   filter: brightness(1.08);
 }
+
+/* ── In-App Floating Recorder Pill (when switched to another tool) ── */
+
+.rec-mini-pill {
+  position: fixed;
+  top: clamp(48px, 6.5vh, 66px);
+  right: clamp(14px, 1.8vw, 24px);
+  z-index: 950;
+  height: 48px;
+  padding: 0 10px 0 12px;
+  border-radius: 999px;
+  background: rgba(10, 31, 28, 0.96);
+  border: 1px solid color-mix(in srgb, var(--eb-color, #38BDF8) 45%, rgba(255, 255, 255, 0.14));
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.rec-mini-pill.is-dragging {
+  cursor: grabbing;
+}
+
+.rec-mini-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ef4444;
+  animation: recStudioPulse 1.2s ease-in-out infinite;
+  flex-shrink: 0;
+}
+
+.rec-mini-dot.is-paused {
+  background: #fbbf24;
+  animation: none;
+}
+
+.rec-mini-wave {
+  display: flex;
+  align-items: center;
+  gap: 2.5px;
+  height: 22px;
+}
+
+.rec-mini-bar {
+  width: 2.5px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--eb-color, #38BDF8);
+  transition: height 0.08s ease;
+}
+
+.rec-mini-wave.is-paused .rec-mini-bar {
+  background: #94a3b8;
+}
+
+.rec-mini-timer {
+  font-family: var(--font-mono, monospace);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #f8fafc;
+  letter-spacing: 0.03em;
+}
+
+.rec-mini-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.rec-mini-btn {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.rec-mini-btn:hover {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff;
+}
+
+.rec-mini-btn--stop {
+  border-color: rgba(239, 68, 68, 0.45);
+  background: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
+}
+
+.rec-mini-btn--stop:hover {
+  background: rgba(239, 68, 68, 0.34);
+  color: #ffffff;
+}
