@@ -29,16 +29,18 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 
 import jobs as job_store
 from job_executor import job_executor
 from tools.audio.engine import (
     SUPPORTED_AUDIO_FORMATS,
+    canonical_audio_format,
     cleanup_temp_files,
     convert_audio,
     extract_audio_peaks,
     get_audio_runtime_dir,
+    normalize_audio_for_preview,
     trim_audio,
     validate_formats,
 )
@@ -111,7 +113,7 @@ async def audio_convert(
 
     original_name = file.filename or "audio"
     stem, _, ext  = original_name.rpartition(".")
-    input_fmt     = ext.lower() if ext else ""
+    input_fmt     = canonical_audio_format(ext) if ext else ""
     target_fmt    = target_format.lower().lstrip(".")
 
     try:
@@ -201,7 +203,7 @@ async def audio_trim(
 
     original_name = file.filename or "audio.mp3"
     stem, _, ext  = original_name.rpartition(".")
-    input_fmt     = ext.lower() if ext else ""
+    input_fmt     = canonical_audio_format(ext) if ext else ""
 
     if input_fmt not in SUPPORTED_AUDIO_FORMATS:
         raise HTTPException(
@@ -248,7 +250,7 @@ async def audio_peaks(
     raw = await file.read()
     original_name = file.filename or "audio.mp3"
     _, _, ext     = original_name.rpartition(".")
-    input_fmt     = ext.lower() if ext else ""
+    input_fmt     = canonical_audio_format(ext) if ext else ""
 
     if input_fmt not in SUPPORTED_AUDIO_FORMATS:
         raise HTTPException(
@@ -268,6 +270,41 @@ async def audio_peaks(
     except Exception as exc:
         _log.exception("Audio peak extraction failed")
         raise HTTPException(status_code=500, detail=f"Peak extraction error: {exc}")
+    finally:
+        cleanup_temp_files(tmp_dir)
+
+
+@router.post(
+    "/preview",
+    summary="Decode an audio file into a browser-safe PCM WAV preview",
+)
+async def audio_preview(file: UploadFile = File(...)):
+    """Provide a normalized preview for codecs/WAV variants Web Audio rejects."""
+    raw = await file.read()
+    original_name = file.filename or "audio.wav"
+    _, _, ext = original_name.rpartition(".")
+    input_fmt = canonical_audio_format(ext)
+
+    if input_fmt not in SUPPORTED_AUDIO_FORMATS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unsupported audio format: '{input_fmt or 'unknown'}'",
+        )
+
+    runtime_root = get_audio_runtime_dir()
+    tmp_dir = Path(tempfile.mkdtemp(prefix="preview_", dir=runtime_root))
+    input_path = tmp_dir / f"input.{input_fmt}"
+    try:
+        input_path.write_bytes(raw)
+        preview_bytes = normalize_audio_for_preview(input_path)
+        return Response(
+            content=preview_bytes,
+            media_type="audio/wav",
+            headers={"Content-Disposition": 'inline; filename="preview.wav"'},
+        )
+    except Exception as exc:
+        _log.exception("Audio preview decode failed")
+        raise HTTPException(status_code=500, detail=f"Preview decode error: {exc}")
     finally:
         cleanup_temp_files(tmp_dir)
 
@@ -359,7 +396,7 @@ async def audio_trim_parts(
 
     original_name = file.filename or "audio.mp3"
     stem, _, ext  = original_name.rpartition(".")
-    input_fmt     = ext.lower() if ext else ""
+    input_fmt     = canonical_audio_format(ext) if ext else ""
 
     if input_fmt not in SUPPORTED_AUDIO_FORMATS:
         raise HTTPException(
@@ -424,7 +461,7 @@ async def audio_save_recording(
 
     original_name = file.filename or "recording.webm"
     stem, _, ext  = original_name.rpartition(".")
-    input_fmt     = (ext.lower() if ext else "webm")
+    input_fmt     = canonical_audio_format(ext) if ext else "webm"
     if input_fmt not in (SUPPORTED_AUDIO_FORMATS | {"webm"}):
         raise HTTPException(
             status_code=422,

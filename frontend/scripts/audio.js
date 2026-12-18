@@ -171,12 +171,12 @@ const AUDIO_UTILITY_TOOLS = [
     id: 'audio-trim',
     label: 'Audio Trimmer',
     desc: 'Trim audio or split into multiple parts',
-    ext: '.mp3,.wav,.flac,.aac,.ogg,.m4a,.opus,.wma',
+    ext: '.mp3,.wav,.vwav,.flac,.aac,.ogg,.m4a,.opus,.wma',
     color: '#F87171',
     bg: 'rgba(248,113,113,0.15)',
     tag: 'Utility',
     mainText: 'Drop any audio file to Trim',
-    subText: 'Supports MP3, WAV, FLAC, AAC, OGG, M4A, OPUS, and WMA',
+    subText: 'Supports MP3, WAV/VWAV, FLAC, AAC, OGG, M4A, OPUS, and WMA',
     icon: `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
       <circle cx="6" cy="6" r="3"/>
       <circle cx="6" cy="18" r="3"/>
