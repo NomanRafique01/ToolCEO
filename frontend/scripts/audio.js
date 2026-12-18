@@ -186,6 +186,21 @@ const AUDIO_UTILITY_TOOLS = [
     </svg>`,
   },
   {
+    id: 'audio-compressor',
+    label: 'Audio Compressor',
+    desc: 'Reduce audio size across every supported format',
+    ext: '.mp3,.wav,.vwav,.flac,.aac,.ogg,.m4a,.opus,.wma',
+    color: '#FBBF24',
+    bg: 'rgba(251,191,36,0.15)',
+    tag: 'Utility',
+    mainText: 'Drop any audio file to Compress',
+    subText: 'Supports MP3, WAV/VWAV, FLAC, AAC, OGG, M4A, OPUS, and WMA',
+    icon: `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M5 5v4M3 7h4M19 5v4M17 7h4M5 19v-4M3 17h4M19 19v-4M17 17h4"/>
+      <path d="M7 12h2l1.5-3 3 6 1.5-3H17"/>
+    </svg>`,
+  },
+  {
     id: 'audio-record',
     label: 'Audio Recorder',
     desc: 'Record microphone in-app or in background',

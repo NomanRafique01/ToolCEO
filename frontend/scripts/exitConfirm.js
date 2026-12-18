@@ -59,7 +59,7 @@ function _dropZoneHasLoadedFiles() {
   return !!zone.querySelector(
     '.dz-queue-toolbar, .dz-merge-thumb-strip, .dz-merge-arc-strip,' +
     '.dz-pdf-thumb-wrap, .dz-compress-thumb-wrap, .dz-encrypt-thumb-wrap,' +
-    '.dz-ebook-thumb-wrap, .dz-docx-thumb-wrap, .dz-pptx-thumb-wrap,' +
+    '.dz-ebook-thumb-wrap, .dz-audio-compress-thumb-wrap, .dz-docx-thumb-wrap, .dz-pptx-thumb-wrap,' +
     '.dz-xlsx-thumb-wrap, .dz-txt-thumb-wrap, .dz-odt-thumb-wrap, .dz-csv-thumb-wrap,' +
     '.dz-img-preview-wrap, .dz-jpg-thumb-strip, .dz-png-thumb-strip,' +
     '.dz-webp-thumb-strip, .dz-svg-thumb-strip, .dz-archive-thumb-strip,' +
