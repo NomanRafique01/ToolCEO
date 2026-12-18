@@ -315,7 +315,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openPath:            (filePath) => ipcRenderer.invoke('shell:openPath', filePath),
   openExternal:        (url)      => ipcRenderer.invoke('shell:openExternal', url),
   getFileIcon:         (filePath) => ipcRenderer.invoke('shell:getFileIcon', filePath),
-  selectDirectory:     (options) => ipcRenderer.invoke('select-directory-dialog', options),
+  selectDirectory:          (options) => ipcRenderer.invoke('select-directory-dialog', options),
+  guestExtractMedia:        (url)     => ipcRenderer.invoke('downloader:guest-extract', url),
 
   // ── Long Screen Shot status events ──────────────────────────────────────────
   onLongScreenshotStatus: (cb) => {
