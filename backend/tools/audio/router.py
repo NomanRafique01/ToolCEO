@@ -409,3 +409,50 @@ async def audio_trim_parts(
     )
 
     return JSONResponse({"job_id": job.id}, status_code=202)
+
+
+@router.post(
+    "/save-recording",
+    summary="Convert a browser-recorded audio stream (WebM/WAV) into the chosen output format",
+)
+async def audio_save_recording(
+    file:            UploadFile    = File(...),
+    target_format:   str           = Form("mp3"),
+    output_filename: Optional[str] = Form(None),
+):
+    raw = await file.read()
+
+    original_name = file.filename or "recording.webm"
+    stem, _, ext  = original_name.rpartition(".")
+    input_fmt     = (ext.lower() if ext else "webm")
+    if input_fmt not in (SUPPORTED_AUDIO_FORMATS | {"webm"}):
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unsupported recording format: '{input_fmt}'",
+        )
+
+    target_fmt = target_format.lower().lstrip(".")
+    if target_fmt not in SUPPORTED_AUDIO_FORMATS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unsupported target audio format: '{target_fmt}'",
+        )
+
+    out_stem = (output_filename or "").strip()
+    if out_stem:
+        out_stem = out_stem.rpartition(".")[0] or out_stem
+    else:
+        out_stem = stem or "recording"
+
+    out_name = f"{out_stem}.{target_fmt}"
+    job = job_store.create_job()
+    _pool.submit(
+        _run_job,
+        job.id,
+        raw,
+        input_fmt,
+        target_fmt,
+        out_name,
+    )
+
+    return JSONResponse({"job_id": job.id}, status_code=202)
