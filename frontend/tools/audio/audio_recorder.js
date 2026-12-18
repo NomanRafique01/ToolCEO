@@ -125,66 +125,50 @@ function _showMiniWidget() {
     _updateMiniWidget();
     return;
   }
+
+  const searchArea = document.querySelector('.topbar-search-area');
+  const searchWrap = document.getElementById('header-search-wrap');
+  const host = searchArea || document.body;
+
   const color = _recorderTool?.color || '#38BDF8';
   pill = document.createElement('div');
   pill.id = 'rec-mini-pill';
   pill.className = 'rec-mini-pill';
   pill.style.setProperty('--eb-color', color);
   pill.innerHTML = `
-    <span class="rec-mini-dot"></span>
-    <div class="rec-mini-wave" aria-hidden="true">
-      <span class="rec-mini-bar"></span>
-      <span class="rec-mini-bar"></span>
-      <span class="rec-mini-bar"></span>
-      <span class="rec-mini-bar"></span>
-      <span class="rec-mini-bar"></span>
-      <span class="rec-mini-bar"></span>
-      <span class="rec-mini-bar"></span>
-      <span class="rec-mini-bar"></span>
+    <div class="rec-mini-left">
+      <span class="rec-mini-dot"></span>
+      <span class="rec-mini-timer">${_fmtShort(_elapsedMs / 1000)}</span>
+      <div class="rec-mini-wave" aria-hidden="true">
+        <span class="rec-mini-bar"></span>
+        <span class="rec-mini-bar"></span>
+        <span class="rec-mini-bar"></span>
+        <span class="rec-mini-bar"></span>
+        <span class="rec-mini-bar"></span>
+        <span class="rec-mini-bar"></span>
+        <span class="rec-mini-bar"></span>
+        <span class="rec-mini-bar"></span>
+      </div>
     </div>
-    <span class="rec-mini-timer">${_fmtShort(_elapsedMs / 1000)}</span>
     <div class="rec-mini-actions">
       <button type="button" class="rec-mini-btn" id="rec-mini-pause" title="Pause"></button>
       <button type="button" class="rec-mini-btn rec-mini-btn--stop" id="rec-mini-stop" title="Stop Recording">
-        <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor"><rect x="3" y="3" width="10" height="10" rx="1.5"/></svg>
+        <svg width="9" height="9" viewBox="0 0 16 16" fill="currentColor"><rect x="3" y="3" width="10" height="10" rx="1.5"/></svg>
       </button>
       <button type="button" class="rec-mini-btn" id="rec-mini-open" title="Open Audio Recorder">
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>
           <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
         </svg>
       </button>
     </div>
   `;
-  document.body.appendChild(pill);
 
-  // Draggable inside app window
-  let drag = null;
-  pill.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('button')) return;
-    const rect = pill.getBoundingClientRect();
-    drag = { dx: e.clientX - rect.left, dy: e.clientY - rect.top };
-    pill.classList.add('is-dragging');
-    pill.setPointerCapture(e.pointerId);
-  });
-  pill.addEventListener('pointermove', (e) => {
-    if (!drag) return;
-    const maxX = window.innerWidth - pill.offsetWidth - 8;
-    const maxY = window.innerHeight - pill.offsetHeight - 8;
-    const x = Math.max(8, Math.min(maxX, e.clientX - drag.dx));
-    const y = Math.max(40, Math.min(maxY, e.clientY - drag.dy));
-    pill.style.left = `${x}px`;
-    pill.style.top  = `${y}px`;
-    pill.style.right = 'auto';
-  });
-  const endDrag = (e) => {
-    if (!drag) return;
-    drag = null;
-    pill.classList.remove('is-dragging');
-    try { pill.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
-  };
-  pill.addEventListener('pointerup', endDrag);
-  pill.addEventListener('pointercancel', endDrag);
+  if (searchArea && searchWrap) {
+    searchArea.insertBefore(pill, searchWrap);
+  } else {
+    host.appendChild(pill);
+  }
 
   pill.querySelector('#rec-mini-pause').addEventListener('click', () => {
     if (_activeTogglePause) _activeTogglePause();
