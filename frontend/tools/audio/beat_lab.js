@@ -356,9 +356,9 @@ function _buildImpulseResponse(ctx, sizePct, decayPct, dampingPct) {
   return buf;
 }
 
-function _ensureDspChain(ctx) {
-  if (_dsp && _dsp.ctx === ctx) return _dsp;
-  _destroyDspChain();
+function _ensureDspChain(ctx, { manageGlobal = true } = {}) {
+  if (manageGlobal && _dsp && _dsp.ctx === ctx) return _dsp;
+  if (manageGlobal) _destroyDspChain();
 
   const input     = ctx.createGain();
   const dryDirect = ctx.createGain();
@@ -467,7 +467,7 @@ function _ensureDspChain(ctx) {
   outGain.connect(limiter);
   limiter.connect(ctx.destination);
 
-  _dsp = {
+  const chain = {
     ctx, input, dryDirect, fxInput,
     eqSub, eqBass, eqLowMid, eqMid, eqHighMid, eqTreble,
     lofiHp, lofiLp, phaserLfo, phaserDepth,
@@ -478,91 +478,101 @@ function _ensureDspChain(ctx) {
     reverbDry, reverbWet, convolver,
     outGain, limiter,
   };
-  return _dsp;
+  if (manageGlobal) _dsp = chain;
+  return chain;
 }
 
-function _updateDspParams() {
-  if (!_audioCtx) return;
-  const d = _ensureDspChain(_audioCtx);
-  const now = _audioCtx.currentTime;
+function _applyDspParams(ctx, d, state, abMode, activeSource, irKeyRef, updatePlatter = false) {
+  const now = ctx.currentTime;
   const t = 0.02;
-  const isProc = _abMode === 'processed';
-  const byp = _state.bypass || {};
+  const isProc = abMode === 'processed';
+  const byp = state.bypass || {};
 
   d.dryDirect.gain.setTargetAtTime(isProc ? 0 : 1, now, t);
   d.fxInput.gain.setTargetAtTime(isProc ? 1 : 0, now, t);
 
   // Live playbackRate & pitch detune on currently playing source
-  if (_activeSource) {
+  if (activeSource) {
     const useTime = isProc && !byp.time;
-    const speed = useTime ? Math.max(0.5, Math.min(2.0, Number(_state.speed) || 1.0)) : 1.0;
-    const pitch = useTime ? Math.max(-12, Math.min(12, Number(_state.pitch) || 0)) : 0;
-    _activeSource.playbackRate.setTargetAtTime(speed, now, t);
-    if (_activeSource.detune) {
-      _activeSource.detune.setTargetAtTime(pitch * 100, now, t);
+    const speed = useTime ? Math.max(0.5, Math.min(2.0, Number(state.speed) || 1.0)) : 1.0;
+    const pitch = useTime ? Math.max(-12, Math.min(12, Number(state.pitch) || 0)) : 0;
+    activeSource.playbackRate.setTargetAtTime(speed, now, t);
+    if (activeSource.detune) {
+      activeSource.detune.setTargetAtTime(pitch * 100, now, t);
     }
-    const platter = document.getElementById('bl-disc-platter');
-    if (platter) platter.style.animationDuration = `${(11 / speed).toFixed(2)}s`;
+    if (updatePlatter) {
+      const platter = document.getElementById('bl-disc-platter');
+      if (platter) platter.style.animationDuration = `${(11 / speed).toFixed(2)}s`;
+    }
   }
 
   // EQ
   const useEq = isProc && !byp.eq;
-  d.eqSub.gain.setTargetAtTime(useEq ? _state.subBass : 0, now, t);
-  d.eqBass.gain.setTargetAtTime(useEq ? _state.bass : 0, now, t);
-  d.eqLowMid.gain.setTargetAtTime(useEq ? _state.lowMid : 0, now, t);
-  d.eqMid.gain.setTargetAtTime(useEq ? _state.mid : 0, now, t);
-  d.eqHighMid.gain.setTargetAtTime(useEq ? _state.highMid : 0, now, t);
-  d.eqTreble.gain.setTargetAtTime(useEq ? _state.treble : 0, now, t);
+  d.eqSub.gain.setTargetAtTime(useEq ? state.subBass : 0, now, t);
+  d.eqBass.gain.setTargetAtTime(useEq ? state.bass : 0, now, t);
+  d.eqLowMid.gain.setTargetAtTime(useEq ? state.lowMid : 0, now, t);
+  d.eqMid.gain.setTargetAtTime(useEq ? state.mid : 0, now, t);
+  d.eqHighMid.gain.setTargetAtTime(useEq ? state.highMid : 0, now, t);
+  d.eqTreble.gain.setTargetAtTime(useEq ? state.treble : 0, now, t);
 
   // Vibe
   const useVibe = isProc && !byp.vibe;
-  const lofi = useVibe ? _state.lofi : 0;
+  const lofi = useVibe ? state.lofi : 0;
   d.lofiHp.frequency.setTargetAtTime(lofi > 0.5 ? 110 + lofi * 2.4 : 20, now, t);
   d.lofiLp.frequency.setTargetAtTime(lofi > 0.5 ? Math.max(900, 14000 - lofi * 100) : 20000, now, t);
 
-  const ph = useVibe ? _state.phaser : 0;
+  const ph = useVibe ? state.phaser : 0;
   d.phaserLfo.frequency.setTargetAtTime(0.3 + (ph / 100) * 1.5, now, t);
   d.phaserDepth.gain.setTargetAtTime(ph > 0.5 ? (ph / 100) * 900 : 0, now, t);
 
-  const fl = useVibe ? _state.flanger : 0;
+  const fl = useVibe ? state.flanger : 0;
   d.flangerWet.gain.setTargetAtTime(fl > 0.5 ? (fl / 100) * 0.55 : 0, now, t);
   d.flangerLfo.frequency.setTargetAtTime(0.2 + (fl / 100) * 1.6, now, t);
   d.flangerDepth.gain.setTargetAtTime(fl > 0.5 ? (fl / 100) * 0.004 : 0, now, t);
 
-  const tr = useVibe ? _state.tremolo : 0;
+  const tr = useVibe ? state.tremolo : 0;
   d.tremoloLfo.frequency.setTargetAtTime(2.5 + (tr / 100) * 8.5, now, t);
   d.tremoloDepth.gain.setTargetAtTime(tr > 0.5 ? (tr / 100) * 0.45 : 0, now, t);
 
   // Space
   const useSpace = isProc && !byp.space;
-  const ch = useSpace ? _state.chorusDepth : 0;
+  const ch = useSpace ? state.chorusDepth : 0;
   d.chorusWet.gain.setTargetAtTime(ch > 0.5 ? (ch / 100) * 0.5 : 0, now, t);
   d.chorusDepth.gain.setTargetAtTime(ch > 0.5 ? (ch / 100) * 0.008 : 0, now, t);
 
-  const p8d = useSpace ? _state.pan8d : 0;
+  const p8d = useSpace ? state.pan8d : 0;
   d.panLfo.frequency.setTargetAtTime(0.08 + (p8d / 100) * 0.72, now, t);
   d.panDepth.gain.setTargetAtTime(p8d > 0.5 ? Math.min(0.95, 0.25 + (p8d / 100) * 0.7) : 0, now, t);
 
   // Reverb
   const useRev = isProc && !byp.reverb;
-  const wet = useRev ? (_state.reverbWet / 100) : 0;
-  const irKey = `${Math.round(_state.reverbSize)}:${Math.round(_state.reverbDecay)}:${Math.round(_state.reverbDamping)}`;
-  if (wet > 0.005 && irKey !== _lastIrKey) {
-    _lastIrKey = irKey;
-    d.convolver.buffer = _buildImpulseResponse(_audioCtx, _state.reverbSize, _state.reverbDecay, _state.reverbDamping);
+  const wet = useRev ? (state.reverbWet / 100) : 0;
+  const irKey = `${Math.round(state.reverbSize)}:${Math.round(state.reverbDecay)}:${Math.round(state.reverbDamping)}`;
+  if (wet > 0.005 && irKey !== irKeyRef.key) {
+    irKeyRef.key = irKey;
+    d.convolver.buffer = _buildImpulseResponse(ctx, state.reverbSize, state.reverbDecay, state.reverbDamping);
   }
   d.reverbDry.gain.setTargetAtTime(1 - wet * 0.35, now, t);
   d.reverbWet.gain.setTargetAtTime(wet * 0.9, now, t);
 
   // Output
   const useOut = isProc && !byp.output;
-  const volDb = useOut ? _state.volume : 0;
+  const volDb = useOut ? state.volume : 0;
   d.outGain.gain.setTargetAtTime(Math.pow(10, volDb / 20), now, t);
-  const limOn = (useOut && _state.limiter) || (useEq && (_state.bass > 0.5 || _state.subBass > 0.5));
+  const limOn = (useOut && state.limiter) || (useEq && (state.bass > 0.5 || state.subBass > 0.5));
   d.limiter.ratio.setTargetAtTime(limOn ? 12 : 1, now, t);
 }
 
-function _audioBufferToWavFile(buffer, filename) {
+function _updateDspParams() {
+  if (!_audioCtx) return;
+  const d = _ensureDspChain(_audioCtx);
+  const irRef = { key: _lastIrKey };
+  _applyDspParams(_audioCtx, d, _state, _abMode, _activeSource, irRef, true);
+  _lastIrKey = irRef.key;
+}
+
+/** Encode an AudioBuffer to a WAV File in non-blocking chunks so the UI never freezes. */
+async function _audioBufferToWavFile(buffer, filename, { onProgress, isCancelled } = {}) {
   const channels = Math.max(1, Math.min(2, buffer.numberOfChannels || 1));
   const frames = buffer.length;
   const bytesPerSample = 2;
@@ -587,82 +597,86 @@ function _audioBufferToWavFile(buffer, filename) {
   writeAscii(36, 'data');
   view.setUint32(40, dataSize, true);
 
+  const channelData = [];
+  for (let ch = 0; ch < channels; ch++) {
+    channelData.push(buffer.getChannelData(ch));
+  }
+
+  const CHUNK_FRAMES = 65536;
   let offset = 44;
-  for (let frame = 0; frame < frames; frame++) {
-    for (let channel = 0; channel < channels; channel++) {
-      const sample = Math.max(-1, Math.min(1, buffer.getChannelData(channel)[frame] || 0));
-      view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
-      offset += 2;
+  for (let start = 0; start < frames; start += CHUNK_FRAMES) {
+    if (isCancelled?.()) return null;
+    const end = Math.min(frames, start + CHUNK_FRAMES);
+    for (let frame = start; frame < end; frame++) {
+      for (let channel = 0; channel < channels; channel++) {
+        const sample = Math.max(-1, Math.min(1, channelData[channel][frame] || 0));
+        view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+        offset += 2;
+      }
+    }
+    onProgress?.(end / frames);
+    if (end < frames) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
     }
   }
 
+  if (isCancelled?.()) return null;
   return new File([view.buffer], filename, { type: 'audio/wav' });
 }
 
-async function _renderProcessedWav(startSec, endSec) {
-  if (!_origBuffer) throw new Error('The source audio is no longer available.');
+async function _renderProcessedWav(snapshot, startSec, endSec, { onProgress, isCancelled } = {}) {
+  const { origBuffer, sampleRate, state, baseName, liveIr } = snapshot;
+  if (!origBuffer) throw new Error('The source audio is no longer available.');
 
   const OfflineContext = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   if (!OfflineContext) throw new Error('Offline audio rendering is not supported by this device.');
 
   const start = Math.max(0, Number(startSec) || 0);
   const sourceDuration = Math.max(0.05, Math.min(
-    _origBuffer.duration - start,
-    (Number(endSec) || _origBuffer.duration) - start,
+    origBuffer.duration - start,
+    (Number(endSec) || origBuffer.duration) - start,
   ));
-  const byp = _state.bypass || {};
+  const byp = state.bypass || {};
   const useTime = !byp.time;
-  const speed = useTime ? Math.max(0.5, Math.min(2.0, Number(_state.speed) || 1.0)) : 1.0;
-  const pitch = useTime ? Math.max(-12, Math.min(12, Number(_state.pitch) || 0)) : 0;
+  const speed = useTime ? Math.max(0.5, Math.min(2.0, Number(state.speed) || 1.0)) : 1.0;
+  const pitch = useTime ? Math.max(-12, Math.min(12, Number(state.pitch) || 0)) : 0;
   const pitchFactor = Math.pow(2, pitch / 12);
   const effectiveRate = Math.max(0.125, speed * pitchFactor);
-  const wet = !byp.reverb ? Math.max(0, Math.min(100, Number(_state.reverbWet) || 0)) : 0;
+  const wet = !byp.reverb ? Math.max(0, Math.min(100, Number(state.reverbWet) || 0)) : 0;
   const reverbTail = wet > 0.005
-    ? Math.min(4.0, 0.25 + (Number(_state.reverbSize) / 100) * 2.2 + (Number(_state.reverbDecay) / 100) * 1.5)
+    ? Math.min(4.0, 0.25 + (Number(state.reverbSize) / 100) * 2.2 + (Number(state.reverbDecay) / 100) * 1.5)
     : 0;
   const renderDuration = sourceDuration / effectiveRate + reverbTail;
-  const sampleRate = _audioCtx?.sampleRate || _origBuffer.sampleRate || 44100;
-  const frameCount = Math.max(1, Math.ceil(renderDuration * sampleRate));
-  const offlineCtx = new OfflineContext(2, frameCount, sampleRate);
-  const previousCtx = _audioCtx;
-  const previousDsp = _dsp;
-  const previousSource = _activeSource;
-  const previousAbMode = _abMode;
-  const previousIrKey = _lastIrKey;
+  const targetRate = sampleRate || origBuffer.sampleRate || 44100;
+  const frameCount = Math.max(1, Math.ceil(renderDuration * targetRate));
+  const offlineCtx = new OfflineContext(2, frameCount, targetRate);
 
-  try {
-    _audioCtx = offlineCtx;
-    _dsp = null;
-    _abMode = 'processed';
-    const dsp = _ensureDspChain(offlineCtx);
-    const source = offlineCtx.createBufferSource();
-    source.buffer = _origBuffer;
-    source.connect(dsp.input);
-    _activeSource = source;
-    const irKey = `${Math.round(_state.reverbSize)}:${Math.round(_state.reverbDecay)}:${Math.round(_state.reverbDamping)}`;
-    const liveIr = previousDsp?.convolver?.buffer;
-    if (wet > 0.005 && liveIr) {
-      const offlineIr = offlineCtx.createBuffer(liveIr.numberOfChannels, liveIr.length, liveIr.sampleRate);
-      for (let channel = 0; channel < liveIr.numberOfChannels; channel++) {
-        offlineIr.copyToChannel(liveIr.getChannelData(channel), channel);
-      }
-      dsp.convolver.buffer = offlineIr;
-      _lastIrKey = irKey;
-    } else {
-      _lastIrKey = '';
+  const dsp = _ensureDspChain(offlineCtx, { manageGlobal: false });
+  const source = offlineCtx.createBufferSource();
+  source.buffer = origBuffer;
+  source.connect(dsp.input);
+
+  const irKey = `${Math.round(state.reverbSize)}:${Math.round(state.reverbDecay)}:${Math.round(state.reverbDamping)}`;
+  const irRef = { key: '' };
+  if (wet > 0.005 && liveIr) {
+    const offlineIr = offlineCtx.createBuffer(liveIr.numberOfChannels, liveIr.length, liveIr.sampleRate);
+    for (let channel = 0; channel < liveIr.numberOfChannels; channel++) {
+      offlineIr.copyToChannel(liveIr.getChannelData(channel), channel);
     }
-    _updateDspParams();
-    source.start(0, start, sourceDuration);
-    const rendered = await offlineCtx.startRendering();
-    return _audioBufferToWavFile(rendered, `${_blBaseName || 'beatlab'}_processed.wav`);
-  } finally {
-    _activeSource = previousSource;
-    _abMode = previousAbMode;
-    if (_dsp) _destroyDspChain();
-    _audioCtx = previousCtx;
-    _dsp = previousDsp;
-    _lastIrKey = previousIrKey;
+    dsp.convolver.buffer = offlineIr;
+    irRef.key = irKey;
   }
+
+  _applyDspParams(offlineCtx, dsp, state, 'processed', source, irRef, false);
+  source.start(0, start, sourceDuration);
+
+  const rendered = await offlineCtx.startRendering();
+  if (isCancelled?.()) return null;
+
+  return _audioBufferToWavFile(rendered, `${baseName || 'beatlab'}_processed.wav`, {
+    onProgress,
+    isCancelled,
+  });
 }
 
 function _getEffectivePlaybackSpeed() {
@@ -683,7 +697,13 @@ function _syncDurationLabels(panel) {
   }
 }
 
+let _formatDropdownCleanup = null;
+
 export function removeBeatLabPanel() {
+  if (_formatDropdownCleanup) {
+    _formatDropdownCleanup();
+    _formatDropdownCleanup = null;
+  }
   _destroyDspChain();
   _activeSource = null;
   if (_waveCtrl) {
@@ -1005,19 +1025,31 @@ function _showBeatLabPanel(file, color) {
                  type="text" placeholder="Output filename"
                  maxlength="120" spellcheck="false"/>
         </label>
-        <label class="bl-export-field">
+        <div class="bl-export-field">
           <span>Format</span>
-          <select class="bl-format-select" id="bl-format-select" aria-label="Export format">
-            <option value="mp3">MP3</option>
-            <option value="wav">WAV</option>
-            <option value="flac">FLAC</option>
-            <option value="aac">AAC</option>
-            <option value="ogg">OGG</option>
-            <option value="m4a">M4A</option>
-            <option value="opus">OPUS</option>
-            <option value="wma">WMA</option>
-          </select>
-        </label>
+          <div class="bl-format-dropdown" id="bl-format-dropdown">
+            <input type="hidden" id="bl-format-select" value="mp3"/>
+            <button type="button" class="bl-format-trigger" id="bl-format-trigger"
+                    aria-haspopup="listbox" aria-expanded="false" aria-label="Export format">
+              <span class="bl-format-trigger-label">MP3</span>
+              <svg class="bl-format-chevron" width="12" height="12" viewBox="0 0 16 16" fill="none"
+                   stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M4 6l4 4 4-4"/>
+              </svg>
+            </button>
+            <div class="bl-format-menu" id="bl-format-menu" role="listbox" aria-label="Export format options">
+              ${['mp3', 'wav', 'flac', 'aac', 'ogg', 'm4a', 'opus', 'wma'].map((fmt) => `
+                <button type="button" class="bl-format-option${fmt === 'mp3' ? ' is-selected' : ''}"
+                        role="option" data-value="${fmt}" aria-selected="${fmt === 'mp3' ? 'true' : 'false'}">
+                  <span>${fmt.toUpperCase()}</span>
+                  <svg class="bl-format-check" width="12" height="12" viewBox="0 0 16 16" fill="none"
+                       stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3.5 8.5l3 3 6-6"/>
+                  </svg>
+                </button>`).join('')}
+            </div>
+          </div>
+        </div>
         <button class="eb-submit-btn bl-export-btn" id="bl-export-btn">Export</button>
       </div>
     </section>`;
@@ -1078,9 +1110,61 @@ function _showBeatLabPanel(file, color) {
   if (filenameInput && _blBaseName) {
     filenameInput.value = `${_blBaseName}_beatlab`;
   }
-  const fmtSelect = panel.querySelector('#bl-format-select');
-  if (fmtSelect && ['mp3', 'wav', 'flac', 'opus'].includes(_blExt)) {
-    fmtSelect.value = _blExt;
+  const fmtSelect  = panel.querySelector('#bl-format-select');
+  const fmtDrop    = panel.querySelector('#bl-format-dropdown');
+  const fmtTrigger = panel.querySelector('#bl-format-trigger');
+  const fmtLabel   = panel.querySelector('.bl-format-trigger-label');
+  const fmtOptions = panel.querySelectorAll('.bl-format-option');
+
+  const setSelectedFormat = (val) => {
+    const next = String(val || 'mp3').toLowerCase();
+    if (fmtSelect) fmtSelect.value = next;
+    if (fmtLabel) fmtLabel.textContent = next.toUpperCase();
+    fmtOptions.forEach((opt) => {
+      const selected = opt.dataset.value === next;
+      opt.classList.toggle('is-selected', selected);
+      opt.setAttribute('aria-selected', selected ? 'true' : 'false');
+    });
+  };
+
+  const closeFormatMenu = () => {
+    if (!fmtDrop) return;
+    fmtDrop.classList.remove('is-open');
+    fmtTrigger?.setAttribute('aria-expanded', 'false');
+  };
+
+  if (['mp3', 'wav', 'flac', 'aac', 'ogg', 'm4a', 'opus', 'wma'].includes(_blExt)) {
+    setSelectedFormat(_blExt);
+  }
+
+  if (fmtTrigger && fmtDrop) {
+    fmtTrigger.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = !fmtDrop.classList.contains('is-open');
+      fmtDrop.classList.toggle('is-open', willOpen);
+      fmtTrigger.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+    });
+
+    fmtOptions.forEach((opt) => {
+      opt.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setSelectedFormat(opt.dataset.value);
+        closeFormatMenu();
+      });
+    });
+
+    const onDocClick = (e) => {
+      if (!fmtDrop.contains(e.target)) closeFormatMenu();
+    };
+    const onDocKey = (e) => {
+      if (e.key === 'Escape') closeFormatMenu();
+    };
+    document.addEventListener('click', onDocClick);
+    document.addEventListener('keydown', onDocKey);
+    _formatDropdownCleanup = () => {
+      document.removeEventListener('click', onDocClick);
+      document.removeEventListener('keydown', onDocKey);
+    };
   }
 
   // Change file
@@ -1287,32 +1371,85 @@ async function _submitBeatLabExport(file, targetFormat, startTime, endTime, outp
   const zone  = document.getElementById('drop-zone');
   const color = tool.color || '#FB923C';
   const earlyFilename = `${outputFilename}.${targetFormat}`;
-  const exportButton = document.getElementById('bl-export-btn');
-  const exportButtonLabel = exportButton?.textContent || 'Export';
+
+  // Snapshot all Beat Lab audio/DSP state synchronously before tearing down the panel
+  const stateSnapshot = {
+    ..._state,
+    bypass: { ...(_state.bypass || {}) },
+  };
+  const renderSnapshot = {
+    origBuffer: _origBuffer,
+    sampleRate: _audioCtx?.sampleRate || _origBuffer?.sampleRate || 44100,
+    state: stateSnapshot,
+    baseName: _blBaseName,
+    liveIr: _dsp?.convolver?.buffer || null,
+  };
+
+  const abortController = new AbortController();
+  const clientJobKey = setBgJob({
+    jobId: null,
+    tool,
+    filename: earlyFilename,
+    progress: 10,
+    state: 'submitting',
+    sse: null,
+    abortController,
+  });
+
+  const isCancelled = () => !getBgJob(clientJobKey) || abortController.signal.aborted;
 
   if (_waveCtrl) _waveCtrl.stopPlayback();
-  if (exportButton) {
-    exportButton.disabled = true;
-    exportButton.textContent = 'Rendering…';
-  }
+  removeBeatLabPanel();
+  showProgress(zone, 10, color, 'Rendering Beat Lab audio…', tool.id);
+  document.getElementById('main-content')?.scrollTo({ top: 0, behavior: 'smooth' });
 
   let renderedFile;
   try {
-    renderedFile = await _renderProcessedWav(startTime, endTime);
+    let lastRenderPct = 10;
+    renderedFile = await _renderProcessedWav(renderSnapshot, startTime, endTime, {
+      isCancelled,
+      onProgress: (ratio) => {
+        const pct = Math.max(10, Math.min(35, Math.round(10 + ratio * 25)));
+        if (pct <= lastRenderPct) return;
+        lastRenderPct = pct;
+        const bg = getBgJob(clientJobKey);
+        if (bg) {
+          bg.progress = pct;
+          syncBgJobBar();
+        }
+        updateProgress(zone, pct, color, tool.id);
+      },
+    });
   } catch (err) {
-    if (exportButton) {
-      exportButton.disabled = false;
-      exportButton.textContent = exportButtonLabel;
+    if (!isCancelled()) {
+      showError(zone, `Beat Lab render failed: ${err.message}`, tool.id);
+      clearBgJob(clientJobKey);
+      pushNotification({ type: 'error', message: `Could not render the processed audio: ${err.message}` });
     }
-    pushNotification({ type: 'error', message: `Could not render the processed audio: ${err.message}` });
     return;
   }
+
+  if (!renderedFile || isCancelled()) {
+    return;
+  }
+
+  setBgJob({
+    clientId: clientJobKey,
+    jobId: null,
+    tool,
+    filename: earlyFilename,
+    progress: 38,
+    state: 'submitting',
+    sse: null,
+    abortController,
+  });
+  updateProgress(zone, 38, color, tool.id);
 
   const fd = new FormData();
   fd.append('file', renderedFile, renderedFile.name);
   fd.append('target_format', targetFormat);
   fd.append('params_json', JSON.stringify({
-    ..._state,
+    ...stateSnapshot,
     bypass: {
       time: true,
       reverb: true,
@@ -1325,14 +1462,13 @@ async function _submitBeatLabExport(file, targetFormat, startTime, endTime, outp
   fd.append('start_time', '0.000');
   fd.append('output_filename', outputFilename);
 
-  removeBeatLabPanel();
-  showProgress(zone, 10, color, 'Rendering Beat Lab audio…', tool.id);
-
-  const clientJobKey = setBgJob({ jobId: null, tool, filename: earlyFilename, progress: 5, state: 'submitting', sse: null });
-
   let jobId;
   try {
-    const res  = await fetch(`${BACKEND}/api/audio/beat-lab/export`, { method: 'POST', body: fd });
+    const res  = await fetch(`${BACKEND}/api/audio/beat-lab/export`, {
+      method: 'POST',
+      body: fd,
+      signal: abortController.signal,
+    });
     const json = await res.json();
     if (!res.ok) {
       const detail = json.detail;
@@ -1343,15 +1479,29 @@ async function _submitBeatLabExport(file, targetFormat, startTime, endTime, outp
     }
     jobId = json.job_id;
   } catch (err) {
+    if (err?.name === 'AbortError' || isCancelled()) return;
+    const bg = getBgJob(clientJobKey);
+    if (bg) {
+      bg.state = 'error';
+      syncBgJobBar();
+    }
     showError(zone, `Upload failed: ${err.message}`, tool.id);
     clearBgJob(clientJobKey);
     return;
   }
 
-  const sse   = new EventSource(`${BACKEND}/api/progress/${jobId}`);
-  let lastPct = 0;
+  if (isCancelled()) {
+    if (jobId) {
+      fetch(`${BACKEND}/api/cancel/${jobId}`, { method: 'POST' }).catch(() => {});
+    }
+    return;
+  }
 
-  setBgJob({ jobId, tool, filename: earlyFilename, progress: 10, state: 'running', sse });
+  const sse   = new EventSource(`${BACKEND}/api/progress/${jobId}`);
+  let lastPct = 40;
+
+  setBgJob({ jobId, tool, filename: earlyFilename, progress: 40, state: 'running', sse });
+  updateProgress(zone, 40, color, tool.id);
 
   sse.onmessage = (event) => {
     let data;
@@ -1359,19 +1509,20 @@ async function _submitBeatLabExport(file, targetFormat, startTime, endTime, outp
 
     const { state, progress, error } = data;
     const rawPct = typeof progress === 'number' ? progress : lastPct;
-    const pct    = Math.max(lastPct, rawPct);
+    const scaledPct = Math.round(40 + (Math.max(0, Math.min(100, rawPct)) / 100) * 60);
+    const pct    = Math.max(lastPct, scaledPct);
     lastPct      = pct;
 
     const bg = getBgJob(jobId);
     if (bg && bg.jobId === jobId) {
-      bg.progress = Math.max(10, Math.min(100, pct));
+      bg.progress = Math.max(40, Math.min(100, pct));
       bg.state    = state === 'done' ? 'done' : (state === 'error' ? 'error' : 'running');
       if (data.filename) bg.filename = data.filename;
       syncBgJobBar();
     }
 
     if (state === 'running' || state === 'pending') {
-      updateProgress(zone, Math.max(10, Math.min(98, pct)), color, tool.id);
+      updateProgress(zone, Math.max(40, Math.min(98, pct)), color, tool.id);
       return;
     }
 
@@ -1381,8 +1532,11 @@ async function _submitBeatLabExport(file, targetFormat, startTime, endTime, outp
       updateProgress(zone, 100, color, tool.id);
       const dlName = data.filename || earlyFilename;
       const onReset = () => {
-        removeBeatLabPanel();
+        clearBgJob(jobId, true);
         const activeTool = getActiveTool();
+        if (activeTool?.id === tool.id) {
+          removeBeatLabPanel();
+        }
         if (activeTool) {
           import('../../scripts/dropzone.js').then(({ _updateDropZoneForTool }) => {
             if (_updateDropZoneForTool) _updateDropZoneForTool(activeTool);
@@ -1403,6 +1557,11 @@ async function _submitBeatLabExport(file, targetFormat, startTime, endTime, outp
 
   sse.onerror = () => {
     sse.close();
+    const bg = getBgJob(jobId);
+    if (bg && bg.jobId === jobId && bg.state !== 'done') {
+      bg.state = 'error';
+      syncBgJobBar();
+    }
     showError(zone, 'Lost connection to backend. Is the server running?', tool.id);
   };
 }
