@@ -34,13 +34,12 @@ let _timerId        = 0;
 let _state          = 'idle'; // 'idle' | 'recording' | 'paused' | 'ready'
 let _elapsedMs      = 0;
 let _lastTickAt     = 0;
-let _lastFloatSync  = 0;
-let _bgModeEnabled  = false;
 let _selectedDevice = '';
 let _selectedFormat = 'mp3';
 let _smoothBars     = new Array(161).fill(0.06);
-let _unsubFloatAct  = null;
 let _docClickClose  = null;
+let _bgLiveJobKey   = null;
+let _recorderTool   = null;
 
 function _esc(str) {
   return String(str)
@@ -69,22 +68,26 @@ function _defaultFileName() {
   return `recording_${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`;
 }
 
-function _computeLevel() {
-  if (!_freqData || _state !== 'recording') return 0;
-  let sum = 0;
-  const len = Math.min(_freqData.length, 48);
-  for (let i = 0; i < len; i++) sum += _freqData[i];
-  return Math.min(1, sum / (len * 140));
-}
-
-function _syncFloatingWidget() {
-  if (window.toolceo?.syncRecorderState) {
-    window.toolceo.syncRecorderState({
-      state: _state,
-      elapsedSec: _elapsedMs / 1000,
-      level: _computeLevel(),
-    });
+function _syncLiveBgJobBar() {
+  if (!_recorderTool) return;
+  if (_state !== 'recording' && _state !== 'paused') {
+    if (_bgLiveJobKey) {
+      clearBgJob(_bgLiveJobKey, true);
+      _bgLiveJobKey = null;
+    }
+    return;
   }
+  const timeText = _fmtShort(_elapsedMs / 1000);
+  const statusLabel = _state === 'paused' ? `Paused ${timeText}` : `Recording ${timeText}`;
+  _bgLiveJobKey = setBgJob({
+    clientId: _bgLiveJobKey || 'audio-record-live',
+    tool: _recorderTool,
+    filename: statusLabel,
+    progress: _state === 'paused' ? 50 : 65,
+    state: 'running',
+    noNotify: true,
+    noSave: true,
+  });
 }
 
 function _cleanupStream() {
@@ -101,6 +104,28 @@ function _cleanupStream() {
   _analyser = null;
   _freqData = null;
   _timeData = null;
+  window.toolceo?.disableRecorderWakeLock?.().catch(() => {});
+}
+
+export function isAudioRecordingActive() {
+  return _state === 'recording' || _state === 'paused';
+}
+
+export function detachAudioRecorderPanel() {
+  if (_rafId) { cancelAnimationFrame(_rafId); _rafId = 0; }
+  if (_docClickClose) {
+    document.removeEventListener('click', _docClickClose);
+    _docClickClose = null;
+  }
+  const panel = document.getElementById('audio-recorder-panel');
+  if (panel) panel.remove();
+
+  const zone = document.getElementById('drop-zone');
+  if (zone) {
+    zone.classList.remove('dz-has-recorder');
+    resetZoneContent(zone);
+  }
+  _syncLiveBgJobBar();
 }
 
 export function removeAudioRecorderPanel() {
@@ -117,22 +142,16 @@ export function removeAudioRecorderPanel() {
   });
   _recordings = [];
   _recSeq     = 1;
-  if (_unsubFloatAct) {
-    _unsubFloatAct();
-    _unsubFloatAct = null;
-  }
   if (_docClickClose) {
     document.removeEventListener('click', _docClickClose);
     _docClickClose = null;
-  }
-  if (window.toolceo?.stopBgRecorder) {
-    window.toolceo.stopBgRecorder({ restore: false }).catch(() => {});
   }
 
   _mediaRecorder = null;
   _chunks        = [];
   _state         = 'idle';
   _elapsedMs     = 0;
+  _syncLiveBgJobBar();
 
   const panel = document.getElementById('audio-recorder-panel');
   if (panel) panel.remove();
@@ -143,6 +162,12 @@ export function removeAudioRecorderPanel() {
     resetZoneContent(zone);
   }
 }
+
+document.addEventListener('bg-job-cleared', (e) => {
+  if (e.detail?.toolId === 'audio-record' && isAudioRecordingActive()) {
+    removeAudioRecorderPanel();
+  }
+});
 
 function _drawLiveMeter(canvas, color) {
   if (!canvas) return;
@@ -292,12 +317,13 @@ async function _populateDeviceDropdown(deviceDropEl) {
 
 export function openAudioRecorderStudio(onBack) {
   const existing = document.getElementById('audio-recorder-panel');
-  if (existing) existing.remove();
+  if (existing) return;
 
   const zone = document.getElementById('drop-zone');
   if (!zone) return;
 
-  const tool  = getActiveTool();
+  const tool  = getActiveTool() || _recorderTool;
+  if (tool) _recorderTool = tool;
   const color = tool?.color || '#38BDF8';
 
   zone.classList.add('dz-has-recorder');
@@ -349,19 +375,7 @@ export function openAudioRecorderStudio(onBack) {
           </button>
           <div class="rec-dropdown-menu"></div>
         </div>
-
-        <button type="button" class="rec-bg-btn${_bgModeEnabled ? ' is-active' : ''}" id="rec-bg-btn" aria-pressed="${_bgModeEnabled ? 'true' : 'false'}" title="Keep recording when minimized or locked">
-          <span class="rec-bg-switch" aria-hidden="true"></span>
-          <span>Background Mode</span>
-        </button>
       </div>
-    </div>
-
-    <div class="rec-bg-info" id="rec-bg-info" style="display:${_bgModeEnabled ? 'flex' : 'none'}">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/>
-      </svg>
-      <span>Keeps audio recording active in the background and continues recording even when the screen is locked.</span>
     </div>
 
     <div class="rec-export-box" id="rec-export-box" style="display:none">
@@ -391,8 +405,6 @@ export function openAudioRecorderStudio(onBack) {
   const deviceTrig  = panel.querySelector('#rec-device-trigger');
   const formatDrop  = panel.querySelector('#rec-format-dropdown');
   const formatTrig  = panel.querySelector('#rec-format-trigger');
-  const bgBtn       = panel.querySelector('#rec-bg-btn');
-  const bgInfoEl    = panel.querySelector('#rec-bg-info');
   const exportBox   = panel.querySelector('#rec-export-box');
   const queueCount  = panel.querySelector('#rec-queue-count');
   const queueList   = panel.querySelector('#rec-queue-list');
@@ -529,9 +541,6 @@ export function openAudioRecorderStudio(onBack) {
     },
   );
   _populateDeviceDropdown(deviceDrop);
-  if (window.toolceo?.setRecorderBgArmed) {
-    window.toolceo.setRecorderBgArmed(_bgModeEnabled).catch(() => {});
-  }
 
   const syncUI = () => {
     const isRec    = _state === 'recording';
@@ -548,21 +557,10 @@ export function openAudioRecorderStudio(onBack) {
     stopBtn.style.display   = isActive ? '' : 'none';
     deviceTrig.disabled     = isActive;
     formatTrig.disabled     = isActive;
-    bgBtn.style.display     = isActive ? 'none' : '';
 
-    bgBtn.classList.toggle('is-active', _bgModeEnabled);
-    bgBtn.setAttribute('aria-pressed', _bgModeEnabled ? 'true' : 'false');
     pauseBtn.textContent = isPaused ? 'Resume' : 'Pause';
-    bgInfoEl.style.display  = (_bgModeEnabled && !isActive) ? 'flex' : 'none';
     exportBox.style.display = _recordings.length ? '' : 'none';
   };
-
-  bgBtn.addEventListener('click', () => {
-    if (_state === 'recording' || _state === 'paused') return;
-    _bgModeEnabled = !_bgModeEnabled;
-    window.toolceo?.setRecorderBgArmed?.(_bgModeEnabled).catch(() => {});
-    syncUI();
-  });
 
   const togglePause = () => {
     if (!_mediaRecorder) return;
@@ -570,30 +568,34 @@ export function openAudioRecorderStudio(onBack) {
       _mediaRecorder.pause();
       _state = 'paused';
       syncUI();
-      _syncFloatingWidget();
+      _syncLiveBgJobBar();
     } else if (_state === 'paused') {
       _mediaRecorder.resume();
       _lastTickAt = performance.now();
       _state = 'recording';
       syncUI();
-      _syncFloatingWidget();
+      _syncLiveBgJobBar();
     }
   };
 
-  const stopRecording = async () => {
+  const stopRecording = () => {
     if (!_mediaRecorder || (_state !== 'recording' && _state !== 'paused')) return;
     _mediaRecorder.stop();
-    if (window.toolceo?.stopBgRecorder) {
-      await window.toolceo.stopBgRecorder({ restore: true }).catch(() => {});
-    }
   };
 
-  if (window.toolceo?.onRecorderFloatAction) {
-    _unsubFloatAct = window.toolceo.onRecorderFloatAction((action) => {
-      if (action === 'toggle-pause') togglePause();
-      else if (action === 'stop') stopRecording();
-      else if (action === 'restore') window.toolceo?.restoreRecorderApp?.();
-    });
+  // Reattach live UI if recording was already running in background
+  renderQueue();
+  syncUI();
+  if (_state === 'recording' || _state === 'paused') {
+    const reattachLoop = () => {
+      if (!document.getElementById('audio-recorder-panel')) return;
+      timerEl.textContent = _fmtClock(_elapsedMs);
+      _drawLiveMeter(canvasEl, color);
+      if (_state === 'recording' || _state === 'paused') {
+        _rafId = requestAnimationFrame(reattachLoop);
+      }
+    };
+    _rafId = requestAnimationFrame(reattachLoop);
   }
 
   startBtn.addEventListener('click', async () => {
@@ -646,45 +648,40 @@ export function openAudioRecorderStudio(onBack) {
         name: _defaultFileName(),
       });
       _state = 'ready';
-      renderQueue();
-      syncUI();
-      _drawLiveMeter(canvasEl, color);
+      _syncLiveBgJobBar();
+      if (document.getElementById('audio-recorder-panel')) {
+        renderQueue();
+        syncUI();
+        _drawLiveMeter(canvasEl, color);
+      }
     };
 
     _mediaRecorder.start(250);
     _state      = 'recording';
     _lastTickAt = performance.now();
     syncUI();
+    _syncLiveBgJobBar();
 
     _timerId = setInterval(() => {
       const now = performance.now();
       if (_state === 'recording') {
         _elapsedMs += now - _lastTickAt;
-        timerEl.textContent = _fmtClock(_elapsedMs);
-        if (_analyser && _freqData) _analyser.getByteFrequencyData(_freqData);
-        _syncFloatingWidget();
+        const tEl = document.getElementById('rec-timer');
+        if (tEl) tEl.textContent = _fmtClock(_elapsedMs);
+        _syncLiveBgJobBar();
       }
       _lastTickAt = now;
-    }, 90);
+    }, 250);
 
     const renderLoop = () => {
-      if (!document.getElementById('audio-recorder-panel')) return;
-      _drawLiveMeter(canvasEl, color);
-      const now = performance.now();
-      if (_state === 'recording' && now - _lastFloatSync > 85) {
-        _lastFloatSync = now;
-        _syncFloatingWidget();
-      }
+      const activePanel = document.getElementById('audio-recorder-panel');
+      if (!activePanel) return;
+      _drawLiveMeter(activePanel.querySelector('#rec-canvas'), color);
       if (_state === 'recording' || _state === 'paused') {
         _rafId = requestAnimationFrame(renderLoop);
       }
     };
     _rafId = requestAnimationFrame(renderLoop);
-
-    if (_bgModeEnabled && window.toolceo?.startBgRecorder) {
-      await window.toolceo.startBgRecorder().catch(() => {});
-      _syncFloatingWidget();
-    }
   });
 
   pauseBtn.addEventListener('click', togglePause);

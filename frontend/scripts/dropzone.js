@@ -8,7 +8,7 @@ import { handleArchiveProtectFilePicked, removeArchiveProtectPanel } from '../to
 import { handleArchiveDuplicateFilePicked, removeArchiveDuplicatePanel } from '../tools/archives/archive_duplicate.js';
 import { handleAudioFilePicked, removeAudioPanel, AUDIO_TOOL_IDS } from '../tools/audio/audio_convert.js';
 import { handleAudioTrimmerFilePicked, removeAudioTrimmerPanel } from '../tools/audio/audio_trimmer.js';
-import { removeAudioRecorderPanel } from '../tools/audio/audio_recorder.js';
+import { isAudioRecordingActive, detachAudioRecorderPanel, removeAudioRecorderPanel, openAudioRecorderStudio } from '../tools/audio/audio_recorder.js';
 /**
  * dropzone.js
  * Wires up the file drop zone: click-to-browse, drag-over highlight,
@@ -668,10 +668,11 @@ function _updateDropZone(tool) {
     removeCsvPdfPanel(); removeCsvTxtPanel(); removeCsvXmlPanel(); removeCsvSqlPanel();
     // Clean up any active ebook panel
     Object.values(_EBOOK_TOOLS).forEach(({ r }) => r());
-    // Clean up any active audio panel
+    // Clean up any active audio panel (keep recording alive in bg bar if recording)
     removeAudioPanel();
     removeAudioTrimmerPanel();
-    removeAudioRecorderPanel();
+    if (isAudioRecordingActive()) detachAudioRecorderPanel();
+    else removeAudioRecorderPanel();
     // Clean up any active image preview + compressor panel
     removeImagePreview();
     removeImageCompressorPanel();
@@ -762,10 +763,14 @@ function _updateDropZone(tool) {
   removeCsvPdfPanel(); removeCsvTxtPanel(); removeCsvXmlPanel(); removeCsvSqlPanel();
   // Clean up any active ebook panel when switching tools
   Object.values(_EBOOK_TOOLS).forEach(({ r }) => r());
-  // Clean up any active audio panel when switching tools
+  // Clean up any active audio panel when switching tools (keep recording alive in bg bar if recording)
   removeAudioPanel();
   removeAudioTrimmerPanel();
-  removeAudioRecorderPanel();
+  if (isAudioRecordingActive() && tool?.id !== 'audio-record') {
+    detachAudioRecorderPanel();
+  } else if (!isAudioRecordingActive() && tool?.id !== 'audio-record') {
+    removeAudioRecorderPanel();
+  }
   // Clean up any active image preview + compressor panel when switching tools
   removeImagePreview();
   removeImageCompressorPanel();
@@ -818,7 +823,9 @@ function _updateDropZone(tool) {
   if (subEl) subEl.textContent = subText;
   if (privEl) privEl.textContent = 'Your files never leave your device.';
 
-  if (tool.id === 'long-screen-shot') {
+  if (tool.id === 'audio-record') {
+    openAudioRecorderStudio();
+  } else if (tool.id === 'long-screen-shot') {
     if (mainEl) mainEl.textContent = 'Start Long Screen Shot';
     if (subEl) subEl.textContent = 'Capture once, then click Scroll or Auto to stitch seamlessly';
     if (privEl) privEl.textContent = 'Your screenshot stays on this device.';
