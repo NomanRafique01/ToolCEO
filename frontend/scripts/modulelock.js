@@ -74,6 +74,11 @@ export const TOOL_MODULE_MAP = {
     'arc-rar-to-tar': 'media',
     'arc-rar-to-tar-gz': 'media',
 
+    // ── Audio Utility Tools (require Media Module: FFmpeg) ────────────────────
+    'audio-trim':   'media',
+    'audio-compressor': 'media',
+    'audio-record': 'media',
+
     // ── Audio Conversion Tools (require Media Module: FFmpeg) ─────────────────
     'audio-mp3-to-wav':  'media',
     'audio-mp3-to-flac': 'media',

@@ -8,7 +8,7 @@ const DROPZONE_STATE_SELECTOR = [
   '.dz-pdf-thumb-wrap', '.dz-compress-thumb-wrap', '.dz-encrypt-thumb-wrap',
   '.dz-merge-thumb-strip', '.dz-queue-toolbar',
   '.dz-pdf-word-thumb-wrap', '.dz-pdf-excel-thumb-wrap', '.dz-pdf-html-thumb-wrap', '.dz-pdf-txt-thumb-wrap',
-  '.dz-ebook-thumb-wrap', '.dz-docx-thumb-wrap', '.dz-pptx-thumb-wrap', '.dz-xlsx-thumb-wrap',
+  '.dz-ebook-thumb-wrap', '.dz-audio-compress-thumb-wrap', '.dz-docx-thumb-wrap', '.dz-pptx-thumb-wrap', '.dz-xlsx-thumb-wrap',
   '.dz-txt-thumb-wrap', '.dz-odt-thumb-wrap', '.dz-csv-thumb-wrap',
   '.dz-img-preview-wrap', '.dz-jpg-thumb-strip', '.dz-png-thumb-strip', '.dz-webp-thumb-strip', '.dz-svg-thumb-strip',
   '.dz-archive-thumb-strip', '.dz-extract-thumb-wrap', '.archive-extract-done-wrap',
