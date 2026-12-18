@@ -536,6 +536,7 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  -webkit-app-region: no-drag;
   transition: background 0.14s ease, color 0.14s ease;
 }
 

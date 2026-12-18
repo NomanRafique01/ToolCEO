@@ -672,7 +672,7 @@ function _updateDropZone(tool) {
     removeAudioPanel();
     removeAudioTrimmerPanel();
     if (isAudioRecordingActive()) detachAudioRecorderPanel();
-    else removeAudioRecorderPanel();
+    else detachAudioRecorderPanel({ keepRecordings: true });
     // Clean up any active image preview + compressor panel
     removeImagePreview();
     removeImageCompressorPanel();
@@ -769,7 +769,11 @@ function _updateDropZone(tool) {
   if (isAudioRecordingActive() && tool?.id !== 'audio-record') {
     detachAudioRecorderPanel();
   } else if (!isAudioRecordingActive() && tool?.id !== 'audio-record') {
-    removeAudioRecorderPanel();
+    if (!tool) {
+      detachAudioRecorderPanel({ keepRecordings: true });
+    } else {
+      removeAudioRecorderPanel();
+    }
   }
   // Clean up any active image preview + compressor panel when switching tools
   removeImagePreview();
