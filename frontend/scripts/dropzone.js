@@ -2063,9 +2063,11 @@ async function _handlePasteFromClipboard() {
       dropZone.classList.contains('dz-has-thumb') ||
       dropZone.classList.contains('dz-has-compress-thumb') ||
       dropZone.classList.contains('dz-has-audio-compress-thumb') ||
+      dropZone.classList.contains('dz-has-ebook-thumb') ||
+      dropZone.classList.contains('dz-has-recorder') ||
       dropZone.classList.contains('dz-has-encrypt-thumb') ||
       dropZone.classList.contains('dz-has-merge-thumbs') ||
-      dropZone.querySelector('.dz-pdf-thumb-wrap, .dz-compress-thumb-wrap, .dz-audio-compress-thumb-wrap, .dz-encrypt-thumb-wrap, .dz-merge-thumb-strip')
+      dropZone.querySelector('.dz-pdf-thumb-wrap, .dz-compress-thumb-wrap, .dz-audio-compress-thumb-wrap, .dz-encrypt-thumb-wrap, .dz-merge-thumb-strip, .dz-ebook-thumb-wrap')
     ) {
       return;
     }
@@ -2406,6 +2408,8 @@ export function initDropZone() {
       dropZone.classList.contains('dz-has-thumb') ||
       dropZone.classList.contains('dz-has-compress-thumb') ||
       dropZone.classList.contains('dz-has-audio-compress-thumb') ||
+      dropZone.classList.contains('dz-has-ebook-thumb') ||
+      dropZone.classList.contains('dz-has-recorder') ||
       dropZone.classList.contains('dz-has-encrypt-thumb') ||
       dropZone.classList.contains('dz-has-merge-thumbs') ||
       dropZone.classList.contains('dz-has-pdf-word-thumb') ||
@@ -2417,7 +2421,7 @@ export function initDropZone() {
       dropZone.classList.contains('dz-has-extract-thumb') ||
       dropZone.classList.contains('dz-has-archive-thumbs') ||
       dropZone.classList.contains('dz-has-arc-merge-thumbs') ||
-      dropZone.querySelector('.dz-pdf-thumb-wrap, .dz-compress-thumb-wrap, .dz-audio-compress-thumb-wrap, .dz-encrypt-thumb-wrap, .dz-merge-thumb-strip')
+      dropZone.querySelector('.dz-pdf-thumb-wrap, .dz-compress-thumb-wrap, .dz-audio-compress-thumb-wrap, .dz-encrypt-thumb-wrap, .dz-merge-thumb-strip, .dz-ebook-thumb-wrap')
     ) {
       return;
     }
