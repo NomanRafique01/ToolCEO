@@ -203,6 +203,26 @@ contextBridge.exposeInMainWorld('toolceo', {
     ipcRenderer.on('updater:event', handler);
     return () => ipcRenderer.removeListener('updater:event', handler);
   },
+
+  // ── Background Audio Recorder ────────────────────────────────────────────────
+  setRecorderBgArmed:     (armed) => ipcRenderer.invoke('audio-recorder:set-bg-armed', armed),
+  previewRecorderWidget:  () => ipcRenderer.invoke('audio-recorder:preview-widget'),
+  enableRecorderWakeLock: () => ipcRenderer.invoke('audio-recorder:enable-wake-lock'),
+  startBgRecorder:        () => ipcRenderer.invoke('audio-recorder:start-bg'),
+  stopBgRecorder:         (opts) => ipcRenderer.invoke('audio-recorder:stop-bg', opts),
+  restoreRecorderApp:     () => ipcRenderer.invoke('audio-recorder:restore-app'),
+  syncRecorderState:      (payload) => ipcRenderer.send('audio-recorder:sync-state', payload),
+  sendRecorderFloatAction:(action) => ipcRenderer.send('audio-recorder:float-action', action),
+  onRecorderStateUpdate:  (cb) => {
+    const handler = (_e, payload) => cb(payload);
+    ipcRenderer.on('audio-recorder:state-update', handler);
+    return () => ipcRenderer.removeListener('audio-recorder:state-update', handler);
+  },
+  onRecorderFloatAction:  (cb) => {
+    const handler = (_e, action) => cb(action);
+    ipcRenderer.on('audio-recorder:float-action', handler);
+    return () => ipcRenderer.removeListener('audio-recorder:float-action', handler);
+  },
 });
 
 
