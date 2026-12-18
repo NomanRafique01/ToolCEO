@@ -562,6 +562,109 @@ function _updateDspParams() {
   d.limiter.ratio.setTargetAtTime(limOn ? 12 : 1, now, t);
 }
 
+function _audioBufferToWavFile(buffer, filename) {
+  const channels = Math.max(1, Math.min(2, buffer.numberOfChannels || 1));
+  const frames = buffer.length;
+  const bytesPerSample = 2;
+  const blockAlign = channels * bytesPerSample;
+  const dataSize = frames * blockAlign;
+  const view = new DataView(new ArrayBuffer(44 + dataSize));
+  const writeAscii = (offset, text) => {
+    for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i));
+  };
+
+  writeAscii(0, 'RIFF');
+  view.setUint32(4, 36 + dataSize, true);
+  writeAscii(8, 'WAVE');
+  writeAscii(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, channels, true);
+  view.setUint32(24, buffer.sampleRate, true);
+  view.setUint32(28, buffer.sampleRate * blockAlign, true);
+  view.setUint16(32, blockAlign, true);
+  view.setUint16(34, 16, true);
+  writeAscii(36, 'data');
+  view.setUint32(40, dataSize, true);
+
+  let offset = 44;
+  for (let frame = 0; frame < frames; frame++) {
+    for (let channel = 0; channel < channels; channel++) {
+      const sample = Math.max(-1, Math.min(1, buffer.getChannelData(channel)[frame] || 0));
+      view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+      offset += 2;
+    }
+  }
+
+  return new File([view.buffer], filename, { type: 'audio/wav' });
+}
+
+async function _renderProcessedWav(startSec, endSec) {
+  if (!_origBuffer) throw new Error('The source audio is no longer available.');
+
+  const OfflineContext = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!OfflineContext) throw new Error('Offline audio rendering is not supported by this device.');
+
+  const start = Math.max(0, Number(startSec) || 0);
+  const sourceDuration = Math.max(0.05, Math.min(
+    _origBuffer.duration - start,
+    (Number(endSec) || _origBuffer.duration) - start,
+  ));
+  const byp = _state.bypass || {};
+  const useTime = !byp.time;
+  const speed = useTime ? Math.max(0.5, Math.min(2.0, Number(_state.speed) || 1.0)) : 1.0;
+  const pitch = useTime ? Math.max(-12, Math.min(12, Number(_state.pitch) || 0)) : 0;
+  const pitchFactor = Math.pow(2, pitch / 12);
+  const effectiveRate = Math.max(0.125, speed * pitchFactor);
+  const wet = !byp.reverb ? Math.max(0, Math.min(100, Number(_state.reverbWet) || 0)) : 0;
+  const reverbTail = wet > 0.005
+    ? Math.min(4.0, 0.25 + (Number(_state.reverbSize) / 100) * 2.2 + (Number(_state.reverbDecay) / 100) * 1.5)
+    : 0;
+  const renderDuration = sourceDuration / effectiveRate + reverbTail;
+  const sampleRate = _audioCtx?.sampleRate || _origBuffer.sampleRate || 44100;
+  const frameCount = Math.max(1, Math.ceil(renderDuration * sampleRate));
+  const offlineCtx = new OfflineContext(2, frameCount, sampleRate);
+  const previousCtx = _audioCtx;
+  const previousDsp = _dsp;
+  const previousSource = _activeSource;
+  const previousAbMode = _abMode;
+  const previousIrKey = _lastIrKey;
+
+  try {
+    _audioCtx = offlineCtx;
+    _dsp = null;
+    _abMode = 'processed';
+    const dsp = _ensureDspChain(offlineCtx);
+    const source = offlineCtx.createBufferSource();
+    source.buffer = _origBuffer;
+    source.connect(dsp.input);
+    _activeSource = source;
+    const irKey = `${Math.round(_state.reverbSize)}:${Math.round(_state.reverbDecay)}:${Math.round(_state.reverbDamping)}`;
+    const liveIr = previousDsp?.convolver?.buffer;
+    if (wet > 0.005 && liveIr) {
+      const offlineIr = offlineCtx.createBuffer(liveIr.numberOfChannels, liveIr.length, liveIr.sampleRate);
+      for (let channel = 0; channel < liveIr.numberOfChannels; channel++) {
+        offlineIr.copyToChannel(liveIr.getChannelData(channel), channel);
+      }
+      dsp.convolver.buffer = offlineIr;
+      _lastIrKey = irKey;
+    } else {
+      _lastIrKey = '';
+    }
+    _updateDspParams();
+    source.start(0, start, sourceDuration);
+    const rendered = await offlineCtx.startRendering();
+    return _audioBufferToWavFile(rendered, `${_blBaseName || 'beatlab'}_processed.wav`);
+  } finally {
+    _activeSource = previousSource;
+    _abMode = previousAbMode;
+    if (_dsp) _destroyDspChain();
+    _audioCtx = previousCtx;
+    _dsp = previousDsp;
+    _lastIrKey = previousIrKey;
+  }
+}
+
 function _getEffectivePlaybackSpeed() {
   if (_abMode !== 'processed' || _state.bypass?.time) return 1.0;
   return Math.max(0.5, Math.min(2.0, Number(_state.speed) || 1.0));
@@ -733,13 +836,6 @@ function _syncAllControls(panel) {
     chip.classList.toggle('is-active', chip.dataset.preset === _activePreset);
   });
 
-  const filterEl = panel.querySelector('#bl-filter-code');
-  if (filterEl) {
-    const sr = _origBuffer?.sampleRate || 44100;
-    const range = _waveCtrl ? _waveCtrl.getRange() : { startSec: 0, endSec: _duration };
-    filterEl.value = _buildFilterChainString(_state, sr, Math.max(0, range.endSec - range.startSec));
-  }
-
   _syncDurationLabels(panel);
 }
 
@@ -851,12 +947,6 @@ function _showBeatLabPanel(file, color) {
       <div class="bl-presets-list">
         ${presetChips}
       </div>
-      <div class="bl-preset-io">
-        <button type="button" class="bl-io-btn" id="bl-reset-all-btn">Reset All</button>
-        <button type="button" class="bl-io-btn" id="bl-save-json-btn">Save JSON</button>
-        <button type="button" class="bl-io-btn" id="bl-load-json-btn">Load JSON</button>
-        <input type="file" id="bl-load-json-input" accept=".json,application/json" style="display:none"/>
-      </div>
     </div>
 
     <div class="bl-guided-card">
@@ -900,25 +990,37 @@ function _showBeatLabPanel(file, color) {
       ${modulesHtml}
     </div>
 
-    <div class="bl-filter-box">
-      <div class="bl-filter-head">
-        <span>FFmpeg Filter Chain (-af)</span>
+    <section class="bl-export-section" aria-labelledby="bl-export-title">
+      <div class="bl-export-head">
+        <div class="bl-export-heading">
+          <span class="bl-export-title" id="bl-export-title">Export</span>
+          <span class="bl-export-subtitle">Save your processed audio</span>
+        </div>
+        <span class="bl-export-badge">LOCAL EXPORT</span>
       </div>
-      <input type="text" class="bl-filter-code" id="bl-filter-code" readonly spellcheck="false"/>
-    </div>
-
-    <div class="eb-actions" style="margin-top:12px;">
-      <input class="eb-filename-input" id="bl-filename-input"
-             type="text" placeholder="Output filename"
-             maxlength="120" spellcheck="false"/>
-      <select class="bl-format-select" id="bl-format-select" aria-label="Export format">
-        <option value="mp3">MP3</option>
-        <option value="wav">WAV</option>
-        <option value="flac">FLAC</option>
-        <option value="opus">OPUS</option>
-      </select>
-      <button class="eb-submit-btn" id="bl-export-btn">Export</button>
-    </div>`;
+      <div class="bl-export-controls">
+        <label class="bl-export-field bl-export-name-field">
+          <span>Filename</span>
+          <input class="eb-filename-input" id="bl-filename-input"
+                 type="text" placeholder="Output filename"
+                 maxlength="120" spellcheck="false"/>
+        </label>
+        <label class="bl-export-field">
+          <span>Format</span>
+          <select class="bl-format-select" id="bl-format-select" aria-label="Export format">
+            <option value="mp3">MP3</option>
+            <option value="wav">WAV</option>
+            <option value="flac">FLAC</option>
+            <option value="aac">AAC</option>
+            <option value="ogg">OGG</option>
+            <option value="m4a">M4A</option>
+            <option value="opus">OPUS</option>
+            <option value="wma">WMA</option>
+          </select>
+        </label>
+        <button class="eb-submit-btn bl-export-btn" id="bl-export-btn">Export</button>
+      </div>
+    </section>`;
 
   host.appendChild(panel);
 
@@ -1125,49 +1227,6 @@ function _showBeatLabPanel(file, color) {
     });
   });
 
-  // Reset All
-  panel.querySelector('#bl-reset-all-btn').addEventListener('click', () => {
-    _state = DEFAULT_STATE();
-    _guidedSlowAmt = 0;
-    _activePreset = null;
-    _syncAllControls(panel);
-    _schedulePreview(panel);
-  });
-
-  // Save / Load JSON Preset
-  panel.querySelector('#bl-save-json-btn').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify(_state, null, 2)], { type: 'application/json' });
-    const url  = URL.createObjectURL(blob);
-    const a    = document.createElement('a');
-    a.href     = url;
-    a.download = `${_blBaseName || 'beatlab'}_preset.json`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  });
-
-  const jsonInput = panel.querySelector('#bl-load-json-input');
-  panel.querySelector('#bl-load-json-btn').addEventListener('click', () => jsonInput.click());
-  jsonInput.addEventListener('change', async () => {
-    const f = jsonInput.files?.[0];
-    jsonInput.value = '';
-    if (!f) return;
-    try {
-      const parsed = JSON.parse(await f.text());
-      if (!parsed || typeof parsed !== 'object') throw new Error('Invalid preset JSON');
-      _state = {
-        ...DEFAULT_STATE(),
-        ...parsed,
-        bypass: { ...DEFAULT_STATE().bypass, ...(parsed.bypass || {}) },
-      };
-      _activePreset = null;
-      _syncAllControls(panel);
-      _schedulePreview(panel);
-      pushNotification({ type: 'success', message: `Loaded preset "${f.name}"` });
-    } catch (err) {
-      pushNotification({ type: 'error', message: `Invalid preset file: ${err.message}` });
-    }
-  });
-
   // Export
   panel.querySelector('#bl-export-btn').addEventListener('click', () => {
     if (!_blFile) return;
@@ -1228,13 +1287,42 @@ async function _submitBeatLabExport(file, targetFormat, startTime, endTime, outp
   const zone  = document.getElementById('drop-zone');
   const color = tool.color || '#FB923C';
   const earlyFilename = `${outputFilename}.${targetFormat}`;
+  const exportButton = document.getElementById('bl-export-btn');
+  const exportButtonLabel = exportButton?.textContent || 'Export';
+
+  if (_waveCtrl) _waveCtrl.stopPlayback();
+  if (exportButton) {
+    exportButton.disabled = true;
+    exportButton.textContent = 'Rendering…';
+  }
+
+  let renderedFile;
+  try {
+    renderedFile = await _renderProcessedWav(startTime, endTime);
+  } catch (err) {
+    if (exportButton) {
+      exportButton.disabled = false;
+      exportButton.textContent = exportButtonLabel;
+    }
+    pushNotification({ type: 'error', message: `Could not render the processed audio: ${err.message}` });
+    return;
+  }
 
   const fd = new FormData();
-  fd.append('file', file);
+  fd.append('file', renderedFile, renderedFile.name);
   fd.append('target_format', targetFormat);
-  fd.append('params_json', JSON.stringify(_state));
-  fd.append('start_time', startTime.toFixed(3));
-  fd.append('end_time', endTime.toFixed(3));
+  fd.append('params_json', JSON.stringify({
+    ..._state,
+    bypass: {
+      time: true,
+      reverb: true,
+      eq: true,
+      space: true,
+      vibe: true,
+      output: true,
+    },
+  }));
+  fd.append('start_time', '0.000');
   fd.append('output_filename', outputFilename);
 
   removeBeatLabPanel();

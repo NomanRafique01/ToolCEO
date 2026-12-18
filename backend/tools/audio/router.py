@@ -358,7 +358,7 @@ async def audio_beat_lab_export(
         )
 
     target_fmt = target_format.lower().lstrip(".")
-    if target_fmt not in {"mp3", "wav", "flac", "opus"}:
+    if target_fmt not in SUPPORTED_AUDIO_FORMATS:
         raise HTTPException(
             status_code=422,
             detail=f"Unsupported Beat Lab export format: '{target_fmt}'",
@@ -603,7 +603,7 @@ async def audio_beat_lab_export(
         )
 
     target_fmt = target_format.lower().lstrip(".")
-    if target_fmt not in {"mp3", "wav", "flac", "opus"}:
+    if target_fmt not in SUPPORTED_AUDIO_FORMATS:
         raise HTTPException(
             status_code=422,
             detail=f"Unsupported Beat Lab export format: '{target_fmt}'",
@@ -898,7 +898,7 @@ async def audio_beat_lab_export(
         )
 
     target_fmt = target_format.lower().lstrip(".")
-    if target_fmt not in {"mp3", "wav", "flac", "opus"}:
+    if target_fmt not in SUPPORTED_AUDIO_FORMATS:
         raise HTTPException(
             status_code=422,
             detail=f"Unsupported Beat Lab export format: '{target_fmt}'",
@@ -1305,7 +1305,7 @@ async def audio_beat_lab_export(
         )
 
     target_fmt = target_format.lower().lstrip(".")
-    if target_fmt not in {"mp3", "wav", "flac", "opus"}:
+    if target_fmt not in SUPPORTED_AUDIO_FORMATS:
         raise HTTPException(
             status_code=422,
             detail=f"Unsupported Beat Lab export format: '{target_fmt}'",
@@ -1550,7 +1550,7 @@ async def audio_beat_lab_export(
         )
 
     target_fmt = target_format.lower().lstrip(".")
-    if target_fmt not in {"mp3", "wav", "flac", "opus"}:
+    if target_fmt not in SUPPORTED_AUDIO_FORMATS:
         raise HTTPException(
             status_code=422,
             detail=f"Unsupported Beat Lab export format: '{target_fmt}'",
