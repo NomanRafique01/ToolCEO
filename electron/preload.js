@@ -316,6 +316,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openExternal:        (url)      => ipcRenderer.invoke('shell:openExternal', url),
   getFileIcon:         (filePath) => ipcRenderer.invoke('shell:getFileIcon', filePath),
   selectDirectory:          (options) => ipcRenderer.invoke('select-directory-dialog', options),
+  guestExtractMetadata:     (url)     => ipcRenderer.invoke('downloader:guest-metadata', url),
   guestExtractMedia:        (url)     => ipcRenderer.invoke('downloader:guest-extract', url),
 
   // ── Long Screen Shot status events ──────────────────────────────────────────

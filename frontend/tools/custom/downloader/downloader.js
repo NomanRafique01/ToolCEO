@@ -48,6 +48,17 @@ function _qualityLabel(q) {
   return `${q}p`;
 }
 
+function _normalizeGuestInfo(info) {
+  const cleanTitle = (info?.title || 'video').replace(/[<>:"/\\|?*]+/g, '_').trim() || 'video';
+  return {
+    ...info,
+    default_filename: cleanTitle.slice(0, 120),
+    duration_str: info?.duration
+      ? `${Math.floor(info.duration / 60)}:${String(info.duration % 60).padStart(2, '0')}`
+      : '',
+  };
+}
+
 function _buildCustomDropdown(id, options, selectedValue) {
   const active = options.find((o) => o.value === selectedValue) || options[0];
   return `
@@ -459,7 +470,7 @@ export async function openDownloaderUI(zone, tool) {
       resetZoneContent(zone);
       renderDetails(info);
       resetSearchBtn();
-    }, 550);
+    }, 300);
   };
 
   const runProbe = async (rawUrl) => {
@@ -497,18 +508,37 @@ export async function openDownloaderUI(zone, tool) {
 
     try {
       const isYouTube = /(?:youtube\.com|youtu\.be)\//i.test(link);
-      if (isYouTube && window.electronAPI?.guestExtractMedia) {
+      if (isYouTube && window.electronAPI?.guestExtractMetadata) {
+        // Render the lightweight oEmbed result immediately. In parallel, keep
+        // extracting signed streams so they are ready by the time Download is
+        // pressed; if not, the backend still has the URL fallback.
+        const streamPromise = window.electronAPI.guestExtractMedia
+          ? window.electronAPI.guestExtractMedia(link).catch(() => null)
+          : null;
+        const fastGuest = await window.electronAPI.guestExtractMetadata(link);
+        if (probe.cancelled) return;
+        if (fastGuest?.ok) {
+          const info = _normalizeGuestInfo(fastGuest);
+          completeProbe(probe, info);
+          streamPromise?.then((fullGuest) => {
+            if (!fullGuest?.ok || probe.cancelled) return;
+            Object.assign(info, _normalizeGuestInfo(fullGuest));
+          });
+          return;
+        }
+        if (streamPromise) {
+          const guest = await streamPromise;
+          if (probe.cancelled) return;
+          if (guest?.ok) {
+            completeProbe(probe, _normalizeGuestInfo(guest));
+            return;
+          }
+        }
+      } else if (isYouTube && window.electronAPI?.guestExtractMedia) {
         const guest = await window.electronAPI.guestExtractMedia(link);
         if (probe.cancelled) return;
         if (guest?.ok) {
-          const cleanTitle = (guest.title || 'video').replace(/[<>:"/\\|?*]+/g, '_').trim() || 'video';
-          completeProbe(probe, {
-            ...guest,
-            default_filename: cleanTitle.slice(0, 120),
-            duration_str: guest.duration
-              ? `${Math.floor(guest.duration / 60)}:${String(guest.duration % 60).padStart(2, '0')}`
-              : '',
-          });
+          completeProbe(probe, _normalizeGuestInfo(guest));
           return;
         }
       }
@@ -527,14 +557,7 @@ export async function openDownloaderUI(zone, tool) {
           const guest = await window.electronAPI.guestExtractMedia(link);
           if (probe.cancelled) return;
           if (guest?.ok) {
-            const cleanTitle = (guest.title || 'video').replace(/[<>:"/\\|?*]+/g, '_').trim() || 'video';
-            json = {
-              ...guest,
-              default_filename: cleanTitle.slice(0, 120),
-              duration_str: guest.duration
-                ? `${Math.floor(guest.duration / 60)}:${String(guest.duration % 60).padStart(2, '0')}`
-                : '',
-            };
+            json = _normalizeGuestInfo(guest);
             completeProbe(probe, json);
             return;
           }

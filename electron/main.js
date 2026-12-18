@@ -4611,6 +4611,41 @@ app.whenReady().then(async () => {
     return null;
   };
 
+  // Lightweight metadata path for instant search results. Stream extraction is
+  // intentionally kept separate because loading the player can take several
+  // seconds on YouTube, while oEmbed is enough to render the result card.
+  ipcMain.handle('downloader:guest-metadata', async (_event, targetUrl) => {
+    const videoId = _extractYouTubeVideoId(targetUrl);
+    if (!videoId) return { ok: false, error: 'Unsupported URL for guest extraction.' };
+
+    let oembed = null;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 1200);
+    try {
+      const response = await fetch(
+        `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&format=json`,
+        { signal: controller.signal }
+      );
+      if (response.ok) oembed = await response.json();
+    } catch (_) {
+      // The thumbnail fallback below still gives the user an instant result.
+    } finally {
+      clearTimeout(timeout);
+    }
+
+    return {
+      ok: true,
+      url: String(targetUrl),
+      title: oembed?.title || 'YouTube Video',
+      thumbnail: oembed?.thumbnail_url || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+      duration: 0,
+      uploader: oembed?.author_name || '',
+      extractor: 'YouTube',
+      video_qualities: ['720', '480', '360'],
+      audio_formats: ['mp3', 'm4a', 'flac', 'wav', 'opus', 'aac', 'ogg'],
+    };
+  });
+
   ipcMain.handle('downloader:guest-extract', async (_event, targetUrl) => {
     const videoId = _extractYouTubeVideoId(targetUrl);
     if (!videoId) return { ok: false, error: 'Unsupported URL for guest extraction.' };
