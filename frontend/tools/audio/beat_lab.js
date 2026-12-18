@@ -7,7 +7,7 @@
 
 import { getActiveTool, setBgJob, getBgJob, syncBgJobBar, clearBgJob } from '../../scripts/toolstate.js';
 import { pushNotification } from '../../scripts/notificationStore.js';
-import { buildAudioThumbSvg } from '../../scripts/audio.js';
+import { buildAudioThumbSvg, getAudioFormatMeta } from '../../scripts/audio.js';
 import {
   showScanProgress,
   showProgress,
@@ -65,6 +65,9 @@ const DEFAULT_STATE = () => ({
 });
 
 const PRESETS = {
+  'Custom': {
+    // Custom preset loads from localStorage, starts with defaults if not saved
+  },
   'Slowed + Reverb': {
     speed: 0.84, pitch: -2.0, targetBpm: 101,
     reverbSize: 78, reverbDecay: 72, reverbWet: 52, reverbDamping: 40,
@@ -176,6 +179,34 @@ let _guidedSlowAmt  = 0; // 0..100
 let _activeSource   = null;
 let _dsp            = null;
 let _lastIrKey      = '';
+
+// Custom preset persistence
+const CUSTOM_PRESET_KEY = 'beatlab_custom_preset';
+
+function _loadCustomPreset() {
+  try {
+    const stored = localStorage.getItem(CUSTOM_PRESET_KEY);
+    if (stored) {
+      const parsed = JSON.parse(stored);
+      return {
+        ...DEFAULT_STATE(),
+        ...parsed,
+        bypass: { ...DEFAULT_STATE().bypass, ...(parsed.bypass || {}) },
+      };
+    }
+  } catch (err) {
+    console.warn('Failed to load Custom preset:', err);
+  }
+  return DEFAULT_STATE();
+}
+
+function _saveCustomPreset(state) {
+  try {
+    localStorage.setItem(CUSTOM_PRESET_KEY, JSON.stringify(state));
+  } catch (err) {
+    console.warn('Failed to save Custom preset:', err);
+  }
+}
 
 function _validAudioFile(file) {
   const name = (file?.name || '').toLowerCase();
@@ -470,6 +501,8 @@ function _updateDspParams() {
     if (_activeSource.detune) {
       _activeSource.detune.setTargetAtTime(pitch * 100, now, t);
     }
+    const platter = document.getElementById('bl-disc-platter');
+    if (platter) platter.style.animationDuration = `${(11 / speed).toFixed(2)}s`;
   }
 
   // EQ
@@ -595,7 +628,6 @@ function _showThumb(zone, file, color) {
 
 function _knobHTML({ key, label, min, max, step, def, fmt }, val) {
   const pct = Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100));
-  const capBottom = 10 + (pct / 100) * 92; // maps 0..100% onto the 92px rail (10px..102px)
   return `
     <div class="bl-fader-wrap" data-knob-key="${key}" data-min="${min}" data-max="${max}" data-step="${step}" data-def="${def}">
       <span class="bl-fader-val">${escHtml(fmt(val))}</span>
@@ -604,14 +636,14 @@ function _knobHTML({ key, label, min, max, step, def, fmt }, val) {
         <div class="bl-fader-ticks"></div>
         <div class="bl-fader-rail">
           <div class="bl-fader-rail-active" style="height:${pct.toFixed(1)}%"></div>
+          <svg class="bl-fader-cap" viewBox="0 0 34 20" style="bottom:${pct.toFixed(1)}%" aria-hidden="true">
+            <rect x="1" y="1" width="32" height="18" rx="4" fill="#182a26" stroke="rgba(255,255,255,0.22)" stroke-width="1.2"/>
+            <rect x="3" y="3" width="28" height="14" rx="2.5" fill="#0d1b18"/>
+            <line x1="6" y1="6.5" x2="28" y2="6.5" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+            <line x1="5" y1="10" x2="29" y2="10" stroke="var(--eb-color, #FB923C)" stroke-width="2.4" stroke-linecap="round"/>
+            <line x1="6" y1="13.5" x2="28" y2="13.5" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
+          </svg>
         </div>
-        <svg class="bl-fader-cap" viewBox="0 0 34 20" style="bottom:${capBottom.toFixed(1)}px" aria-hidden="true">
-          <rect x="1" y="1" width="32" height="18" rx="4" fill="#182a26" stroke="rgba(255,255,255,0.22)" stroke-width="1.2"/>
-          <rect x="3" y="3" width="28" height="14" rx="2.5" fill="#0d1b18"/>
-          <line x1="6" y1="6.5" x2="28" y2="6.5" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
-          <line x1="5" y1="10" x2="29" y2="10" stroke="var(--eb-color, #FB923C)" stroke-width="2.4" stroke-linecap="round"/>
-          <line x1="6" y1="13.5" x2="28" y2="13.5" stroke="rgba(255,255,255,0.16)" stroke-width="1"/>
-        </svg>
       </div>
       <span class="bl-fader-label">${escHtml(label)}</span>
     </div>`;
@@ -621,14 +653,13 @@ function _updateKnobElement(wrap, val, fmtFn) {
   const min = parseFloat(wrap.dataset.min);
   const max = parseFloat(wrap.dataset.max);
   const pct = Math.max(0, Math.min(100, ((val - min) / (max - min)) * 100));
-  const capBottom = 10 + (pct / 100) * 92;
 
   const railFill = wrap.querySelector('.bl-fader-rail-active');
   const capEl    = wrap.querySelector('.bl-fader-cap');
   const trackEl  = wrap.querySelector('.bl-fader-track');
   const valEl    = wrap.querySelector('.bl-fader-val');
   if (railFill) railFill.style.height = `${pct.toFixed(1)}%`;
-  if (capEl)    capEl.style.bottom = `${capBottom.toFixed(1)}px`;
+  if (capEl)    capEl.style.bottom = `${pct.toFixed(1)}%`;
   if (trackEl)  trackEl.setAttribute('aria-valuenow', String(val));
   if (valEl && fmtFn) valEl.textContent = fmtFn(val);
 }
@@ -722,7 +753,16 @@ function _applyKnobValue(panel, key, rawVal) {
     _state[key] = val;
   }
 
-  _activePreset = null;
+  // Auto-switch to Custom preset when user modifies any knob
+  if (_activePreset && _activePreset !== 'Custom') {
+    _activePreset = 'Custom';
+  }
+  
+  // Save to Custom preset in localStorage
+  if (_activePreset === 'Custom') {
+    _saveCustomPreset(_state);
+  }
+
   _syncAllControls(panel);
   _schedulePreview(panel);
 }
@@ -741,6 +781,8 @@ function _showBeatLabPanel(file, color) {
   panel.id        = 'audio-beatlab-panel';
   panel.className = 'bl-panel';
   panel.style.setProperty('--eb-color', color);
+
+  const fmtMeta = getAudioFormatMeta(_blExt);
 
   const presetChips = Object.keys(PRESETS).map((name) =>
     `<button type="button" class="bl-preset-chip" data-preset="${escHtml(name)}">${escHtml(name)}</button>`
@@ -798,9 +840,28 @@ function _showBeatLabPanel(file, color) {
     </div>
 
     <div class="bl-guided-card">
-      <div class="bl-guided-info">
-        <span class="bl-guided-title">Make your own Slowed + Reverb</span>
-        <span class="bl-guided-sub">3 quick knobs driving the full FFmpeg chain</span>
+      <div class="bl-disc-wrap" id="bl-disc-wrap" title="Beat Lab Turntable">
+        <div class="bl-disc-stage">
+          <div class="bl-disc-platter" id="bl-disc-platter">
+            <div class="bl-disc-label">
+              <span class="bl-disc-icon">${fmtMeta.icon}</span>
+            </div>
+          </div>
+          <div class="bl-disc-sheen"></div>
+          <div class="bl-disc-spindle"></div>
+        </div>
+        <svg class="bl-tonearm" viewBox="0 0 56 122" fill="none" aria-hidden="true">
+          <!-- Pivot base & counterweight -->
+          <circle cx="42" cy="18" r="11" fill="#0d1e1a" stroke="rgba(255,255,255,0.2)" stroke-width="1.4"/>
+          <circle cx="42" cy="18" r="5" fill="#FB923C" fill-opacity="0.85"/>
+          <rect x="38" y="3" width="8" height="7" rx="2" fill="#334155" stroke="rgba(255,255,255,0.22)" stroke-width="0.9"/>
+          <!-- Tonearm tube -->
+          <path d="M42 22 L42 68 L22 102" stroke="#cbd5e1" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path d="M42 22 L42 68 L22 102" stroke="rgba(0,0,0,0.35)" stroke-width="1" stroke-linecap="round" stroke-linejoin="round"/>
+          <!-- Headshell & stylus cartridge -->
+          <rect x="13" y="99" width="12" height="17" rx="2.5" transform="rotate(30 19 107)" fill="#182a26" stroke="#FB923C" stroke-width="1.4"/>
+          <circle cx="15" cy="113" r="2.2" fill="#FB923C"/>
+        </svg>
       </div>
       <div class="bl-guided-knobs">
         ${_knobHTML(_findKnobDef('guidedSlow'), _guidedSlowAmt)}
@@ -858,6 +919,17 @@ function _showBeatLabPanel(file, color) {
     getPlaybackRate: () => {
       if (_abMode !== 'processed' || _state.bypass?.time) return 1.0;
       return Math.max(0.5, Math.min(2.0, Number(_state.speed) || 1.0));
+    },
+    onPlaybackButtonsSync: ({ isPlaying }) => {
+      const discWrap = panel.querySelector('#bl-disc-wrap');
+      const platter  = panel.querySelector('#bl-disc-platter');
+      if (discWrap) discWrap.classList.toggle('is-spinning', !!isPlaying);
+      if (platter) {
+        const spd = (_abMode === 'processed' && !_state.bypass?.time)
+          ? Math.max(0.5, Math.min(2.0, Number(_state.speed) || 1.0))
+          : 1.0;
+        platter.style.animationDuration = `${(11 / spd).toFixed(2)}s`;
+      }
     },
     onRangeChange: () => {
       _syncAllControls(panel);
@@ -969,6 +1041,17 @@ function _showBeatLabPanel(file, color) {
     btn.addEventListener('click', () => {
       const mid = btn.dataset.bypass;
       _state.bypass[mid] = !_state.bypass[mid];
+      
+      // Auto-switch to Custom preset when user modifies bypass
+      if (_activePreset && _activePreset !== 'Custom') {
+        _activePreset = 'Custom';
+      }
+      
+      // Save to Custom preset
+      if (_activePreset === 'Custom') {
+        _saveCustomPreset(_state);
+      }
+      
       _syncAllControls(panel);
       _schedulePreview(panel);
     });
@@ -979,6 +1062,17 @@ function _showBeatLabPanel(file, color) {
   if (limBtn) {
     limBtn.addEventListener('click', () => {
       _state.limiter = !_state.limiter;
+      
+      // Auto-switch to Custom preset when user modifies limiter
+      if (_activePreset && _activePreset !== 'Custom') {
+        _activePreset = 'Custom';
+      }
+      
+      // Save to Custom preset
+      if (_activePreset === 'Custom') {
+        _saveCustomPreset(_state);
+      }
+      
       _syncAllControls(panel);
       _schedulePreview(panel);
     });
@@ -988,6 +1082,18 @@ function _showBeatLabPanel(file, color) {
   panel.querySelectorAll('.bl-preset-chip').forEach((chip) => {
     chip.addEventListener('click', () => {
       const name = chip.dataset.preset;
+      
+      // Handle Custom preset differently - load from localStorage
+      if (name === 'Custom') {
+        _state = _loadCustomPreset();
+        _guidedSlowAmt = _state.speed < 1.0 ? Math.round(((1.0 - _state.speed) / 0.28) * 100) : 0;
+        _activePreset = 'Custom';
+        _syncAllControls(panel);
+        _schedulePreview(panel);
+        return;
+      }
+      
+      // Load other presets normally
       const preset = PRESETS[name];
       if (!preset) return;
       _state = { ...DEFAULT_STATE(), ...preset, bypass: { ...DEFAULT_STATE().bypass } };
