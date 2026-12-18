@@ -10,6 +10,7 @@ import { setActiveTool } from './toolstate.js';
 import { getLockedModuleId } from './modulelock.js';
 import { isFavourite as _isFavourite } from './favourites.js';
 import { smoothScrollTo } from './smoothScroll.js';
+import { openAudioRecorderStudio } from '../tools/audio/audio_recorder.js';
 
 // ─── MODULE-LOCK NAVIGATION HOOK ──────────────────────────────────────────────
 let _navigateToModule = null;
@@ -145,7 +146,82 @@ const AUDIO_FORMATS = [
   },
 ];
 
+const AUDIO_UTILITY_CATEGORY = {
+  id: 'utility',
+  label: 'Utility Tools',
+  desc: 'Trim, split, compress & more',
+  color: '#F87171',
+  bg: 'rgba(248,113,113,0.15)',
+  tag: 'Utility',
+  icon: `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <line x1="6" y1="4" x2="6" y2="10"/>
+    <circle cx="6" cy="12" r="2"/>
+    <line x1="6" y1="14" x2="6" y2="20"/>
+    <line x1="12" y1="4" x2="12" y2="6"/>
+    <circle cx="12" cy="8" r="2"/>
+    <line x1="12" y1="10" x2="12" y2="20"/>
+    <line x1="18" y1="4" x2="18" y2="14"/>
+    <circle cx="18" cy="16" r="2"/>
+    <line x1="18" y1="18" x2="18" y2="20"/>
+  </svg>`,
+};
+
+const AUDIO_UTILITY_TOOLS = [
+  {
+    id: 'audio-trim',
+    label: 'Audio Trimmer',
+    desc: 'Trim audio or split into multiple parts',
+    ext: '.mp3,.wav,.vwav,.flac,.aac,.ogg,.m4a,.opus,.wma',
+    color: '#F87171',
+    bg: 'rgba(248,113,113,0.15)',
+    tag: 'Utility',
+    mainText: 'Drop any audio file to Trim',
+    subText: 'Supports MP3, WAV/VWAV, FLAC, AAC, OGG, M4A, OPUS, and WMA',
+    icon: `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="6" cy="6" r="3"/>
+      <circle cx="6" cy="18" r="3"/>
+      <line x1="20" y1="4" x2="8.12" y2="15.88"/>
+      <line x1="14.47" y1="14.48" x2="20" y2="20"/>
+      <line x1="8.12" y1="8.12" x2="12" y2="12"/>
+    </svg>`,
+  },
+  {
+    id: 'audio-compressor',
+    label: 'Audio Compressor',
+    desc: 'Reduce audio size across every supported format',
+    ext: '.mp3,.wav,.vwav,.flac,.aac,.ogg,.m4a,.opus,.wma',
+    color: '#FBBF24',
+    bg: 'rgba(251,191,36,0.15)',
+    tag: 'Utility',
+    mainText: 'Drop any audio file to Compress',
+    subText: 'Supports MP3, WAV/VWAV, FLAC, AAC, OGG, M4A, OPUS, and WMA',
+    icon: `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M5 5v4M3 7h4M19 5v4M17 7h4M5 19v-4M3 17h4M19 19v-4M17 17h4"/>
+      <path d="M7 12h2l1.5-3 3 6 1.5-3H17"/>
+    </svg>`,
+  },
+  {
+    id: 'audio-record',
+    label: 'Audio Recorder',
+    desc: 'Record microphone in-app or in background',
+    ext: '.mp3,.wav,.m4a,.ogg,.flac',
+    color: '#38BDF8',
+    bg: 'rgba(56,189,248,0.15)',
+    tag: 'Utility',
+    mainText: 'Audio Recorder Studio',
+    subText: 'Record in-app or minimize to floating widget',
+    icon: `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="9" y="2" width="6" height="11" rx="3"/>
+      <path d="M5 10v1a7 7 0 0 0 14 0v-1"/>
+      <line x1="12" y1="18" x2="12" y2="22"/>
+      <line x1="8" y1="22" x2="16" y2="22"/>
+    </svg>`,
+  },
+];
+
 function formatCardHTML(item) {
+  const tag = item.tag || 'Convert';
+  const tagCls = item.tag ? `fmt-tag--${item.tag.toLowerCase()}` : 'fmt-tag--tool';
   return `
     <div class="fmt-card fmt-card--audio-fmt" data-fmt="${item.id}" data-id="audio-${item.id}"
          style="--fmt-color:${item.color};--fmt-bg:${item.bg}">
@@ -155,7 +231,7 @@ function formatCardHTML(item) {
       </div>
       <div class="fmt-label">${item.label}</div>
       <div class="fmt-desc">${item.desc}</div>
-      <div class="fmt-tag fmt-tag--tool">Convert</div>
+      <div class="fmt-tag ${tagCls}">${tag}</div>
     </div>`;
 }
 
@@ -666,6 +742,87 @@ function renderAudioFormatPlaceholder(container, activateNav, fmt) {
   _scrollToTop();
 }
 
+function utilityCardHTML(item) {
+  const lockedMod = getLockedModuleId(item.id);
+  const lockClass = lockedMod ? ' fmt-card--locked' : '';
+  const lockAttr  = lockedMod ? ` data-locked-module="${lockedMod}"` : '';
+  const isFav     = _isFavourite(item.id);
+  const starCls   = isFav ? ' is-fav' : '';
+  const starCh    = isFav ? '&#9733;' : '&#9734;';
+  const starTitle = isFav ? 'Remove from Favourites' : 'Add to Favourites';
+
+  return `
+    <div class="fmt-card fmt-card--audio-util${lockClass}" data-id="${item.id}"${lockAttr}
+         style="--fmt-color:${item.color};--fmt-bg:${item.bg}">
+      <div class="fmt-card-top">
+        <div class="fmt-icon-box">${item.icon}</div>
+        <span class="fmt-arrow">›</span>
+      </div>
+      <div class="fmt-label">${item.label}</div>
+      <div class="fmt-desc">${item.desc}</div>
+      <div class="fmt-tag fmt-tag--utility">${item.tag || 'Utility'}</div>
+      <button class="card-fav-btn${starCls}" type="button" title="${starTitle}" aria-label="${starTitle}" data-fav-id="${item.id}">${starCh}</button>
+    </div>`;
+}
+
+function renderAudioUtilityView(container, activateNav) {
+  const util = AUDIO_UTILITY_CATEGORY;
+  setActiveTool(null);
+  setBreadcrumb(['Dashboard', 'Audio', util.label]);
+
+  container.innerHTML = `
+    <div class="explore-header">
+      <button class="fmt-back-btn" title="Back to Audio formats">
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <path d="M10 3L5 8l5 5" stroke="currentColor" stroke-width="1.6"
+            stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+      <div class="fmt-category-icon" style="background:${util.bg};color:${util.color}">
+        ${util.icon}
+      </div>
+      <span class="explore-title">Audio — ${util.label}</span>
+    </div>
+
+    <div class="fmt-grid">
+      ${AUDIO_UTILITY_TOOLS.map((item) => utilityCardHTML(item)).join('')}
+    </div>
+  `;
+
+  container.querySelector('.fmt-back-btn').addEventListener('click', () => {
+    renderAudioFormats(container, activateNav);
+  });
+
+  container.querySelectorAll('.fmt-card--audio-util').forEach((card) => {
+    card.addEventListener('click', (e) => {
+      if (e.target.closest('.card-fav-btn')) return;
+      const item = AUDIO_UTILITY_TOOLS.find((t) => t.id === card.dataset.id);
+      if (!item) return;
+      if (card.classList.contains('fmt-card--locked')) {
+        _handleLockedClick(card.dataset.lockedModule || 'media', item.label);
+        return;
+      }
+      setActiveTool({
+        id: item.id,
+        label: item.label,
+        desc: item.desc,
+        ext: item.ext,
+        color: item.color,
+        bg: item.bg,
+        icon: item.icon,
+        mainText: item.mainText,
+        subText: item.subText,
+      });
+      if (item.id === 'audio-record') {
+        openAudioRecorderStudio();
+      }
+      _scrollToTop();
+    });
+  });
+
+  _scrollToTop();
+}
+
 /**
  * Replaces the content of `container` (the explore-section element) with the
  * Audio format-selection grid. The back arrow restores the default grid.
@@ -702,7 +859,7 @@ export function renderAudioFormats(container, activateNav) {
     </div>
 
     <div class="fmt-grid">
-      ${AUDIO_FORMATS.map((f) => formatCardHTML(f)).join('')}
+      ${[...AUDIO_FORMATS, AUDIO_UTILITY_CATEGORY].map((f) => formatCardHTML(f)).join('')}
     </div>
   `;
 
@@ -711,9 +868,13 @@ export function renderAudioFormats(container, activateNav) {
     activateNav('Dashboard');
   });
 
-  // Format card → open format sub-view
+  // Format card → open format sub-view (or Utility Tools view)
   container.querySelectorAll('.fmt-card--audio-fmt').forEach((card) => {
     card.addEventListener('click', () => {
+      if (card.dataset.fmt === AUDIO_UTILITY_CATEGORY.id) {
+        renderAudioUtilityView(container, activateNav);
+        return;
+      }
       const fmt = AUDIO_FORMATS.find((f) => f.id === card.dataset.fmt);
       if (!fmt) return;
       if (card.classList.contains('fmt-card--locked')) {
@@ -733,7 +894,11 @@ export function initAudio() {}
  * and category metadata. Used by All Tools and Search Engine.
  */
 export function getAllAudioTools() {
-  const result = [];
+  const result = AUDIO_UTILITY_TOOLS.map((item) => ({
+    ...item,
+    family: 'audio',
+    subCategory: 'Utility Tools',
+  }));
   for (const fmt of AUDIO_FORMATS) {
     const items = AUDIO_CONVERSIONS[fmt.id] || [];
     for (const item of items) {
@@ -763,6 +928,10 @@ export function getAllAudioTools() {
  * @param {string} toolId
  */
 export function renderAudioToolView(container, activateNav, toolId) {
+  if (AUDIO_UTILITY_TOOLS.some((t) => t.id === toolId)) {
+    renderAudioUtilityView(container, activateNav);
+    return;
+  }
   const match = /^audio-([a-z0-9]+)-to-/i.exec(toolId || '');
   const fmt = match ? _formatById(match[1].toLowerCase()) : null;
   if (fmt && (AUDIO_CONVERSIONS[fmt.id] || []).length > 0) {

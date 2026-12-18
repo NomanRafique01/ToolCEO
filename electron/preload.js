@@ -203,6 +203,10 @@ contextBridge.exposeInMainWorld('toolceo', {
     ipcRenderer.on('updater:event', handler);
     return () => ipcRenderer.removeListener('updater:event', handler);
   },
+
+  // ── Audio Recorder Wake Lock ─────────────────────────────────────────────────
+  enableRecorderWakeLock:  () => ipcRenderer.invoke('audio-recorder:enable-wake-lock'),
+  disableRecorderWakeLock: () => ipcRenderer.invoke('audio-recorder:disable-wake-lock'),
 });
 
 

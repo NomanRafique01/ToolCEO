@@ -17,7 +17,7 @@
 
 'use strict';
 
-const { app, BrowserWindow, clipboard, ipcMain, desktopCapturer, dialog, nativeImage, net, Notification, shell, screen } = require('electron');
+const { app, BrowserWindow, clipboard, ipcMain, desktopCapturer, dialog, nativeImage, net, Notification, powerSaveBlocker, shell, screen } = require('electron');
 const path      = require('path');
 const fs        = require('fs');
 const os        = require('os');
@@ -5691,6 +5691,38 @@ app.whenReady().then(async () => {
     } catch (err) {
       return { ok: false, error: err.message };
     }
+  });
+
+  // ── Audio Recorder Wake Lock (keeps recording active if system idles) ────
+  let _recorderPowerSaveId = null;
+
+  ipcMain.handle('audio-recorder:enable-wake-lock', () => {
+    try {
+      if (_recorderPowerSaveId === null || !powerSaveBlocker.isStarted(_recorderPowerSaveId)) {
+        _recorderPowerSaveId = powerSaveBlocker.start('prevent-app-suspension');
+      }
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.setBackgroundThrottling(false);
+      }
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('audio-recorder:disable-wake-lock', () => {
+    if (_recorderPowerSaveId !== null) {
+      try {
+        if (powerSaveBlocker.isStarted(_recorderPowerSaveId)) {
+          powerSaveBlocker.stop(_recorderPowerSaveId);
+        }
+      } catch (_) {}
+      _recorderPowerSaveId = null;
+    }
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      try { mainWindow.webContents.setBackgroundThrottling(true); } catch (_) {}
+    }
+    return { ok: true };
   });
 
   // ── Ensure clean modules on fresh install / new build ─────────────────────
