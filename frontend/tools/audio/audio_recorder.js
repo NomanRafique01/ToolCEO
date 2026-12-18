@@ -171,16 +171,22 @@ function _showMiniWidget() {
     host.appendChild(pill);
   }
 
-  pill.querySelector('#rec-mini-pause').addEventListener('click', () => {
+  pill.querySelector('#rec-mini-pause').addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
     if (_activeTogglePause) _activeTogglePause();
     _updateMiniWidget();
   });
-  pill.querySelector('#rec-mini-stop').addEventListener('click', () => {
+  pill.querySelector('#rec-mini-stop').addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
     _navigateOnStop = true;
     if (_activeStopRec) _activeStopRec();
     _removeMiniWidget();
   });
-  pill.querySelector('#rec-mini-open').addEventListener('click', () => {
+  pill.querySelector('#rec-mini-open').addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
     if (_recorderTool) {
       document.dispatchEvent(new CustomEvent('bg-job-switch', { detail: { tool: _recorderTool } }));
     }
@@ -210,7 +216,7 @@ export function isAudioRecordingActive() {
   return _state === 'recording' || _state === 'paused';
 }
 
-export function detachAudioRecorderPanel() {
+export function detachAudioRecorderPanel({ keepRecordings = false } = {}) {
   if (_rafId) { cancelAnimationFrame(_rafId); _rafId = 0; }
   if (_docClickClose) {
     document.removeEventListener('click', _docClickClose);
@@ -224,7 +230,9 @@ export function detachAudioRecorderPanel() {
     zone.classList.remove('dz-has-recorder');
     resetZoneContent(zone);
   }
-  _showMiniWidget();
+  if (!keepRecordings || isAudioRecordingActive()) {
+    _showMiniWidget();
+  }
 }
 
 export function removeAudioRecorderPanel() {
@@ -644,7 +652,7 @@ export function openAudioRecorderStudio(onBack) {
     dotEl.classList.toggle('is-recording', isRec);
     dotEl.classList.toggle('is-paused', isPaused);
     timerEl.textContent = _fmtClock(_elapsedMs);
-    stateEl.textContent = isRec ? 'Recording' : (isPaused ? 'Paused' : (_recordings.length ? 'Recorded' : 'Ready'));
+    stateEl.textContent = isRec ? 'Recording' : (isPaused ? 'Paused' : 'Ready');
 
     startBtn.style.display  = isActive ? 'none' : '';
     pauseBtn.style.display  = isActive ? '' : 'none';
@@ -663,7 +671,7 @@ export function openAudioRecorderStudio(onBack) {
         if (_mediaRecorder.state === 'recording') _mediaRecorder.pause();
       } catch { /* ignore */ }
       _state = 'paused';
-      syncUI();
+      if (_onPanelRefresh) _onPanelRefresh();
       _updateMiniWidget();
     } else if (_state === 'paused') {
       try {
@@ -671,7 +679,7 @@ export function openAudioRecorderStudio(onBack) {
       } catch { /* ignore */ }
       _lastTickAt = performance.now();
       _state = 'recording';
-      syncUI();
+      if (_onPanelRefresh) _onPanelRefresh();
       _updateMiniWidget();
       const resumeLoop = () => {
         const activePanel = document.getElementById('audio-recorder-panel');
@@ -688,6 +696,7 @@ export function openAudioRecorderStudio(onBack) {
   const finalizeRecording = () => {
     if (_stopFinalized) return;
     _stopFinalized = true;
+    const finalDur = _elapsedMs / 1000;
     _cleanupStream();
     _removeMiniWidget();
     if (_chunks.length) {
@@ -697,12 +706,13 @@ export function openAudioRecorderStudio(onBack) {
         id: _recSeq++,
         blob,
         url,
-        durationSec: _elapsedMs / 1000,
+        durationSec: finalDur,
         name: _defaultFileName(),
       });
     }
     _mediaRecorder = null;
-    _state = _recordings.length ? 'ready' : 'idle';
+    _elapsedMs     = 0;
+    _state         = 'idle';
     if (_onPanelRefresh) _onPanelRefresh();
     if (_navigateOnStop && _recorderTool) {
       _navigateOnStop = false;
