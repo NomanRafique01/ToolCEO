@@ -38,10 +38,11 @@ let _selectedDevice = '';
 let _selectedFormat = 'mp3';
 let _smoothBars     = new Array(161).fill(0.06);
 let _docClickClose  = null;
-let _bgLiveJobKey   = null;
 let _recorderTool   = null;
 let _onPanelRefresh = null;
 let _stopFinalized  = false;
+let _activeTogglePause = null;
+let _activeStopRec     = null;
 
 function _esc(str) {
   return String(str)
@@ -79,29 +80,127 @@ function _computeVoiceLevel() {
   return Math.max(0.12, Math.min(1, sum / (len * 110)));
 }
 
-function _syncLiveBgJobBar() {
-  if (!_recorderTool) return;
-  if (_state !== 'recording' && _state !== 'paused') {
-    if (_bgLiveJobKey) {
-      clearBgJob(_bgLiveJobKey, true);
-      _bgLiveJobKey = null;
+function _removeMiniWidget() {
+  const el = document.getElementById('rec-mini-pill');
+  if (el) el.remove();
+}
+
+function _updateMiniWidget() {
+  const pill = document.getElementById('rec-mini-pill');
+  if (!pill) return;
+  const paused = _state === 'paused';
+  const dot = pill.querySelector('.rec-mini-dot');
+  const wave = pill.querySelector('.rec-mini-wave');
+  const timer = pill.querySelector('.rec-mini-timer');
+  const pauseBtn = pill.querySelector('#rec-mini-pause');
+  if (dot) dot.classList.toggle('is-paused', paused);
+  if (wave) wave.classList.toggle('is-paused', paused);
+  if (timer) timer.textContent = _fmtShort(_elapsedMs / 1000);
+  if (pauseBtn) {
+    pauseBtn.title = paused ? 'Resume' : 'Pause';
+    pauseBtn.innerHTML = paused
+      ? '<svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.8v10.4a.6.6 0 0 0 .92.5l8.4-5.2a.6.6 0 0 0 0-1l-8.4-5.2A.6.6 0 0 0 4 2.8Z"/></svg>'
+      : '<svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor"><rect x="3.5" y="2.5" width="3.2" height="11" rx="0.8"/><rect x="9.3" y="2.5" width="3.2" height="11" rx="0.8"/></svg>';
+  }
+
+  const lvl = _computeVoiceLevel();
+  const weights = [0.45, 0.72, 0.95, 0.65, 1.0, 0.8, 0.55, 0.4];
+  pill.querySelectorAll('.rec-mini-bar').forEach((bar, i) => {
+    if (paused) {
+      bar.style.height = '4px';
+    } else {
+      const jitter = 0.75 + Math.random() * 0.45;
+      bar.style.height = `${Math.max(4, Math.min(20, Math.round(4 + lvl * 16 * weights[i] * jitter)))}px`;
     }
+  });
+}
+
+function _showMiniWidget() {
+  if (_state !== 'recording' && _state !== 'paused') {
+    _removeMiniWidget();
     return;
   }
-  const timeText = _fmtShort(_elapsedMs / 1000);
-  const statusLabel = _state === 'paused' ? `Paused ${timeText}` : `Recording ${timeText}`;
-  _bgLiveJobKey = setBgJob({
-    clientId: _bgLiveJobKey || 'audio-record-live',
-    tool: _recorderTool,
-    filename: statusLabel,
-    progress: 50,
-    state: 'running',
-    noNotify: true,
-    noSave: true,
-    isAudioWave: true,
-    waveLabel: _state === 'paused' ? 'PAUSED' : 'REC',
-    waveLevel: _computeVoiceLevel(),
+  let pill = document.getElementById('rec-mini-pill');
+  if (pill) {
+    _updateMiniWidget();
+    return;
+  }
+  const color = _recorderTool?.color || '#38BDF8';
+  pill = document.createElement('div');
+  pill.id = 'rec-mini-pill';
+  pill.className = 'rec-mini-pill';
+  pill.style.setProperty('--eb-color', color);
+  pill.innerHTML = `
+    <span class="rec-mini-dot"></span>
+    <div class="rec-mini-wave" aria-hidden="true">
+      <span class="rec-mini-bar"></span>
+      <span class="rec-mini-bar"></span>
+      <span class="rec-mini-bar"></span>
+      <span class="rec-mini-bar"></span>
+      <span class="rec-mini-bar"></span>
+      <span class="rec-mini-bar"></span>
+      <span class="rec-mini-bar"></span>
+      <span class="rec-mini-bar"></span>
+    </div>
+    <span class="rec-mini-timer">${_fmtShort(_elapsedMs / 1000)}</span>
+    <div class="rec-mini-actions">
+      <button type="button" class="rec-mini-btn" id="rec-mini-pause" title="Pause"></button>
+      <button type="button" class="rec-mini-btn rec-mini-btn--stop" id="rec-mini-stop" title="Stop Recording">
+        <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor"><rect x="3" y="3" width="10" height="10" rx="1.5"/></svg>
+      </button>
+      <button type="button" class="rec-mini-btn" id="rec-mini-open" title="Open Audio Recorder">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/>
+          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+        </svg>
+      </button>
+    </div>
+  `;
+  document.body.appendChild(pill);
+
+  // Draggable inside app window
+  let drag = null;
+  pill.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) return;
+    const rect = pill.getBoundingClientRect();
+    drag = { dx: e.clientX - rect.left, dy: e.clientY - rect.top };
+    pill.classList.add('is-dragging');
+    pill.setPointerCapture(e.pointerId);
   });
+  pill.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const maxX = window.innerWidth - pill.offsetWidth - 8;
+    const maxY = window.innerHeight - pill.offsetHeight - 8;
+    const x = Math.max(8, Math.min(maxX, e.clientX - drag.dx));
+    const y = Math.max(40, Math.min(maxY, e.clientY - drag.dy));
+    pill.style.left = `${x}px`;
+    pill.style.top  = `${y}px`;
+    pill.style.right = 'auto';
+  });
+  const endDrag = (e) => {
+    if (!drag) return;
+    drag = null;
+    pill.classList.remove('is-dragging');
+    try { pill.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+  };
+  pill.addEventListener('pointerup', endDrag);
+  pill.addEventListener('pointercancel', endDrag);
+
+  pill.querySelector('#rec-mini-pause').addEventListener('click', () => {
+    if (_activeTogglePause) _activeTogglePause();
+    _updateMiniWidget();
+  });
+  pill.querySelector('#rec-mini-stop').addEventListener('click', () => {
+    if (_activeStopRec) _activeStopRec();
+    _removeMiniWidget();
+  });
+  pill.querySelector('#rec-mini-open').addEventListener('click', () => {
+    if (_recorderTool) {
+      document.dispatchEvent(new CustomEvent('bg-job-switch', { detail: { tool: _recorderTool } }));
+    }
+  });
+
+  _updateMiniWidget();
 }
 
 function _cleanupStream() {
@@ -139,7 +238,7 @@ export function detachAudioRecorderPanel() {
     zone.classList.remove('dz-has-recorder');
     resetZoneContent(zone);
   }
-  _syncLiveBgJobBar();
+  _showMiniWidget();
 }
 
 export function removeAudioRecorderPanel() {
@@ -147,6 +246,7 @@ export function removeAudioRecorderPanel() {
     try { _mediaRecorder?.stop(); } catch { /* ignore */ }
   }
   _cleanupStream();
+  _removeMiniWidget();
   if (_activeAudioEl) {
     _activeAudioEl.pause();
     _activeAudioEl = null;
@@ -165,7 +265,6 @@ export function removeAudioRecorderPanel() {
   _chunks        = [];
   _state         = 'idle';
   _elapsedMs     = 0;
-  _syncLiveBgJobBar();
 
   const panel = document.getElementById('audio-recorder-panel');
   if (panel) panel.remove();
@@ -176,12 +275,6 @@ export function removeAudioRecorderPanel() {
     resetZoneContent(zone);
   }
 }
-
-document.addEventListener('bg-job-cleared', (e) => {
-  if (e.detail?.toolId === 'audio-record' && isAudioRecordingActive()) {
-    removeAudioRecorderPanel();
-  }
-});
 
 function _drawLiveMeter(canvas, color) {
   if (!canvas) return;
@@ -330,6 +423,7 @@ async function _populateDeviceDropdown(deviceDropEl) {
 }
 
 export function openAudioRecorderStudio(onBack) {
+  _removeMiniWidget();
   const existing = document.getElementById('audio-recorder-panel');
   if (existing) return;
 
@@ -584,7 +678,7 @@ export function openAudioRecorderStudio(onBack) {
       } catch { /* ignore */ }
       _state = 'paused';
       syncUI();
-      _syncLiveBgJobBar();
+      _updateMiniWidget();
     } else if (_state === 'paused') {
       try {
         if (_mediaRecorder.state === 'paused') _mediaRecorder.resume();
@@ -592,7 +686,7 @@ export function openAudioRecorderStudio(onBack) {
       _lastTickAt = performance.now();
       _state = 'recording';
       syncUI();
-      _syncLiveBgJobBar();
+      _updateMiniWidget();
       const resumeLoop = () => {
         const activePanel = document.getElementById('audio-recorder-panel');
         if (!activePanel) return;
@@ -609,6 +703,7 @@ export function openAudioRecorderStudio(onBack) {
     if (_stopFinalized) return;
     _stopFinalized = true;
     _cleanupStream();
+    _removeMiniWidget();
     if (_chunks.length) {
       const blob = new Blob(_chunks, { type: _mediaRecorder?.mimeType || 'audio/webm' });
       const url  = URL.createObjectURL(blob);
@@ -622,7 +717,6 @@ export function openAudioRecorderStudio(onBack) {
     }
     _mediaRecorder = null;
     _state = _recordings.length ? 'ready' : 'idle';
-    _syncLiveBgJobBar();
     if (_onPanelRefresh) _onPanelRefresh();
   };
 
@@ -649,6 +743,9 @@ export function openAudioRecorderStudio(onBack) {
       }
     }, 350);
   };
+
+  _activeTogglePause = togglePause;
+  _activeStopRec     = stopRecording;
 
   _onPanelRefresh = () => {
     if (!document.getElementById('audio-recorder-panel')) return;
@@ -716,7 +813,6 @@ export function openAudioRecorderStudio(onBack) {
     _state      = 'recording';
     _lastTickAt = performance.now();
     syncUI();
-    _syncLiveBgJobBar();
 
     _timerId = setInterval(() => {
       const now = performance.now();
@@ -724,10 +820,10 @@ export function openAudioRecorderStudio(onBack) {
         _elapsedMs += now - _lastTickAt;
         const tEl = document.getElementById('rec-timer');
         if (tEl) tEl.textContent = _fmtClock(_elapsedMs);
-        _syncLiveBgJobBar();
+        _updateMiniWidget();
       }
       _lastTickAt = now;
-    }, 110);
+    }, 100);
 
     const renderLoop = () => {
       const activePanel = document.getElementById('audio-recorder-panel');
