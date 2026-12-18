@@ -20,7 +20,7 @@ import {
 } from '../shared/progress.js';
 
 const BACKEND = 'http://127.0.0.1:8765';
-const SUPPORTED_EXTS = ['.mp3', '.wav', '.flac', '.aac', '.ogg', '.m4a', '.opus', '.wma'];
+const SUPPORTED_EXTS = ['.mp3', '.wav', '.vwav', '.flac', '.aac', '.ogg', '.m4a', '.opus', '.wma'];
 const MIN_TRIM_GAP = 0.2;
 const PART_COLORS = ['#38BDF8', '#34D399', '#A78BFA', '#FBBF24', '#F472B6', '#2DD4BF', '#84CC16'];
 
@@ -221,6 +221,27 @@ async function _decodeAudioFile(file) {
     _peaks       = _computePeaksFromBuffer(decoded, 360);
     return;
   } catch {
+    // Normalize codecs and WAV variants that Chromium's decoder rejects, then
+    // decode the standard PCM WAV so the trimmer can still preview the source.
+    try {
+      const previewFd = new FormData();
+      previewFd.append('file', file);
+      const previewRes = await fetch(`${BACKEND}/api/audio/preview`, {
+        method: 'POST',
+        body: previewFd,
+      });
+      if (!previewRes.ok) throw new Error('Could not create audio preview');
+      const normalizedBuf = await previewRes.arrayBuffer();
+      const decoded = await _audioCtx.decodeAudioData(normalizedBuf);
+      _audioBuffer = decoded;
+      _duration    = decoded.duration;
+      _peaks       = _computePeaksFromBuffer(decoded, 360);
+      return;
+    } catch {
+      // Keep waveform extraction as a final fallback when preview decoding is
+      // unavailable. Export/trim can still work without live playback.
+    }
+
     // Fallback to backend FFmpeg peak extraction (e.g., WMA)
     const fd = new FormData();
     fd.append('file', file);
@@ -999,7 +1020,7 @@ export async function handleAudioTrimmerFilePicked(file) {
   if (!file || !_validAudioFile(file)) {
     pushNotification({
       type: 'warning',
-      message: 'Unsupported format. Select MP3, WAV, FLAC, AAC, OGG, M4A, OPUS, or WMA.',
+      message: 'Unsupported format. Select MP3, WAV/VWAV, FLAC, AAC, OGG, M4A, OPUS, or WMA.',
     });
     return;
   }

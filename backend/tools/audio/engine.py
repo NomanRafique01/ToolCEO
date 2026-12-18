@@ -21,6 +21,17 @@ from platform_tools import find_ffmpeg
 
 SUPPORTED_AUDIO_FORMATS = {"mp3", "wav", "flac", "aac", "ogg", "m4a", "opus", "wma"}
 
+# Some audio tools emit WAV data with a ``.vwav`` display extension. It is
+# still a RIFF/WAV stream, so treat that extension as an input alias without
+# exposing it as a separate conversion target.
+AUDIO_FORMAT_ALIASES = {"vwav": "wav"}
+
+
+def canonical_audio_format(fmt: str) -> str:
+    """Return the supported format name for an extension or format label."""
+    normalized = (fmt or "").lower().lstrip(".")
+    return AUDIO_FORMAT_ALIASES.get(normalized, normalized)
+
 # FFmpeg codec & muxer flags per target format
 _TARGET_CODEC_ARGS: dict[str, list[str]] = {
     "mp3":  ["-vn", "-c:a", "libmp3lame", "-b:a", "192k"],
@@ -50,8 +61,8 @@ def get_audio_runtime_dir() -> Path:
 
 def validate_formats(input_fmt: str, target_fmt: str) -> None:
     """Validate that input and target audio formats are supported and distinct."""
-    src = input_fmt.lower().lstrip(".")
-    dst = target_fmt.lower().lstrip(".")
+    src = canonical_audio_format(input_fmt)
+    dst = canonical_audio_format(target_fmt)
     if src not in SUPPORTED_AUDIO_FORMATS:
         raise ValueError(f"Unsupported input audio format: '{src or 'unknown'}'")
     if dst not in SUPPORTED_AUDIO_FORMATS:
@@ -247,6 +258,46 @@ def extract_audio_peaks(input_path: Path, num_peaks: int = 360) -> tuple[float, 
     if max_peak > 0:
         peaks = [round(min(1.0, p / max_peak), 4) for p in peaks]
     return round(duration, 3), peaks
+
+
+def normalize_audio_for_preview(input_path: Path) -> bytes:
+    """Decode an audio file into a browser-safe PCM WAV preview.
+
+    Chromium can reject otherwise valid WAV variants (for example, files using
+    WAVE_FORMAT_EXTENSIBLE or unusual sample encodings). FFmpeg can decode
+    those files reliably, and the resulting signed 16-bit PCM WAV is accepted
+    by the Web Audio API in the desktop renderer.
+    """
+    ffmpeg_bin = find_ffmpeg()
+    if not ffmpeg_bin:
+        raise RuntimeError(
+            "FFmpeg binary not found. Please install the Media Module from the Modules page."
+        )
+
+    cmd = [
+        ffmpeg_bin,
+        "-v", "error",
+        "-i", str(input_path),
+        "-vn",
+        "-ac", "2",
+        "-ar", "48000",
+        "-c:a", "pcm_s16le",
+        "-f", "wav",
+        "pipe:1",
+    ]
+    creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+    proc = subprocess.run(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        creationflags=creationflags,
+    )
+    if proc.returncode != 0:
+        err = proc.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(f"FFmpeg preview decode failed: {err or proc.returncode}")
+    if not proc.stdout:
+        raise RuntimeError("FFmpeg preview decode returned no audio data")
+    return proc.stdout
 
 
 def cleanup_temp_files(tmp_dir: Path) -> None:
