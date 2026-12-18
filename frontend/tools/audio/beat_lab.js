@@ -562,6 +562,24 @@ function _updateDspParams() {
   d.limiter.ratio.setTargetAtTime(limOn ? 12 : 1, now, t);
 }
 
+function _getEffectivePlaybackSpeed() {
+  if (_abMode !== 'processed' || _state.bypass?.time) return 1.0;
+  return Math.max(0.5, Math.min(2.0, Number(_state.speed) || 1.0));
+}
+
+function _syncDurationLabels(panel) {
+  const speed = _getEffectivePlaybackSpeed();
+  const sourceDuration = _duration / speed;
+  const sourceDurationEl = panel.querySelector('#bl-duration-label');
+  if (sourceDurationEl) sourceDurationEl.textContent = fmtTime(sourceDuration);
+
+  const range = _waveCtrl ? _waveCtrl.getRange() : { startSec: 0, endSec: _duration };
+  const selectedDurationEl = panel.querySelector('#trim-sel-dur');
+  if (selectedDurationEl) {
+    selectedDurationEl.textContent = fmtTime(Math.max(0, range.endSec - range.startSec) / speed);
+  }
+}
+
 export function removeBeatLabPanel() {
   _destroyDspChain();
   _activeSource = null;
@@ -721,6 +739,8 @@ function _syncAllControls(panel) {
     const range = _waveCtrl ? _waveCtrl.getRange() : { startSec: 0, endSec: _duration };
     filterEl.value = _buildFilterChainString(_state, sr, Math.max(0, range.endSec - range.startSec));
   }
+
+  _syncDurationLabels(panel);
 }
 
 function _schedulePreview() {
@@ -812,7 +832,7 @@ function _showBeatLabPanel(file, color) {
           <path d="M4 6h16M4 18h16"/>
         </svg>
         <span class="eb-header-text">
-          <strong>${_blExt.toUpperCase()}</strong> &middot; ${fmtTime(_duration)} &middot; ${fmtBytes(file.size)}
+          <strong>${_blExt.toUpperCase()}</strong> &middot; <span id="bl-duration-label">${fmtTime(_duration)}</span> &middot; ${fmtBytes(file.size)}
         </span>
       </span>
       <div class="bl-header-right">
@@ -824,8 +844,8 @@ function _showBeatLabPanel(file, color) {
       </div>
     </div>
 
-    ${buildWaveformStageHTML(0, _duration, { showTrimHandles: false })}
-    ${buildTransportControlsHTML(0, _duration, { showLoop: false })}
+    ${buildWaveformStageHTML(0, _duration, { showTrimHandles: false, showPlayheadTime: true })}
+    ${buildTransportControlsHTML(0, _duration, { showLoop: false, showRangeFields: false })}
 
     <div class="bl-presets-bar">
       <div class="bl-presets-list">
@@ -979,6 +999,7 @@ function _showBeatLabPanel(file, color) {
     btn.addEventListener('click', () => {
       _abMode = btn.dataset.ab;
       panel.querySelectorAll('.bl-ab-btn').forEach((b) => b.classList.toggle('is-active', b.dataset.ab === _abMode));
+      _syncAllControls(panel);
       _updateDspParams();
     });
   });

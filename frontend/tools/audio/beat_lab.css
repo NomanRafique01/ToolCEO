@@ -25,6 +25,89 @@
   transform: translateY(0);
 }
 
+.bl-panel .trim-playhead-time {
+  position: absolute;
+  top: 8px;
+  left: 0;
+  z-index: 7;
+  padding: 3px 6px;
+  border: 1px solid color-mix(in srgb, var(--eb-color, #FB923C) 60%, transparent);
+  border-radius: 5px;
+  background: #10251f;
+  color: #ffffff;
+  font-family: var(--font-mono, monospace);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate(-50%, 0);
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+  font-variant-numeric: tabular-nums;
+}
+
+.bl-panel .trim-playhead-time::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -4px;
+  width: 6px;
+  height: 6px;
+  border-right: 1px solid color-mix(in srgb, var(--eb-color, #FB923C) 60%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--eb-color, #FB923C) 60%, transparent);
+  background: #10251f;
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.bl-panel .trim-playhead-time.is-visible {
+  opacity: 1;
+}
+
+.bl-panel .trim-playhead-time.is-edge-start {
+  transform: translate(0, 0);
+}
+
+.bl-panel .trim-playhead-time.is-edge-end {
+  transform: translate(-100%, 0);
+}
+
+.bl-panel .trim-playhead-hit {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 36px;
+  z-index: 6;
+  transform: translateX(-50%);
+  cursor: grab;
+  touch-action: none;
+}
+
+.bl-panel .trim-wave-wrap {
+  cursor: grab;
+}
+
+.bl-panel .trim-wave-wrap.is-scrubbing,
+.bl-panel .trim-wave-wrap.is-scrubbing .trim-playhead-hit {
+  cursor: grabbing;
+}
+
+.bl-panel .trim-playhead-hit:hover ~ .trim-playhead-time,
+.bl-panel .trim-playhead-hit:focus-visible ~ .trim-playhead-time {
+  opacity: 1;
+}
+
+.bl-panel .trim-playhead-hit:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--eb-color, #FB923C) 82%, #ffffff 18%);
+  outline-offset: 2px;
+  border-radius: 999px;
+}
+
+.bl-panel .trim-playhead-hit:active {
+  cursor: grabbing;
+}
+
 /* ── Header A/B Toggle & Preview Status ────────────────────────── */
 .bl-header-right {
   display: flex;

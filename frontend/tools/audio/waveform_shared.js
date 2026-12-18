@@ -119,7 +119,11 @@ export async function decodeAudioWithFallback(file, audioCtx, { numPeaks = 360 }
   }
 }
 
-export function buildWaveformStageHTML(startSec, endSec, { showPartsBands = false, showTrimHandles = true } = {}) {
+export function buildWaveformStageHTML(startSec, endSec, {
+  showPartsBands = false,
+  showTrimHandles = true,
+  showPlayheadTime = false,
+} = {}) {
   return `
     <div class="trim-stage">
       <div class="trim-ruler" id="trim-ruler"></div>
@@ -138,12 +142,27 @@ export function buildWaveformStageHTML(startSec, endSec, { showPartsBands = fals
           <span class="trim-handle-grip"></span>
           <span class="trim-handle-tip">${fmtTime(endSec)}</span>
         </div>` : ''}
+        ${showPlayheadTime ? `
+        <div class="trim-playhead-hit"
+             role="slider"
+             tabindex="0"
+             aria-label="Playhead position"
+             aria-orientation="horizontal"
+             aria-valuemin="0"
+             aria-valuemax="${Math.max(0, endSec).toFixed(1)}"
+             aria-valuenow="${Math.max(0, startSec).toFixed(1)}"
+             aria-valuetext="${fmtTime(startSec)}"></div>` : ''}
         <div class="trim-playhead"></div>
+        ${showPlayheadTime ? `<span class="trim-playhead-time" aria-live="polite">${fmtTime(startSec)}</span>` : ''}
       </div>
     </div>`;
 }
 
-export function buildTransportControlsHTML(startSec, endSec, { showAddPart = false, showLoop = true } = {}) {
+export function buildTransportControlsHTML(startSec, endSec, {
+  showAddPart = false,
+  showLoop = true,
+  showRangeFields = true,
+} = {}) {
   return `
     <div class="trim-controls">
       <div class="trim-transport">
@@ -158,18 +177,19 @@ export function buildTransportControlsHTML(startSec, endSec, { showAddPart = fal
       </div>
 
       <div class="trim-times">
-        <div class="trim-time-field">
-          <span class="trim-time-label">In</span>
-          <button type="button" class="trim-nudge-btn" data-nudge="in:-0.1" aria-label="Decrease start">&minus;</button>
-          <input type="text" class="trim-time-input" id="trim-in-input" value="${fmtTime(startSec)}" spellcheck="false"/>
-          <button type="button" class="trim-nudge-btn" data-nudge="in:0.1" aria-label="Increase start">+</button>
-        </div>
-        <div class="trim-time-field">
-          <span class="trim-time-label">Out</span>
-          <button type="button" class="trim-nudge-btn" data-nudge="out:-0.1" aria-label="Decrease end">&minus;</button>
-          <input type="text" class="trim-time-input" id="trim-out-input" value="${fmtTime(endSec)}" spellcheck="false"/>
-          <button type="button" class="trim-nudge-btn" data-nudge="out:0.1" aria-label="Increase end">+</button>
-        </div>
+        ${showRangeFields ? `
+          <div class="trim-time-field">
+            <span class="trim-time-label">In</span>
+            <button type="button" class="trim-nudge-btn" data-nudge="in:-0.1" aria-label="Decrease start">&minus;</button>
+            <input type="text" class="trim-time-input" id="trim-in-input" value="${fmtTime(startSec)}" spellcheck="false"/>
+            <button type="button" class="trim-nudge-btn" data-nudge="in:0.1" aria-label="Increase start">+</button>
+          </div>
+          <div class="trim-time-field">
+            <span class="trim-time-label">Out</span>
+            <button type="button" class="trim-nudge-btn" data-nudge="out:-0.1" aria-label="Decrease end">&minus;</button>
+            <input type="text" class="trim-time-input" id="trim-out-input" value="${fmtTime(endSec)}" spellcheck="false"/>
+            <button type="button" class="trim-nudge-btn" data-nudge="out:0.1" aria-label="Increase end">+</button>
+          </div>` : ''}
         <span class="trim-duration-pill" title="Selected duration">
           Duration: <strong id="trim-sel-dur">${fmtTime(Math.max(0, endSec - startSec))}</strong>
         </span>
@@ -279,6 +299,7 @@ export function createWaveformController(opts) {
   let _pausedPartId  = null;
   let _pausedPartPos = 0;
   let _resizeObserver = null;
+  let _playheadTimeVisible = false;
 
   const waveWrap = panel.querySelector('#trim-wave-wrap');
   buildRuler(panel.querySelector('#trim-ruler'), duration);
@@ -332,7 +353,9 @@ export function createWaveformController(opts) {
     const selEl   = panel.querySelector('.trim-selection');
     const handleL = panel.querySelector('.trim-handle--left');
     const handleR = panel.querySelector('.trim-handle--right');
+    const playHitEl = panel.querySelector('.trim-playhead-hit');
     const playEl  = panel.querySelector('.trim-playhead');
+    const playTimeEl = panel.querySelector('.trim-playhead-time');
 
     [maskL, maskR, selEl, handleL, handleR].forEach((el) => {
       if (el) el.style.display = partsMode ? 'none' : '';
@@ -353,7 +376,19 @@ export function createWaveformController(opts) {
         if (tip) tip.textContent = fmtTime(_endSec);
       }
     }
+    if (playHitEl) playHitEl.style.left = `${playPct}%`;
     if (playEl) playEl.style.left = `${playPct}%`;
+    if (playTimeEl) {
+      playTimeEl.style.left = `${playPct}%`;
+      playTimeEl.textContent = fmtTime(_playheadSec);
+      playTimeEl.classList.toggle('is-visible', _playheadTimeVisible);
+      playTimeEl.classList.toggle('is-edge-start', playPct < 4);
+      playTimeEl.classList.toggle('is-edge-end', playPct > 96);
+    }
+    if (playHitEl) {
+      playHitEl.setAttribute('aria-valuenow', _playheadSec.toFixed(1));
+      playHitEl.setAttribute('aria-valuetext', fmtTime(_playheadSec));
+    }
 
     const inInput  = panel.querySelector('#trim-in-input');
     const outInput = panel.querySelector('#trim-out-input');
@@ -446,8 +481,22 @@ export function createWaveformController(opts) {
       const elapsed = (_audioCtx.currentTime - _playOriginCtx) * rate;
       _playheadSec = Math.min(_endSec, _playOriginPos + elapsed);
       const playEl = panel.querySelector('.trim-playhead');
+      const playHitEl = panel.querySelector('.trim-playhead-hit');
+      if (playHitEl && duration > 0) {
+        playHitEl.style.left = `${(_playheadSec / duration) * 100}%`;
+        playHitEl.setAttribute('aria-valuenow', _playheadSec.toFixed(1));
+        playHitEl.setAttribute('aria-valuetext', fmtTime(_playheadSec));
+      }
       if (playEl && duration > 0) {
         playEl.style.left = `${(_playheadSec / duration) * 100}%`;
+      }
+      const playTimeEl = panel.querySelector('.trim-playhead-time');
+      if (playTimeEl && duration > 0) {
+        playTimeEl.style.left = `${(_playheadSec / duration) * 100}%`;
+        playTimeEl.textContent = fmtTime(_playheadSec);
+        playTimeEl.classList.toggle('is-edge-start', _playheadSec / duration < 0.04);
+        playTimeEl.classList.toggle('is-edge-end', _playheadSec / duration > 0.96);
+        playTimeEl.classList.toggle('is-visible', _playheadTimeVisible);
       }
       _rafId = requestAnimationFrame(tick);
     };
@@ -486,6 +535,8 @@ export function createWaveformController(opts) {
       } else {
         dragMode   = 'scrub';
         dragPartId = null;
+        _playheadTimeVisible = !!panel.querySelector('.trim-playhead-time');
+        waveWrap.classList.add('is-scrubbing');
         const clickSec = secFromClientX(e.clientX);
         if (isPartsMode()) {
           const parts = getParts();
@@ -542,11 +593,41 @@ export function createWaveformController(opts) {
       }
       dragMode   = null;
       dragPartId = null;
+      _playheadTimeVisible = false;
+      waveWrap.classList.remove('is-scrubbing');
+      const playTimeEl = panel.querySelector('.trim-playhead-time');
+      if (playTimeEl) playTimeEl.classList.remove('is-visible');
       try { waveWrap.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
       if (wasHandle && onRangeChange) onRangeChange({ startSec: _startSec, endSec: _endSec });
     };
     waveWrap.addEventListener('pointerup', endDrag);
     waveWrap.addEventListener('pointercancel', endDrag);
+
+    const playHitEl = panel.querySelector('.trim-playhead-hit');
+    if (playHitEl) {
+      playHitEl.addEventListener('keydown', (e) => {
+        const keyStep = e.shiftKey ? 1 : 0.1;
+        let next = _playheadSec;
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') next -= keyStep;
+        else if (e.key === 'ArrowRight' || e.key === 'ArrowUp') next += keyStep;
+        else if (e.key === 'Home') next = _startSec;
+        else if (e.key === 'End') next = _endSec;
+        else return;
+
+        e.preventDefault();
+        _playheadTimeVisible = true;
+        _playheadSec = Math.max(_startSec, Math.min(_endSec, next));
+        if (_isPlaying) startPlayback(_playingPartId);
+        else syncUI();
+      });
+      playHitEl.addEventListener('blur', () => {
+        if (!dragMode) {
+          _playheadTimeVisible = false;
+          const playTimeEl = panel.querySelector('.trim-playhead-time');
+          if (playTimeEl) playTimeEl.classList.remove('is-visible');
+        }
+      });
+    }
   }
 
   // Transport buttons
