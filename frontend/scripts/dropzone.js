@@ -8,6 +8,7 @@ import { handleArchiveProtectFilePicked, removeArchiveProtectPanel } from '../to
 import { handleArchiveDuplicateFilePicked, removeArchiveDuplicatePanel } from '../tools/archives/archive_duplicate.js';
 import { handleAudioFilePicked, removeAudioPanel, AUDIO_TOOL_IDS } from '../tools/audio/audio_convert.js';
 import { handleAudioTrimmerFilePicked, removeAudioTrimmerPanel } from '../tools/audio/audio_trimmer.js';
+import { handleAudioCompressorFilePicked, removeAudioCompressorPanel } from '../tools/audio/audio_compressor.js';
 import { isAudioRecordingActive, detachAudioRecorderPanel, removeAudioRecorderPanel, openAudioRecorderStudio } from '../tools/audio/audio_recorder.js';
 /**
  * dropzone.js
@@ -524,7 +525,7 @@ function _isDropZoneControlClick(target) {
     '#split-panel, #merge-panel, #compress-panel, #encrypt-panel, #rotate-panel, #add-pages-panel, ' +
     '#editor-panel, #watermark-panel, #extractor-panel, ' +
     '#archive-create-panel, #archive-extract-panel, #archive-convert-panel, #archive-inspector-panel, #archive-splitter-panel, #archive-merger-panel, #archive-protect-panel, #archive-duplicate-panel, ' +
-    '#audio-settings-panel, ' +
+    '#audio-settings-panel, #audio-compress-settings-panel, ' +
     '#image-compressor-panel, .split-info-panel, .merge-queue-panel, .compress-settings-panel, .encrypt-settings-panel, ' +
     '.extractor-info-panel, .imgcmp-panel, .cmp-panel, .enc-panel, .image-preview-container, .ebook-settings-panel, ' +
     '.docx-panel, .xlsx-panel, .pptx-panel, .txt-panel, .odt-panel, .csv-panel'
@@ -671,6 +672,7 @@ function _updateDropZone(tool) {
     // Clean up any active audio panel (keep recording alive in bg bar if recording)
     removeAudioPanel();
     removeAudioTrimmerPanel();
+    removeAudioCompressorPanel();
     if (isAudioRecordingActive()) detachAudioRecorderPanel();
     else detachAudioRecorderPanel({ keepRecordings: true });
     // Clean up any active image preview + compressor panel
@@ -766,6 +768,7 @@ function _updateDropZone(tool) {
   // Clean up any active audio panel when switching tools (keep recording alive in bg bar if recording)
   removeAudioPanel();
   removeAudioTrimmerPanel();
+  removeAudioCompressorPanel();
   if (isAudioRecordingActive() && tool?.id !== 'audio-record') {
     detachAudioRecorderPanel();
   } else if (!isAudioRecordingActive() && tool?.id !== 'audio-record') {
@@ -1184,7 +1187,7 @@ function _resetZoneContent(zone) {
     '.dz-compress-thumb-wrap, .dz-encrypt-thumb-wrap, .dz-merge-thumb-strip, .dz-queue-toolbar, ' +
     '.dz-pdf-word-thumb-wrap, .dz-pdf-excel-thumb-wrap, .dz-pdf-html-thumb-wrap, .dz-pdf-txt-thumb-wrap, ' +
     '.dz-pdf-ppt-thumb-wrap, .dz-pdf-images-thumb-wrap, ' +
-    '.dz-ebook-thumb-wrap, .dz-docx-thumb-wrap, .dz-pptx-thumb-wrap, .dz-xlsx-thumb-wrap, ' +
+    '.dz-ebook-thumb-wrap, .dz-audio-compress-thumb-wrap, .dz-docx-thumb-wrap, .dz-pptx-thumb-wrap, .dz-xlsx-thumb-wrap, ' +
     '.dz-txt-thumb-wrap, .dz-odt-thumb-wrap, .dz-csv-thumb-wrap, .dz-img-preview-wrap, ' +
     '.dz-jpg-thumb-strip, .dz-png-thumb-strip, .dz-webp-thumb-strip, .dz-svg-thumb-strip, ' +
     '.dz-archive-thumb-strip, .dz-arc-conv-thumb-wrap, ' +
@@ -1199,7 +1202,7 @@ function _resetZoneContent(zone) {
     'dz-has-encrypt-thumb', 'dz-has-merge-thumbs', 'dz-has-pdf-word-thumb',
     'dz-has-pdf-excel-thumb', 'dz-has-pdf-html-thumb', 'dz-has-pdf-txt-thumb',
     'dz-has-pdf-ppt-thumb', 'dz-has-pdf-images-thumb',
-    'dz-has-ebook-thumb', 'dz-has-docx-thumb', 'dz-has-pptx-thumb', 'dz-has-xlsx-thumb',
+    'dz-has-ebook-thumb', 'dz-has-audio-compress-thumb', 'dz-has-docx-thumb', 'dz-has-pptx-thumb', 'dz-has-xlsx-thumb',
     'dz-has-txt-thumb', 'dz-has-odt-thumb', 'dz-has-csv-thumb', 'dz-has-img-preview',
     'dz-has-jpg-thumbs', 'dz-has-png-thumbs', 'dz-has-webp-thumbs', 'dz-has-svg-thumbs',
     'dz-has-archive-thumbs', 'dz-has-arc-conv-thumb',
@@ -1457,6 +1460,7 @@ function _removeAllPanels() {
   Object.values(_EBOOK_TOOLS).forEach(({ r }) => r());
   if (typeof removeImagePreview === 'function') removeImagePreview();
   if (typeof removeImageCompressorPanel === 'function') removeImageCompressorPanel();
+  if (typeof removeAudioCompressorPanel === 'function') removeAudioCompressorPanel();
   if (typeof removeJpgPngPanel === 'function') {
     removeJpgPngPanel(); removeJpgWebpPanel(); removeJpgPdfPanel(); removeJpgBmpPanel();
     removeJpgTiffPanel(); removeJpgIcoPanel(); removeJpgTxtPanel();
@@ -1788,6 +1792,12 @@ async function _submitFile(files, { fromPhone = false } = {}) {
     return;
   }
 
+  // Audio Compressor — format-aware FFmpeg reduction presets
+  if (tool.id === 'audio-compressor') {
+    handleAudioCompressorFilePicked(files[0]);
+    return;
+  }
+
   // Audio conversion tools — dispatch by tool id
   if (AUDIO_TOOL_IDS.has(tool.id)) {
     handleAudioFilePicked(files[0], tool.id);
@@ -2045,9 +2055,10 @@ async function _handlePasteFromClipboard() {
       dropZone.classList.contains('dz-has-extract-done') ||
       dropZone.classList.contains('dz-has-thumb') ||
       dropZone.classList.contains('dz-has-compress-thumb') ||
+      dropZone.classList.contains('dz-has-audio-compress-thumb') ||
       dropZone.classList.contains('dz-has-encrypt-thumb') ||
       dropZone.classList.contains('dz-has-merge-thumbs') ||
-      dropZone.querySelector('.dz-pdf-thumb-wrap, .dz-compress-thumb-wrap, .dz-encrypt-thumb-wrap, .dz-merge-thumb-strip')
+      dropZone.querySelector('.dz-pdf-thumb-wrap, .dz-compress-thumb-wrap, .dz-audio-compress-thumb-wrap, .dz-encrypt-thumb-wrap, .dz-merge-thumb-strip')
     ) {
       return;
     }
@@ -2209,7 +2220,7 @@ export function initDropZone() {
       '#split-panel, #merge-panel, #compress-panel, #encrypt-panel, #rotate-panel, #add-pages-panel, ' +
       '#editor-panel, #watermark-panel, #extractor-panel, ' +
       '#archive-create-panel, #archive-extract-panel, #archive-convert-panel, #archive-inspector-panel, #archive-splitter-panel, #archive-merger-panel, #archive-protect-panel, #archive-duplicate-panel, ' +
-      '#audio-settings-panel, ' +
+      '#audio-settings-panel, #audio-compress-settings-panel, ' +
       '#image-compressor-panel, .split-info-panel, .merge-queue-panel, .compress-settings-panel, .encrypt-settings-panel, ' +
       '.extractor-info-panel, .imgcmp-panel, .cmp-panel, .enc-panel, .image-preview-container, .ebook-settings-panel, ' +
       '.docx-panel, .xlsx-panel, .pptx-panel, .txt-panel, .odt-panel, .csv-panel, .sc-workspace'
@@ -2217,7 +2228,7 @@ export function initDropZone() {
     const hasLoadedThumb = zone.querySelector(
       '.dz-pdf-thumb-wrap, .dz-compress-thumb-wrap, .dz-encrypt-thumb-wrap, .dz-merge-thumb-strip, ' +
       '.dz-pdf-word-thumb-wrap, .dz-pdf-excel-thumb-wrap, .dz-pdf-html-thumb-wrap, .dz-pdf-txt-thumb-wrap, ' +
-      '.dz-ebook-thumb-wrap, .dz-docx-thumb-wrap, .dz-pptx-thumb-wrap, .dz-xlsx-thumb-wrap, .dz-txt-thumb-wrap, ' +
+      '.dz-ebook-thumb-wrap, .dz-audio-compress-thumb-wrap, .dz-docx-thumb-wrap, .dz-pptx-thumb-wrap, .dz-xlsx-thumb-wrap, .dz-txt-thumb-wrap, ' +
       '.dz-odt-thumb-wrap, .dz-csv-thumb-wrap, .dz-img-preview-wrap, .dz-jpg-thumb-strip, .dz-png-thumb-strip, ' +
       '.dz-webp-thumb-strip, .dz-svg-thumb-strip, .dz-archive-thumb-strip, .dz-extract-thumb-wrap, .dz-arc-conv-thumb-wrap, ' +
       '.dz-inspect-thumb-wrap, .dz-split-thumb-wrap, .dz-merge-arc-strip, .dz-arc-protect-thumb-wrap, .dz-arc-duplicate-thumb-wrap, .dz-imgcmp-thumb-strip'
@@ -2387,6 +2398,7 @@ export function initDropZone() {
     if (
       dropZone.classList.contains('dz-has-thumb') ||
       dropZone.classList.contains('dz-has-compress-thumb') ||
+      dropZone.classList.contains('dz-has-audio-compress-thumb') ||
       dropZone.classList.contains('dz-has-encrypt-thumb') ||
       dropZone.classList.contains('dz-has-merge-thumbs') ||
       dropZone.classList.contains('dz-has-pdf-word-thumb') ||
@@ -2398,7 +2410,7 @@ export function initDropZone() {
       dropZone.classList.contains('dz-has-extract-thumb') ||
       dropZone.classList.contains('dz-has-archive-thumbs') ||
       dropZone.classList.contains('dz-has-arc-merge-thumbs') ||
-      dropZone.querySelector('.dz-pdf-thumb-wrap, .dz-compress-thumb-wrap, .dz-encrypt-thumb-wrap, .dz-merge-thumb-strip')
+      dropZone.querySelector('.dz-pdf-thumb-wrap, .dz-compress-thumb-wrap, .dz-audio-compress-thumb-wrap, .dz-encrypt-thumb-wrap, .dz-merge-thumb-strip')
     ) {
       return;
     }
@@ -2526,7 +2538,7 @@ export function initDropZone() {
       if (imgAccept) {
         fileInput.multiple = false;
         fileInput.accept = imgAccept;
-      } else if (tool.id === 'audio-trim') {
+      } else if (tool.id === 'audio-trim' || tool.id === 'audio-compressor') {
         fileInput.multiple = false;
         fileInput.accept = '.mp3,.wav,.flac,.aac,.ogg,.m4a,.opus,.wma,audio/*';
       } else if (AUDIO_TOOL_IDS.has(tool.id)) {
@@ -2599,13 +2611,14 @@ export function initDropZone() {
     if (
       dropZone.classList.contains('dz-has-thumb') ||
       dropZone.classList.contains('dz-has-compress-thumb') ||
+      dropZone.classList.contains('dz-has-audio-compress-thumb') ||
       dropZone.classList.contains('dz-has-encrypt-thumb') ||
       dropZone.classList.contains('dz-has-merge-thumbs') ||
       dropZone.classList.contains('dz-has-imgpdf-thumbs') ||
       dropZone.classList.contains('dz-has-arc-conv-thumb') ||
       dropZone.classList.contains('dz-has-extract-thumb') ||
       dropZone.classList.contains('dz-has-archive-thumbs') ||
-      dropZone.querySelector('.dz-pdf-thumb-wrap, .dz-compress-thumb-wrap, .dz-encrypt-thumb-wrap, .dz-merge-thumb-strip')
+      dropZone.querySelector('.dz-pdf-thumb-wrap, .dz-compress-thumb-wrap, .dz-audio-compress-thumb-wrap, .dz-encrypt-thumb-wrap, .dz-merge-thumb-strip')
     ) {
       return;
     }

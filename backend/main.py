@@ -199,7 +199,7 @@ app.include_router(webp_convertor_router, prefix="/api")
 app.include_router(svg_convertor_router, prefix="/api")
 # Archive creation — local 7-Zip Media Module engine
 app.include_router(archives_router, prefix="/api")
-# Audio converter — owns /api/audio/convert
+# Audio tools — owns /api/audio/convert, /api/audio/compress, and audio utilities
 app.include_router(audio_router, prefix="/api")
 # Phone Transfer API and mobile upload page. The desktop backend stays loopback-only;
 # the optional Phone Transfer gateway exposes only these routes to the LAN.

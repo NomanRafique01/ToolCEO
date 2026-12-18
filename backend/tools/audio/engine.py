@@ -20,6 +20,7 @@ from typing import Callable, Optional
 from platform_tools import find_ffmpeg
 
 SUPPORTED_AUDIO_FORMATS = {"mp3", "wav", "flac", "aac", "ogg", "m4a", "opus", "wma"}
+SUPPORTED_COMPRESSION_LEVELS = {30, 50, 80}
 
 # Some audio tools emit WAV data with a ``.vwav`` display extension. It is
 # still a RIFF/WAV stream, so treat that extension as an input alias without
@@ -42,6 +43,59 @@ _TARGET_CODEC_ARGS: dict[str, list[str]] = {
     "m4a":  ["-vn", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"],
     "opus": ["-vn", "-c:a", "libopus", "-b:a", "128k"],
     "wma":  ["-vn", "-c:a", "wmav2", "-b:a", "192k"],
+}
+
+# Compression presets intentionally keep the source extension.  The selected
+# level controls bitrate/quality and, for lossless containers, sample rate and
+# channel count as well.  Audio codecs do not provide a reliable byte-for-byte
+# target, so these are quality profiles rather than fake size guarantees.
+_COMPRESSION_CODEC_ARGS: dict[str, dict[int, list[str]]] = {
+    "mp3": {
+        30: ["-vn", "-c:a", "libmp3lame", "-b:a", "128k"],
+        50: ["-vn", "-c:a", "libmp3lame", "-b:a", "96k"],
+        80: ["-vn", "-c:a", "libmp3lame", "-b:a", "64k"],
+    },
+    "wav": {
+        # Keep WAV as universally playable PCM.  ADPCM WAV can report a
+        # shorter duration in some players because of block/header rounding;
+        # resampling/channels reduces size without changing the timeline.
+        30: ["-vn", "-c:a", "pcm_s16le", "-ar", "32000", "-ac", "2"],
+        50: ["-vn", "-c:a", "pcm_s16le", "-ar", "22050", "-ac", "2"],
+        80: ["-vn", "-c:a", "pcm_s16le", "-ar", "16000", "-ac", "1"],
+    },
+    "flac": {
+        # FLAC is lossless; sample-rate/channel reduction is the only honest
+        # way to offer meaningful stronger compression without changing the
+        # output format or silently switching to a lossy codec.
+        30: ["-vn", "-c:a", "flac", "-compression_level", "12"],
+        50: ["-vn", "-c:a", "flac", "-compression_level", "12", "-ar", "32000"],
+        80: ["-vn", "-c:a", "flac", "-compression_level", "12", "-ar", "22050", "-ac", "1"],
+    },
+    "aac": {
+        30: ["-vn", "-c:a", "aac", "-b:a", "128k", "-f", "adts"],
+        50: ["-vn", "-c:a", "aac", "-b:a", "96k", "-f", "adts"],
+        80: ["-vn", "-c:a", "aac", "-b:a", "48k", "-f", "adts"],
+    },
+    "ogg": {
+        30: ["-vn", "-c:a", "libvorbis", "-q:a", "4"],
+        50: ["-vn", "-c:a", "libvorbis", "-q:a", "2"],
+        80: ["-vn", "-c:a", "libvorbis", "-q:a", "0"],
+    },
+    "m4a": {
+        30: ["-vn", "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart"],
+        50: ["-vn", "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart"],
+        80: ["-vn", "-c:a", "aac", "-b:a", "48k", "-movflags", "+faststart"],
+    },
+    "opus": {
+        30: ["-vn", "-c:a", "libopus", "-b:a", "96k"],
+        50: ["-vn", "-c:a", "libopus", "-b:a", "64k"],
+        80: ["-vn", "-c:a", "libopus", "-b:a", "32k"],
+    },
+    "wma": {
+        30: ["-vn", "-c:a", "wmav2", "-b:a", "128k"],
+        50: ["-vn", "-c:a", "wmav2", "-b:a", "96k"],
+        80: ["-vn", "-c:a", "wmav2", "-b:a", "48k"],
+    },
 }
 
 _DURATION_RE = re.compile(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)")
@@ -155,6 +209,49 @@ def convert_audio(
         str(output_path),
     ]
     _run_ffmpeg_with_progress(cmd, progress_cb=progress_cb, error_prefix="FFmpeg conversion failed")
+
+
+def compression_codec_args(audio_fmt: str, reduction_pct: int) -> list[str]:
+    """Return the FFmpeg arguments for one supported audio compression preset."""
+    fmt = canonical_audio_format(audio_fmt)
+    try:
+        level = int(reduction_pct)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("Compression level must be 30, 50, or 80 percent.") from exc
+    if fmt not in SUPPORTED_AUDIO_FORMATS:
+        raise ValueError(f"Unsupported input audio format: '{fmt or 'unknown'}'")
+    if level not in SUPPORTED_COMPRESSION_LEVELS:
+        raise ValueError("Compression level must be 30, 50, or 80 percent.")
+    return list(_COMPRESSION_CODEC_ARGS[fmt][level])
+
+
+def compress_audio(
+    input_path: Path,
+    output_path: Path,
+    audio_fmt: str,
+    reduction_pct: int,
+    progress_cb: Optional[Callable[[int], None]] = None,
+) -> None:
+    """Compress audio into the same supported container using an FFmpeg preset."""
+    ffmpeg_bin = find_ffmpeg()
+    if not ffmpeg_bin:
+        raise RuntimeError(
+            "FFmpeg binary not found. Please install the Media Module from the Modules page."
+        )
+
+    codec_args = compression_codec_args(audio_fmt, reduction_pct)
+    cmd = [
+        ffmpeg_bin,
+        "-y",
+        "-hide_banner",
+        "-loglevel", "info",
+        "-i", str(input_path),
+        "-map", "0:a:0",
+        *codec_args,
+        "-map_metadata", "0",
+        str(output_path),
+    ]
+    _run_ffmpeg_with_progress(cmd, progress_cb=progress_cb, error_prefix="FFmpeg compression failed")
 
 
 def trim_audio(

@@ -17,6 +17,10 @@ POST /api/audio/convert
     Response
     --------
     202 Accepted  ->  { "job_id": "<uuid>" }
+
+POST /api/audio/compress
+    Compress a supported audio file in its original container using a 30, 50,
+    or 80 percent reduction preset. Returns the same async job shape.
 """
 
 from __future__ import annotations
@@ -35,8 +39,10 @@ import jobs as job_store
 from job_executor import job_executor
 from tools.audio.engine import (
     SUPPORTED_AUDIO_FORMATS,
+    SUPPORTED_COMPRESSION_LEVELS,
     canonical_audio_format,
     cleanup_temp_files,
+    compress_audio,
     convert_audio,
     extract_audio_peaks,
     get_audio_runtime_dir,
@@ -100,6 +106,51 @@ def _run_job(
         cleanup_temp_files(tmp_dir)
 
 
+def _run_compress_job(
+    job_id: str,
+    raw: bytes,
+    input_suffix: str,
+    compression_level: int,
+    output_filename: str,
+) -> None:
+    runtime_root = get_audio_runtime_dir()
+    tmp_dir     = Path(tempfile.mkdtemp(prefix="compress_", dir=runtime_root))
+    input_path  = tmp_dir / f"input.{input_suffix}"
+    output_path = tmp_dir / output_filename
+
+    try:
+        input_path.write_bytes(raw)
+        job_store.set_progress(job_id, 5)
+
+        def _on_progress(pct: int) -> None:
+            job_store.set_progress(job_id, max(5, min(95, int(pct))))
+
+        compress_audio(
+            input_path,
+            output_path,
+            input_suffix,
+            compression_level,
+            progress_cb=_on_progress,
+        )
+
+        if not output_path.exists():
+            raise RuntimeError(
+                f"FFmpeg completed but output file was not created: {output_path.name}"
+            )
+
+        result_bytes = output_path.read_bytes()
+        media_type   = _MIME.get(input_suffix.lower(), "application/octet-stream")
+        job_store.set_done(job_id, result_bytes, output_filename, media_type)
+
+    except ValueError as exc:
+        job_store.set_error(job_id, str(exc))
+    except Exception as exc:
+        _log.exception("Audio compression job %s failed", job_id)
+        job_store.set_error(job_id, f"Compression error: {exc}")
+    finally:
+        cleanup_temp_files(tmp_dir)
+
+
 @router.post(
     "/convert",
     summary="Convert an audio file to a different format using FFmpeg",
@@ -136,6 +187,53 @@ async def audio_convert(
         raw,
         input_fmt,
         target_fmt,
+        out_name,
+    )
+
+    return JSONResponse({"job_id": job.id}, status_code=202)
+
+
+@router.post(
+    "/compress",
+    summary="Compress an audio file with a 30, 50, or 80 percent reduction preset",
+)
+async def audio_compress(
+    file:              UploadFile       = File(...),
+    compression_level: int              = Form(50),
+    output_filename:   Optional[str]   = Form(None),
+):
+    raw = await file.read()
+
+    original_name = file.filename or "audio"
+    stem, _, ext  = original_name.rpartition(".")
+    input_fmt     = canonical_audio_format(ext) if ext else ""
+
+    if input_fmt not in SUPPORTED_AUDIO_FORMATS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unsupported audio format: '{input_fmt or 'unknown'}'",
+        )
+
+    if compression_level not in SUPPORTED_COMPRESSION_LEVELS:
+        raise HTTPException(
+            status_code=422,
+            detail="Compression level must be 30, 50, or 80 percent.",
+        )
+
+    out_stem = (output_filename or "").strip()
+    if out_stem:
+        out_stem = out_stem.rpartition(".")[0] or out_stem
+    else:
+        out_stem = f"{stem or 'audio'}_compressed"
+
+    out_name = f"{out_stem}.{input_fmt}"
+    job = job_store.create_job()
+    _pool.submit(
+        _run_compress_job,
+        job.id,
+        raw,
+        input_fmt,
+        compression_level,
         out_name,
     )
 

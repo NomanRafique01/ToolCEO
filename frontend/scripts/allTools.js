@@ -81,13 +81,14 @@ const FAMILIES = [
     name: 'Audio',
     color: '#FB923C',
     bg: 'rgba(251, 146, 60, 0.12)',
-    desc: 'Cross-format audio conversions across lossless & compressed codecs',
+    desc: 'Cross-format audio conversion, compression & recording tools',
     highlights: [
       'MP3 & WAV Studio',
       'FLAC Lossless Audio',
       'AAC & M4A Streams',
       'OGG Vorbis & OPUS',
       'WMA Format Converter',
+      'Audio Compressor',
     ],
     icon: `<svg width="20" height="20" viewBox="0 0 16 16" fill="none">
       <line x1="8"  y1="2"  x2="8"  y2="14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>

@@ -76,6 +76,7 @@ export const TOOL_MODULE_MAP = {
 
     // ── Audio Utility Tools (require Media Module: FFmpeg) ────────────────────
     'audio-trim':   'media',
+    'audio-compressor': 'media',
     'audio-record': 'media',
 
     // ── Audio Conversion Tools (require Media Module: FFmpeg) ─────────────────
