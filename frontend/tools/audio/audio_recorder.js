@@ -40,6 +40,8 @@ let _smoothBars     = new Array(161).fill(0.06);
 let _docClickClose  = null;
 let _bgLiveJobKey   = null;
 let _recorderTool   = null;
+let _onPanelRefresh = null;
+let _stopFinalized  = false;
 
 function _esc(str) {
   return String(str)
@@ -575,29 +577,88 @@ export function openAudioRecorderStudio(onBack) {
   };
 
   const togglePause = () => {
-    if (!_mediaRecorder) return;
+    if (!_mediaRecorder || (_state !== 'recording' && _state !== 'paused')) return;
     if (_state === 'recording') {
-      _mediaRecorder.pause();
+      try {
+        if (_mediaRecorder.state === 'recording') _mediaRecorder.pause();
+      } catch { /* ignore */ }
       _state = 'paused';
       syncUI();
       _syncLiveBgJobBar();
     } else if (_state === 'paused') {
-      _mediaRecorder.resume();
+      try {
+        if (_mediaRecorder.state === 'paused') _mediaRecorder.resume();
+      } catch { /* ignore */ }
       _lastTickAt = performance.now();
       _state = 'recording';
       syncUI();
       _syncLiveBgJobBar();
+      const resumeLoop = () => {
+        const activePanel = document.getElementById('audio-recorder-panel');
+        if (!activePanel) return;
+        _drawLiveMeter(activePanel.querySelector('#rec-canvas'), color);
+        if (_state === 'recording' || _state === 'paused') {
+          _rafId = requestAnimationFrame(resumeLoop);
+        }
+      };
+      if (!_rafId) _rafId = requestAnimationFrame(resumeLoop);
     }
   };
 
+  const finalizeRecording = () => {
+    if (_stopFinalized) return;
+    _stopFinalized = true;
+    _cleanupStream();
+    if (_chunks.length) {
+      const blob = new Blob(_chunks, { type: _mediaRecorder?.mimeType || 'audio/webm' });
+      const url  = URL.createObjectURL(blob);
+      _recordings.unshift({
+        id: _recSeq++,
+        blob,
+        url,
+        durationSec: _elapsedMs / 1000,
+        name: _defaultFileName(),
+      });
+    }
+    _mediaRecorder = null;
+    _state = _recordings.length ? 'ready' : 'idle';
+    _syncLiveBgJobBar();
+    if (_onPanelRefresh) _onPanelRefresh();
+  };
+
   const stopRecording = () => {
-    if (!_mediaRecorder || (_state !== 'recording' && _state !== 'paused')) return;
-    _mediaRecorder.stop();
+    if (_state !== 'recording' && _state !== 'paused') return;
+    if (!_mediaRecorder || _mediaRecorder.state === 'inactive') {
+      finalizeRecording();
+      return;
+    }
+    try {
+      if (_mediaRecorder.state === 'recording') {
+        _mediaRecorder.requestData();
+      }
+    } catch { /* ignore */ }
+    try {
+      _mediaRecorder.stop();
+    } catch {
+      finalizeRecording();
+      return;
+    }
+    setTimeout(() => {
+      if (!_stopFinalized && (_state === 'recording' || _state === 'paused')) {
+        finalizeRecording();
+      }
+    }, 350);
+  };
+
+  _onPanelRefresh = () => {
+    if (!document.getElementById('audio-recorder-panel')) return;
+    renderQueue();
+    syncUI();
+    _drawLiveMeter(canvasEl, color);
   };
 
   // Reattach live UI if recording was already running in background
-  renderQueue();
-  syncUI();
+  _onPanelRefresh();
   if (_state === 'recording' || _state === 'paused') {
     const reattachLoop = () => {
       if (!document.getElementById('audio-recorder-panel')) return;
@@ -613,8 +674,9 @@ export function openAudioRecorderStudio(onBack) {
   startBtn.addEventListener('click', async () => {
     if (_state === 'recording' || _state === 'paused') return;
     if (_activeAudioEl) { _activeAudioEl.pause(); }
-    _chunks       = [];
-    _elapsedMs    = 0;
+    _chunks        = [];
+    _elapsedMs     = 0;
+    _stopFinalized = false;
 
     try {
       const constraints = {
@@ -648,25 +710,7 @@ export function openAudioRecorderStudio(onBack) {
       if (e.data && e.data.size > 0) _chunks.push(e.data);
     };
 
-    _mediaRecorder.onstop = () => {
-      _cleanupStream();
-      const blob = new Blob(_chunks, { type: _mediaRecorder?.mimeType || 'audio/webm' });
-      const url  = URL.createObjectURL(blob);
-      _recordings.unshift({
-        id: _recSeq++,
-        blob,
-        url,
-        durationSec: _elapsedMs / 1000,
-        name: _defaultFileName(),
-      });
-      _state = 'ready';
-      _syncLiveBgJobBar();
-      if (document.getElementById('audio-recorder-panel')) {
-        renderQueue();
-        syncUI();
-        _drawLiveMeter(canvasEl, color);
-      }
-    };
+    _mediaRecorder.onstop = finalizeRecording;
 
     _mediaRecorder.start(250);
     _state      = 'recording';
