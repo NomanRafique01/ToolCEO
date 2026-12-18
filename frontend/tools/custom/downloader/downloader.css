@@ -2,9 +2,13 @@
    DOWNLOADER — Clean Drop-Zone Link & Media Options UI
    ═══════════════════════════════════════════════════════════════ */
 
-.drop-zone.drop-zone--downloader:not(.dz-state-processing):not(.dz-state-done):not(.dz-state-error) {
+.drop-zone.drop-zone--downloader:not(.dz-state-processing):not(.dz-state-scanning):not(.dz-state-done):not(.dz-state-error) {
   cursor: default;
   padding: clamp(18px, 2.2vw, 28px);
+}
+
+.drop-zone.drop-zone--downloader.dz-state-scanning > .dlr-stage {
+  display: none !important;
 }
 
 .drop-zone.drop-zone--downloader > .drop-icon,
@@ -366,6 +370,133 @@
 .dlr-select:focus,
 .dlr-input:focus {
   border-color: var(--dlr-color, #A78BFA);
+}
+
+/* ── Custom Dark Dropdowns (Quality & Format) ────────────────── */
+.dlr-dropdown {
+  position: relative;
+  width: 100%;
+}
+
+.dlr-dropdown-trigger {
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: rgba(9, 24, 21, 0.94);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+  font-size: 12.5px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+  box-sizing: border-box;
+}
+
+.dlr-dropdown-trigger:hover,
+.dlr-dropdown.is-open .dlr-dropdown-trigger {
+  border-color: var(--dlr-color, #A78BFA);
+  background: rgba(14, 34, 30, 0.98);
+}
+
+.dlr-dropdown.is-open .dlr-dropdown-trigger {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--dlr-color, #A78BFA) 20%, transparent);
+}
+
+.dlr-dropdown-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dlr-dropdown-chevron {
+  flex-shrink: 0;
+  color: #94a3b8;
+  transition: transform 0.16s ease, color 0.16s ease;
+}
+
+.dlr-dropdown.is-open .dlr-dropdown-chevron {
+  transform: rotate(180deg);
+  color: var(--dlr-color, #A78BFA);
+}
+
+.dlr-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  min-width: 100%;
+  max-height: 210px;
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: 10px;
+  background: #0c201c;
+  border: 1px solid color-mix(in srgb, var(--dlr-color, #A78BFA) 42%, rgba(255, 255, 255, 0.12));
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+  z-index: 80;
+  display: none;
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--dlr-color, #A78BFA) 40%, transparent) transparent;
+}
+
+.dlr-dropdown.is-open .dlr-dropdown-menu {
+  display: block;
+}
+
+.dlr-dropdown-menu::-webkit-scrollbar {
+  width: 5px;
+}
+
+.dlr-dropdown-menu::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.dlr-dropdown-menu::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--dlr-color, #A78BFA) 42%, rgba(255, 255, 255, 0.15));
+  border-radius: 999px;
+}
+
+.dlr-dropdown-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: #cbd5e1;
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.dlr-dropdown-item:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #ffffff;
+}
+
+.dlr-dropdown-item.is-selected {
+  background: color-mix(in srgb, var(--dlr-color, #A78BFA) 22%, transparent);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.dlr-dropdown-check {
+  flex-shrink: 0;
+  color: var(--dlr-color, #A78BFA);
+  opacity: 0;
+}
+
+.dlr-dropdown-item.is-selected .dlr-dropdown-check {
+  opacity: 1;
 }
 
 /* ── Save Path + Filename + Download CTA ─────────────────────── */

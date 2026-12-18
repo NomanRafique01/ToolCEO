@@ -258,7 +258,7 @@ async def probe_media_info(req: ProbeRequest):
         "duration_str": _format_duration(duration),
         "extractor": info.get("extractor_key") or info.get("extractor") or "Web",
         "uploader": info.get("uploader") or info.get("channel") or "",
-        "video_qualities": ["best", *available_qualities],
+        "video_qualities": available_qualities or ["720", "480", "360"],
         "audio_formats": ["mp3", "m4a", "flac", "wav", "opus", "aac", "ogg"],
     })
 
@@ -458,6 +458,15 @@ def _run_download_job(
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
+def _ext_from_mime(mime: Optional[str], default_ext: str) -> str:
+    m = (mime or "").lower()
+    if "webm" in m:
+        return "webm"
+    if "mp4" in m:
+        return "mp4" if default_ext == "mp4" else "m4a"
+    return default_ext
+
+
 def _download_direct_url(
     stream_url: str,
     dest_file: Path,
@@ -467,10 +476,12 @@ def _download_direct_url(
     pct_end: int,
 ) -> None:
     if aria2:
+        is_googlevideo = "googlevideo.com" in stream_url.lower()
+        conns = "4" if is_googlevideo else "16"
         cmd = [
             aria2,
-            "-x", "16",
-            "-s", "16",
+            "-x", conns,
+            "-s", conns,
             "-k", "1M",
             "--allow-overwrite=true",
             "--summary-interval=0",
@@ -478,6 +489,7 @@ def _download_direct_url(
             "--header=User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
             "--header=Referer: https://www.youtube.com/",
             "--header=Origin: https://www.youtube.com",
+            "--header=Accept: */*",
             "-d", str(dest_file.parent),
             "-o", dest_file.name,
             stream_url,
@@ -507,6 +519,8 @@ def _download_direct_url(
             "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
             "Referer": "https://www.youtube.com/",
             "Origin": "https://www.youtube.com",
+            "Accept": "*/*",
+            "Accept-Encoding": "identity",
         },
     )
     with urllib.request.urlopen(req, timeout=30) as resp, open(dest_file, "wb") as fh:
@@ -549,11 +563,13 @@ def _run_direct_streams_job(
         best_audio = a_list[0] if a_list else None
 
         if mode == "audio":
-            if not best_audio or not best_audio.get("url"):
+            audio_src = best_audio if (best_audio and best_audio.get("url")) else (v_list[0] if v_list and v_list[0].get("url") else None)
+            if not audio_src:
                 job_store.set_error(job_id, "No audio stream available for this video.")
                 return
-            raw_audio = tmp_dir / "audio_raw.m4a"
-            _download_direct_url(best_audio["url"], raw_audio, aria2, job_id, 10, 80)
+            raw_ext = _ext_from_mime(audio_src.get("mime"), "m4a")
+            raw_audio = tmp_dir / f"audio_raw.{raw_ext}"
+            _download_direct_url(audio_src["url"], raw_audio, aria2, job_id, 10, 80)
 
             audio_fmt = out_format if out_format in _AUDIO_FORMATS else "mp3"
             q_kbps = bitrate if bitrate in _AUDIO_BITRATES else "320"
@@ -581,31 +597,52 @@ def _run_direct_streams_job(
                 if under:
                     chosen_video = under[0]
 
-            raw_video = tmp_dir / "video_raw.mp4"
+            vid_ext = _ext_from_mime(chosen_video.get("mime"), "mp4")
+            raw_video = tmp_dir / f"video_raw.{vid_ext}"
             _download_direct_url(chosen_video["url"], raw_video, aria2, job_id, 10, 62)
 
             container = out_format if out_format in _VIDEO_CONTAINERS else "mp4"
             final_path = _unique_dest_path(output_dir, stem, container)
 
-            if best_audio and best_audio.get("url") and ffmpeg:
-                raw_audio = tmp_dir / "audio_raw.m4a"
+            if best_audio and best_audio.get("url") and ffmpeg and not chosen_video.get("hasAudio"):
+                aud_ext = _ext_from_mime(best_audio.get("mime"), "m4a")
+                raw_audio = tmp_dir / f"audio_raw.{aud_ext}"
                 _download_direct_url(best_audio["url"], raw_audio, aria2, job_id, 65, 88)
                 job_store.set_progress(job_id, 92)
-                ff_cmd = [
-                    ffmpeg, "-y",
-                    "-i", str(raw_video),
-                    "-i", str(raw_audio),
-                    "-c", "copy",
-                    "-movflags", "+faststart",
-                    str(final_path),
-                ]
-                proc = subprocess.run(ff_cmd, capture_output=True, text=True, **get_subprocess_kwargs())
-                if proc.returncode != 0 or not final_path.exists():
-                    # Retry without -c copy if container needs re-mux/transcode (e.g. webm/mkv mismatch)
-                    ff_cmd2 = [ffmpeg, "-y", "-i", str(raw_video), "-i", str(raw_audio), str(final_path)]
+                can_stream_copy = (
+                    container == "mkv"
+                    or (container == "mp4" and vid_ext == "mp4" and aud_ext == "m4a")
+                    or (container == "webm" and vid_ext == "webm" and aud_ext == "webm")
+                )
+                if can_stream_copy:
+                    ff_cmd = [
+                        ffmpeg, "-y",
+                        "-i", str(raw_video),
+                        "-i", str(raw_audio),
+                        "-c", "copy",
+                        "-movflags", "+faststart",
+                        str(final_path),
+                    ]
+                    proc = subprocess.run(ff_cmd, capture_output=True, text=True, **get_subprocess_kwargs())
+                    if proc.returncode != 0 or not final_path.exists():
+                        ff_cmd2 = [ffmpeg, "-y", "-i", str(raw_video), "-i", str(raw_audio), str(final_path)]
+                        proc2 = subprocess.run(ff_cmd2, capture_output=True, text=True, **get_subprocess_kwargs())
+                        if proc2.returncode != 0 or not final_path.exists():
+                            raise RuntimeError("FFmpeg muxing failed.")
+                else:
+                    ff_cmd2 = [ffmpeg, "-y", "-i", str(raw_video), "-i", str(raw_audio)]
+                    if container == "mp4":
+                        ff_cmd2.extend(["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart"])
+                    ff_cmd2.append(str(final_path))
                     proc2 = subprocess.run(ff_cmd2, capture_output=True, text=True, **get_subprocess_kwargs())
                     if proc2.returncode != 0 or not final_path.exists():
                         raise RuntimeError("FFmpeg muxing failed.")
+            elif vid_ext != container and ffmpeg:
+                job_store.set_progress(job_id, 90)
+                ff_cmd = [ffmpeg, "-y", "-i", str(raw_video), str(final_path)]
+                proc = subprocess.run(ff_cmd, capture_output=True, text=True, **get_subprocess_kwargs())
+                if proc.returncode != 0 or not final_path.exists():
+                    raise RuntimeError("FFmpeg container conversion failed.")
             else:
                 shutil.move(str(raw_video), str(final_path))
 

@@ -7,7 +7,7 @@
 
 import { getActiveTool, setBgJob, getBgJob, syncBgJobBar, clearBgJob } from '../../../scripts/toolstate.js';
 import { pushNotification } from '../../../scripts/notificationStore.js';
-import { showProgress, updateProgress, showError, resetZoneContent, escHtml } from '../../shared/progress.js';
+import { showProgress, showScanProgress, updateProgress, showError, resetZoneContent, escHtml } from '../../shared/progress.js';
 
 const BACKEND = 'http://127.0.0.1:8765';
 const DIR_STORAGE_KEY = 'toolceo_downloader_dir';
@@ -15,15 +15,62 @@ const DIR_STORAGE_KEY = 'toolceo_downloader_dir';
 const VIDEO_CONTAINERS = ['mp4', 'mkv', 'webm'];
 const AUDIO_FORMATS = ['mp3', 'm4a', 'flac', 'wav', 'opus', 'aac', 'ogg'];
 const AUDIO_BITRATES = ['320', '256', '192', '128'];
+const PROBE_LABELS = [
+  'Searching your video…',
+  'Connecting to source…',
+  'Fetching media details…',
+  'Checking available qualities…',
+  'Almost there…',
+];
 
 let _savedDir = localStorage.getItem(DIR_STORAGE_KEY) || '';
 let _probedInfo = null;
 let _mode = 'video';
+let _selectedQuality = '';
+let _selectedBitrate = '320';
+let _selectedFormat = 'mp4';
+let _activeProbe = null;
+let _onScanCancelled = null;
+let _onDocClick = null;
+
+function _cancelActiveProbe() {
+  if (!_activeProbe) return;
+  _activeProbe.cancelled = true;
+  if (_activeProbe.timer) clearInterval(_activeProbe.timer);
+  if (_activeProbe.finishTimer) clearTimeout(_activeProbe.finishTimer);
+  try { _activeProbe.controller.abort(); } catch { /* ignore */ }
+  _activeProbe = null;
+}
 
 function _qualityLabel(q) {
-  if (q === 'best') return 'Best Available';
   if (q === '2160') return '4K (2160p)';
+  if (q === '1440') return '2K (1440p)';
   return `${q}p`;
+}
+
+function _buildCustomDropdown(id, options, selectedValue) {
+  const active = options.find((o) => o.value === selectedValue) || options[0];
+  return `
+    <div class="dlr-dropdown" id="${id}" data-value="${escHtml(active?.value || '')}">
+      <button type="button" class="dlr-dropdown-trigger" aria-haspopup="listbox" aria-expanded="false">
+        <span class="dlr-dropdown-label">${escHtml(active?.label || '')}</span>
+        <svg class="dlr-dropdown-chevron" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m6 9 6 6 6-6"/>
+        </svg>
+      </button>
+      <div class="dlr-dropdown-menu" role="listbox">
+        ${options.map((opt) => {
+          const isSel = opt.value === active?.value;
+          return `
+            <button type="button" class="dlr-dropdown-item${isSel ? ' is-selected' : ''}" role="option" data-value="${escHtml(opt.value)}" aria-selected="${isSel}">
+              <span class="dlr-dropdown-item-text">${escHtml(opt.label)}</span>
+              <svg class="dlr-dropdown-check" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 6 9 17l-5-5"/>
+              </svg>
+            </button>`;
+        }).join('')}
+      </div>
+    </div>`;
 }
 
 async function _ensureDefaultDir() {
@@ -40,6 +87,15 @@ async function _ensureDefaultDir() {
 }
 
 export function removeDownloaderPanel() {
+  _cancelActiveProbe();
+  if (_onScanCancelled) {
+    document.removeEventListener('progress-cancelled', _onScanCancelled);
+    _onScanCancelled = null;
+  }
+  if (_onDocClick) {
+    document.removeEventListener('click', _onDocClick);
+    _onDocClick = null;
+  }
   const zone = document.getElementById('drop-zone');
   if (!zone) return;
   zone.classList.remove('drop-zone--downloader');
@@ -184,8 +240,25 @@ export async function openDownloaderUI(zone, tool) {
     clearBtn.style.display = '';
     detailsEl.style.display = '';
 
-    const qualities = info.video_qualities?.length ? info.video_qualities : ['best'];
+    const rawQualities = (info.video_qualities || []).filter((q) => q && q !== 'best');
+    const qualities = rawQualities.length ? rawQualities : ['720', '480', '360'];
     const isAudio = _mode === 'audio';
+
+    if (!qualities.includes(_selectedQuality)) {
+      _selectedQuality = qualities[0];
+    }
+    const formatList = isAudio ? AUDIO_FORMATS : VIDEO_CONTAINERS;
+    if (!formatList.includes(_selectedFormat)) {
+      _selectedFormat = isAudio ? 'mp3' : 'mp4';
+    }
+    if (!AUDIO_BITRATES.includes(_selectedBitrate)) {
+      _selectedBitrate = '320';
+    }
+
+    const qualityOptions = isAudio
+      ? AUDIO_BITRATES.map((b) => ({ value: b, label: `${b} kbps` }))
+      : qualities.map((q) => ({ value: q, label: _qualityLabel(q) }));
+    const formatOptions = formatList.map((f) => ({ value: f, label: f.toUpperCase() }));
 
     detailsEl.innerHTML = `
       <div class="dlr-media-preview">
@@ -213,23 +286,15 @@ export async function openDownloaderUI(zone, tool) {
           </div>
         </div>
 
-        <label class="dlr-field">
+        <div class="dlr-field">
           <span class="dlr-field-label">${isAudio ? 'Audio Quality' : 'Video Quality'}</span>
-          <select class="dlr-select" id="dlr-quality-select">
-            ${isAudio
-              ? AUDIO_BITRATES.map((b) => `<option value="${b}">${b} kbps</option>`).join('')
-              : qualities.map((q) => `<option value="${escHtml(q)}">${escHtml(_qualityLabel(q))}</option>`).join('')}
-          </select>
-        </label>
+          ${_buildCustomDropdown('dlr-quality-dropdown', qualityOptions, isAudio ? _selectedBitrate : _selectedQuality)}
+        </div>
 
-        <label class="dlr-field">
+        <div class="dlr-field">
           <span class="dlr-field-label">Format</span>
-          <select class="dlr-select" id="dlr-format-select">
-            ${(isAudio ? AUDIO_FORMATS : VIDEO_CONTAINERS)
-              .map((f) => `<option value="${f}">${f.toUpperCase()}</option>`)
-              .join('')}
-          </select>
-        </label>
+          ${_buildCustomDropdown('dlr-format-dropdown', formatOptions, _selectedFormat)}
+        </div>
       </div>
 
       <div class="dlr-save-row">
@@ -256,9 +321,65 @@ export async function openDownloaderUI(zone, tool) {
       </div>
     `;
 
+    const closeAllDropdowns = (exceptEl = null) => {
+      detailsEl.querySelectorAll('.dlr-dropdown.is-open').forEach((dd) => {
+        if (dd !== exceptEl) {
+          dd.classList.remove('is-open');
+          dd.querySelector('.dlr-dropdown-trigger')?.setAttribute('aria-expanded', 'false');
+        }
+      });
+    };
+
+    const wireDropdown = (ddId, onSelect) => {
+      const dd = detailsEl.querySelector(`#${ddId}`);
+      if (!dd) return;
+      const trigger = dd.querySelector('.dlr-dropdown-trigger');
+      const labelEl = dd.querySelector('.dlr-dropdown-label');
+
+      trigger?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const willOpen = !dd.classList.contains('is-open');
+        closeAllDropdowns(dd);
+        dd.classList.toggle('is-open', willOpen);
+        trigger.setAttribute('aria-expanded', String(willOpen));
+      });
+
+      dd.querySelectorAll('.dlr-dropdown-item').forEach((item) => {
+        item.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const val = item.dataset.value || '';
+          dd.dataset.value = val;
+          if (labelEl) {
+            labelEl.textContent = item.querySelector('.dlr-dropdown-item-text')?.textContent || val;
+          }
+          dd.querySelectorAll('.dlr-dropdown-item').forEach((o) => {
+            const sel = o === item;
+            o.classList.toggle('is-selected', sel);
+            o.setAttribute('aria-selected', String(sel));
+          });
+          closeAllDropdowns();
+          onSelect(val);
+        });
+      });
+    };
+
+    wireDropdown('dlr-quality-dropdown', (val) => {
+      if (isAudio) _selectedBitrate = val;
+      else _selectedQuality = val;
+    });
+
+    wireDropdown('dlr-format-dropdown', (val) => {
+      _selectedFormat = val;
+    });
+
+    if (_onDocClick) document.removeEventListener('click', _onDocClick);
+    _onDocClick = () => closeAllDropdowns();
+    document.addEventListener('click', _onDocClick);
+
     detailsEl.querySelectorAll('.dlr-mode-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         _mode = btn.dataset.mode === 'audio' ? 'audio' : 'video';
+        _selectedFormat = _mode === 'audio' ? 'mp3' : 'mp4';
         renderDetails(info);
       });
     });
@@ -283,13 +404,11 @@ export async function openDownloaderUI(zone, tool) {
     });
 
     detailsEl.querySelector('#dlr-download-btn')?.addEventListener('click', () => {
-      const qualSel = detailsEl.querySelector('#dlr-quality-select');
-      const fmtSel  = detailsEl.querySelector('#dlr-format-select');
-      const nameIn  = detailsEl.querySelector('#dlr-filename-input');
+      const nameIn = detailsEl.querySelector('#dlr-filename-input');
 
-      const outFormat = fmtSel?.value || (_mode === 'audio' ? 'mp3' : 'mp4');
-      const quality   = _mode === 'video' ? (qualSel?.value || 'best') : 'best';
-      const bitrate   = _mode === 'audio' ? (qualSel?.value || '320') : '320';
+      const outFormat = _selectedFormat || (isAudio ? 'mp3' : 'mp4');
+      const quality   = !isAudio ? (_selectedQuality || qualities[0]) : '720';
+      const bitrate   = isAudio ? (_selectedBitrate || '320') : '320';
       const filename  = (nameIn?.value || '').trim() || info.default_filename || 'download';
 
       _startMediaDownload({
@@ -310,6 +429,39 @@ export async function openDownloaderUI(zone, tool) {
     });
   };
 
+  const resetSearchBtn = () => {
+    searchBtn.disabled = false;
+    searchBtn.innerHTML = `
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
+      </svg>
+      <span>Search</span>`;
+  };
+
+  _onScanCancelled = (e) => {
+    if (e.detail?.toolId && e.detail.toolId !== tool.id) return;
+    _cancelActiveProbe();
+    resetSearchBtn();
+  };
+  document.addEventListener('progress-cancelled', _onScanCancelled);
+
+  const completeProbe = (probe, info) => {
+    if (probe.timer) {
+      clearInterval(probe.timer);
+      probe.timer = null;
+    }
+    if (probe.cancelled || getActiveTool()?.id !== tool.id) return;
+
+    showScanProgress(zone, color, 'We just got it!', tool.id);
+    probe.finishTimer = setTimeout(() => {
+      if (probe.cancelled || getActiveTool()?.id !== tool.id) return;
+      if (_activeProbe === probe) _activeProbe = null;
+      resetZoneContent(zone);
+      renderDetails(info);
+      resetSearchBtn();
+    }, 550);
+  };
+
   const runProbe = async (rawUrl) => {
     const link = (rawUrl ?? urlInput.value).trim();
     if (!link) {
@@ -318,17 +470,39 @@ export async function openDownloaderUI(zone, tool) {
       return;
     }
 
+    _cancelActiveProbe();
+    const probe = {
+      cancelled: false,
+      controller: new AbortController(),
+      timer: null,
+      finishTimer: null,
+    };
+    _activeProbe = probe;
+
     setStatus('');
     searchBtn.disabled = true;
     searchBtn.innerHTML = '<span class="dlr-spinner"></span><span>Detecting…</span>';
+
+    let labelIdx = 0;
+    showScanProgress(zone, color, PROBE_LABELS[0], tool.id);
+    probe.timer = setInterval(() => {
+      if (probe.cancelled || getActiveTool()?.id !== tool.id) {
+        clearInterval(probe.timer);
+        probe.timer = null;
+        return;
+      }
+      labelIdx = Math.min(labelIdx + 1, PROBE_LABELS.length - 1);
+      showScanProgress(zone, color, PROBE_LABELS[labelIdx], tool.id);
+    }, 2200);
 
     try {
       const isYouTube = /(?:youtube\.com|youtu\.be)\//i.test(link);
       if (isYouTube && window.electronAPI?.guestExtractMedia) {
         const guest = await window.electronAPI.guestExtractMedia(link);
+        if (probe.cancelled) return;
         if (guest?.ok) {
           const cleanTitle = (guest.title || 'video').replace(/[<>:"/\\|?*]+/g, '_').trim() || 'video';
-          renderDetails({
+          completeProbe(probe, {
             ...guest,
             default_filename: cleanTitle.slice(0, 120),
             duration_str: guest.duration
@@ -343,12 +517,15 @@ export async function openDownloaderUI(zone, tool) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: link }),
+        signal: probe.controller.signal,
       });
       let json = await res.json();
+      if (probe.cancelled) return;
       if (!res.ok) {
         // Silent zero-login guest extraction fallback (no sign-in / no account prompt)
         if (json?.auth_required && window.electronAPI?.guestExtractMedia) {
           const guest = await window.electronAPI.guestExtractMedia(link);
+          if (probe.cancelled) return;
           if (guest?.ok) {
             const cleanTitle = (guest.title || 'video').replace(/[<>:"/\\|?*]+/g, '_').trim() || 'video';
             json = {
@@ -358,24 +535,25 @@ export async function openDownloaderUI(zone, tool) {
                 ? `${Math.floor(guest.duration / 60)}:${String(guest.duration % 60).padStart(2, '0')}`
                 : '',
             };
-            renderDetails(json);
+            completeProbe(probe, json);
             return;
           }
           throw new Error(guest?.error || json.detail || 'Could not detect media from this link.');
         }
         throw new Error(json.detail || `Server error ${res.status}`);
       }
-      renderDetails(json);
+      completeProbe(probe, json);
     } catch (err) {
+      if (probe.timer) {
+        clearInterval(probe.timer);
+        probe.timer = null;
+      }
+      if (probe.cancelled || err?.name === 'AbortError') return;
+      if (_activeProbe === probe) _activeProbe = null;
+      resetZoneContent(zone);
       detailsEl.style.display = 'none';
       setStatus(err.message || 'Could not detect media from this link.');
-    } finally {
-      searchBtn.disabled = false;
-      searchBtn.innerHTML = `
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
-        </svg>
-        <span>Search</span>`;
+      resetSearchBtn();
     }
   };
 
