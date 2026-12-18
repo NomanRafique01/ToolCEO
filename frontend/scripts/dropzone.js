@@ -8,6 +8,7 @@ import { handleArchiveProtectFilePicked, removeArchiveProtectPanel } from '../to
 import { handleArchiveDuplicateFilePicked, removeArchiveDuplicatePanel } from '../tools/archives/archive_duplicate.js';
 import { handleAudioFilePicked, removeAudioPanel, AUDIO_TOOL_IDS } from '../tools/audio/audio_convert.js';
 import { handleAudioTrimmerFilePicked, removeAudioTrimmerPanel } from '../tools/audio/audio_trimmer.js';
+import { removeAudioRecorderPanel } from '../tools/audio/audio_recorder.js';
 /**
  * dropzone.js
  * Wires up the file drop zone: click-to-browse, drag-over highlight,
@@ -608,7 +609,7 @@ function _updateDropZone(tool) {
   // Hide "From Phone" button for Long Screen Shot tool (desktop-only tool)
   const phoneButton = document.getElementById('dz-phone-btn');
   if (phoneButton) {
-    if (tool && tool.id === 'long-screen-shot') {
+    if (tool && (tool.id === 'long-screen-shot' || tool.id === 'audio-record')) {
       phoneButton.style.display = 'none';
     } else {
       phoneButton.style.display = '';
@@ -670,6 +671,7 @@ function _updateDropZone(tool) {
     // Clean up any active audio panel
     removeAudioPanel();
     removeAudioTrimmerPanel();
+    removeAudioRecorderPanel();
     // Clean up any active image preview + compressor panel
     removeImagePreview();
     removeImageCompressorPanel();
@@ -763,6 +765,7 @@ function _updateDropZone(tool) {
   // Clean up any active audio panel when switching tools
   removeAudioPanel();
   removeAudioTrimmerPanel();
+  removeAudioRecorderPanel();
   // Clean up any active image preview + compressor panel when switching tools
   removeImagePreview();
   removeImageCompressorPanel();
@@ -785,14 +788,17 @@ function _updateDropZone(tool) {
   zone.classList.add('drop-zone--tool-active');
 
   if (heroTitleEl) {
-    heroTitleEl.textContent = tool.id === 'long-screen-shot' ? label : `${label} Selected`;
+    heroTitleEl.textContent = (tool.id === 'long-screen-shot' || tool.id === 'audio-record') ? label : `${label} Selected`;
     heroTitleEl.style.color = color;
   }
   if (heroSubEl) {
+    const readyText = tool.id === 'long-screen-shot'
+      ? 'Ready to capture your screen'
+      : (tool.id === 'audio-record' ? 'Ready to record audio' : 'Ready to process your file');
     heroSubEl.innerHTML = `
       <span class="hero-selected-row">
         <span class="hero-selected-dot" style="background:${color}"></span>
-        ${tool.id === 'long-screen-shot' ? 'Ready to capture your screen' : 'Ready to process your file'}
+        ${readyText}
       </span>`;
   }
   if (heroHintEl) {
@@ -2012,7 +2018,7 @@ async function _submitFile(files, { fromPhone = false } = {}) {
 
 async function _handlePasteFromClipboard() {
   const tool = getActiveTool();
-  if (tool?.id === 'long-screen-shot') return;
+  if (tool?.id === 'long-screen-shot' || tool?.id === 'audio-record') return;
   if (!tool) {
     showNoToolWarning();
     return;
@@ -2279,7 +2285,7 @@ export function initDropZone() {
     const tool = getActiveTool();
     if (!tool) return;
     if (_blockDesktopUploadWhilePhonePaired()) return;
-    if (tool.id === 'long-screen-shot') return;
+    if (tool.id === 'long-screen-shot' || tool.id === 'audio-record') return;
 
     if (e.clipboardData && e.clipboardData.files && e.clipboardData.files.length > 0) {
       e.preventDefault();
@@ -2344,7 +2350,7 @@ export function initDropZone() {
 
   dropZone.addEventListener('click', (e) => {
     if (e.target === fileInput) return;
-    if (getActiveTool()?.id === 'long-screen-shot') return;
+    if (getActiveTool()?.id === 'long-screen-shot' || getActiveTool()?.id === 'audio-record') return;
     // Don't open file picker when clicking interactive elements from any tool panel
     if (e.target.closest(
       '.dz-phone-panel, .dz-phone-live-badge, .dz-download-wrap, .dz-error-wrap, .dz-pdf-thumb-remove, ' +
@@ -2537,7 +2543,7 @@ export function initDropZone() {
 
   // ── Drag over ─────────────────────────────────────────────────────────────
   dropZone.addEventListener('dragover', (e) => {
-    if (getActiveTool()?.id === 'long-screen-shot') {
+    if (getActiveTool()?.id === 'long-screen-shot' || getActiveTool()?.id === 'audio-record') {
       e.preventDefault();
       e.dataTransfer.dropEffect = 'none';
       return;
@@ -2560,7 +2566,7 @@ export function initDropZone() {
   dropZone.addEventListener('drop', (e) => {
     e.preventDefault();
     dropZone.classList.remove('drag-active');
-    if (getActiveTool()?.id === 'long-screen-shot') return;
+    if (getActiveTool()?.id === 'long-screen-shot' || getActiveTool()?.id === 'audio-record') return;
     if (!getActiveTool()) {
       if (_tryOpenMultiPdfQuickMerge(e.dataTransfer?.files)) return;
       showNoToolWarning();
