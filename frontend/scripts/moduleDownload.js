@@ -34,6 +34,7 @@ const MODULE_NAMES = {
   document: 'Document Module',
   ebook: 'eBook Module',
   media: 'Media Module',
+  downloader: 'Downloader Module',
 };
 
 // ─── PUBLIC API ───────────────────────────────────────────────────────────────
