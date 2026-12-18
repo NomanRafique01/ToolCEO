@@ -226,6 +226,8 @@ def get_engine_path(engine_name: str) -> str | None:
         "calibre": "ebook",
         "7zip": "media",
         "ffmpeg": "media",
+        "yt-dlp": "downloader",
+        "aria2": "downloader",
     }
 
     variants: list[str] = [engine_norm]
@@ -366,6 +368,30 @@ def find_ffmpeg() -> str | None:
     if bundled:
         return bundled
     return shutil.which("ffmpeg")
+
+
+def find_ytdlp() -> str | None:
+    bundled = (
+        get_engine_path("yt-dlp/yt-dlp.exe")
+        or get_engine_path("downloader/yt-dlp/yt-dlp.exe")
+        or get_engine_path("yt-dlp/yt-dlp")
+        or get_engine_path("downloader/yt-dlp/yt-dlp")
+    )
+    if bundled:
+        return bundled
+    return shutil.which("yt-dlp")
+
+
+def find_aria2() -> str | None:
+    bundled = (
+        get_engine_path("aria2/aria2c.exe")
+        or get_engine_path("downloader/aria2/aria2c.exe")
+        or get_engine_path("aria2/aria2c")
+        or get_engine_path("downloader/aria2/aria2c")
+    )
+    if bundled:
+        return bundled
+    return shutil.which("aria2c")
 
 
 def find_tesseract() -> str | None:
