@@ -704,7 +704,7 @@ function _updateDropZone(tool) {
     if (subEl) subEl.textContent = DEFAULT_SUB;
     if (privEl) privEl.textContent = DEFAULT_PRIV;
     zone.removeAttribute('style');
-    zone.classList.remove('drop-zone--tool-active');
+    zone.classList.remove('drop-zone--tool-active', 'drop-zone--audio-tool');
 
     if (heroTitleEl) { heroTitleEl.textContent = DEFAULT_TITLE; heroTitleEl.style.color = ''; }
     if (heroSubEl) { heroSubEl.innerHTML = DEFAULT_SUBT; }
@@ -801,6 +801,7 @@ function _updateDropZone(tool) {
   zone.style.setProperty('--dz-color', color);
   zone.style.setProperty('--dz-bg', bg);
   zone.classList.add('drop-zone--tool-active');
+  zone.classList.toggle('drop-zone--audio-tool', tool?.id === 'audio-record' || tool?.id?.startsWith('audio-'));
 
   if (heroTitleEl) {
     heroTitleEl.textContent = (tool.id === 'long-screen-shot' || tool.id === 'audio-record') ? label : `${label} Selected`;

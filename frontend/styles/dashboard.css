@@ -258,6 +258,20 @@
   transition: color var(--duration-fast) var(--ease-out);
 }
 
+/* Keep selected audio tool copy balanced as the app window narrows. */
+.drop-zone--audio-tool .drop-main-text,
+.drop-zone--audio-tool .drop-browse,
+.drop-zone--audio-tool .drop-private {
+  display: block;
+  width: min(100%, 42rem);
+  max-width: 100%;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: break-word;
+  text-wrap: pretty;
+  margin-inline: auto;
+}
+
 .drop-browse {
   font-size: var(--fs-control);
   color: var(--accent);
