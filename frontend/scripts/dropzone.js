@@ -7,6 +7,7 @@ import { handleArchiveMergerFilesPicked, removeArchiveMergerPanel } from '../too
 import { handleArchiveProtectFilePicked, removeArchiveProtectPanel } from '../tools/archives/archive_protect.js';
 import { handleArchiveDuplicateFilePicked, removeArchiveDuplicatePanel } from '../tools/archives/archive_duplicate.js';
 import { handleAudioFilePicked, removeAudioPanel, AUDIO_TOOL_IDS } from '../tools/audio/audio_convert.js';
+import { handleAudioTrimmerFilePicked, removeAudioTrimmerPanel } from '../tools/audio/audio_trimmer.js';
 /**
  * dropzone.js
  * Wires up the file drop zone: click-to-browse, drag-over highlight,
@@ -668,6 +669,7 @@ function _updateDropZone(tool) {
     Object.values(_EBOOK_TOOLS).forEach(({ r }) => r());
     // Clean up any active audio panel
     removeAudioPanel();
+    removeAudioTrimmerPanel();
     // Clean up any active image preview + compressor panel
     removeImagePreview();
     removeImageCompressorPanel();
@@ -760,6 +762,7 @@ function _updateDropZone(tool) {
   Object.values(_EBOOK_TOOLS).forEach(({ r }) => r());
   // Clean up any active audio panel when switching tools
   removeAudioPanel();
+  removeAudioTrimmerPanel();
   // Clean up any active image preview + compressor panel when switching tools
   removeImagePreview();
   removeImageCompressorPanel();
@@ -1762,6 +1765,12 @@ async function _submitFile(files, { fromPhone = false } = {}) {
     return;
   }
 
+  // Audio utility tools — dispatch by tool id
+  if (tool.id === 'audio-trim') {
+    handleAudioTrimmerFilePicked(files[0]);
+    return;
+  }
+
   // Audio conversion tools — dispatch by tool id
   if (AUDIO_TOOL_IDS.has(tool.id)) {
     handleAudioFilePicked(files[0], tool.id);
@@ -2500,6 +2509,9 @@ export function initDropZone() {
       if (imgAccept) {
         fileInput.multiple = false;
         fileInput.accept = imgAccept;
+      } else if (tool.id === 'audio-trim') {
+        fileInput.multiple = false;
+        fileInput.accept = '.mp3,.wav,.flac,.aac,.ogg,.m4a,.opus,.wma,audio/*';
       } else if (AUDIO_TOOL_IDS.has(tool.id)) {
         const src = tool.id.replace(/^audio-/, '').split('-to-')[0];
         fileInput.multiple = false;
