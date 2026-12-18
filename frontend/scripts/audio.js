@@ -10,6 +10,7 @@ import { setActiveTool } from './toolstate.js';
 import { getLockedModuleId } from './modulelock.js';
 import { isFavourite as _isFavourite } from './favourites.js';
 import { smoothScrollTo } from './smoothScroll.js';
+import { openAudioRecorderStudio } from '../tools/audio/audio_recorder.js';
 
 // ─── MODULE-LOCK NAVIGATION HOOK ──────────────────────────────────────────────
 let _navigateToModule = null;
@@ -182,6 +183,23 @@ const AUDIO_UTILITY_TOOLS = [
       <line x1="20" y1="4" x2="8.12" y2="15.88"/>
       <line x1="14.47" y1="14.48" x2="20" y2="20"/>
       <line x1="8.12" y1="8.12" x2="12" y2="12"/>
+    </svg>`,
+  },
+  {
+    id: 'audio-record',
+    label: 'Audio Recorder',
+    desc: 'Record microphone in-app or in background',
+    ext: '.mp3,.wav,.m4a,.ogg,.flac',
+    color: '#38BDF8',
+    bg: 'rgba(56,189,248,0.15)',
+    tag: 'Utility',
+    mainText: 'Audio Recorder Studio',
+    subText: 'Record in-app or minimize to floating widget',
+    icon: `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <rect x="9" y="2" width="6" height="11" rx="3"/>
+      <path d="M5 10v1a7 7 0 0 0 14 0v-1"/>
+      <line x1="12" y1="18" x2="12" y2="22"/>
+      <line x1="8" y1="22" x2="16" y2="22"/>
     </svg>`,
   },
 ];
@@ -780,6 +798,9 @@ function renderAudioUtilityView(container, activateNav) {
         mainText: item.mainText,
         subText: item.subText,
       });
+      if (item.id === 'audio-record') {
+        openAudioRecorderStudio();
+      }
       _scrollToTop();
     });
   });
