@@ -438,33 +438,44 @@
   filter: brightness(1.08);
 }
 
-/* ── In-App Floating Recorder Pill (when switched to another tool) ── */
+/* ── Topbar Recorder Widget (sits beside #header-search-wrap) ──── */
 
-.rec-mini-pill {
-  position: fixed;
-  top: clamp(48px, 6.5vh, 66px);
-  right: clamp(14px, 1.8vw, 24px);
-  z-index: 950;
-  height: 48px;
-  padding: 0 10px 0 12px;
-  border-radius: 999px;
-  background: rgba(10, 31, 28, 0.96);
-  border: 1px solid color-mix(in srgb, var(--eb-color, #38BDF8) 45%, rgba(255, 255, 255, 0.14));
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  cursor: grab;
-  user-select: none;
-  -webkit-user-select: none;
+.topbar-search-area {
+  gap: clamp(8px, 1vw, 14px);
 }
 
-.rec-mini-pill.is-dragging {
-  cursor: grabbing;
+.rec-mini-pill {
+  height: clamp(34px, 4vh, 40px);
+  width: clamp(200px, 17vw, 280px);
+  padding: 0 8px 0 11px;
+  border-radius: 10px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  -webkit-app-region: no-drag;
+  flex-shrink: 0;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.rec-mini-pill:hover {
+  background: var(--bg-card);
+  border-color: var(--border-hover);
+}
+
+.rec-mini-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
 }
 
 .rec-mini-dot {
-  width: 8px;
-  height: 8px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: #ef4444;
   animation: recStudioPulse 1.2s ease-in-out infinite;
@@ -479,12 +490,15 @@
 .rec-mini-wave {
   display: flex;
   align-items: center;
-  gap: 2.5px;
-  height: 22px;
+  gap: 2px;
+  height: 20px;
+  flex: 1;
+  min-width: 0;
+  justify-content: center;
 }
 
 .rec-mini-bar {
-  width: 2.5px;
+  width: 2px;
   height: 4px;
   border-radius: 999px;
   background: var(--eb-color, #38BDF8);
@@ -497,43 +511,46 @@
 
 .rec-mini-timer {
   font-family: var(--font-mono, monospace);
-  font-size: 12.5px;
-  font-weight: 700;
-  color: #f8fafc;
-  letter-spacing: 0.03em;
+  font-size: var(--fs-body, 12.5px);
+  font-weight: 600;
+  color: var(--text-primary, #f8fafc);
+  letter-spacing: 0.02em;
+  flex-shrink: 0;
 }
 
 .rec-mini-actions {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
+  flex-shrink: 0;
 }
 
 .rec-mini-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.06);
-  color: #e2e8f0;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-secondary, #cbd5e1);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
 }
 
 .rec-mini-btn:hover {
-  background: rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.12);
   color: #ffffff;
 }
 
 .rec-mini-btn--stop {
-  border-color: rgba(239, 68, 68, 0.45);
-  background: rgba(239, 68, 68, 0.18);
+  border-color: rgba(239, 68, 68, 0.4);
+  background: rgba(239, 68, 68, 0.14);
   color: #fca5a5;
 }
 
 .rec-mini-btn--stop:hover {
-  background: rgba(239, 68, 68, 0.34);
+  background: rgba(239, 68, 68, 0.28);
   color: #ffffff;
 }
