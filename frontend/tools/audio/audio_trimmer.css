@@ -67,6 +67,25 @@
   height: 148px;
   cursor: crosshair;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.trim-panel .trim-wave-wrap {
+  cursor: pointer;
+}
+
+.trim-panel .trim-wave-wrap.is-scrubbing {
+  cursor: grabbing;
+}
+
+.trim-panel .trim-wave-wrap.is-handle-dragging,
+.trim-panel .trim-wave-wrap.is-handle-dragging * {
+  cursor: ew-resize !important;
+}
+
+.trim-panel .trim-wave-wrap.is-handle-dragging .trim-playhead-hit {
+  pointer-events: none;
 }
 
 .trim-wave-canvas {
@@ -115,7 +134,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  z-index: 4;
+  z-index: 10;
   box-shadow: 0 0 12px color-mix(in srgb, var(--eb-color, #F87171) 50%, transparent);
   transition: filter 0.12s ease;
 }
@@ -182,7 +201,7 @@
   background: #ffffff;
   box-shadow: 0 0 8px rgba(255, 255, 255, 0.65);
   pointer-events: none;
-  z-index: 5;
+  z-index: 4;
 }
 
 .trim-playhead::before {
@@ -196,6 +215,60 @@
   border-radius: 50%;
   background: #ffffff;
   box-shadow: 0 0 6px rgba(0, 0, 0, 0.6);
+}
+
+.trim-panel .trim-playhead-hit {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 14px;
+  z-index: 5;
+  transform: translateX(-50%);
+  cursor: grab;
+  touch-action: none;
+}
+
+.trim-panel .trim-playhead-time {
+  position: absolute;
+  top: 8px;
+  left: 0;
+  z-index: 7;
+  padding: 3px 6px;
+  border: 1px solid color-mix(in srgb, var(--eb-color, #F87171) 60%, transparent);
+  border-radius: 5px;
+  background: #10251f;
+  color: #ffffff;
+  font-family: var(--font-mono, monospace);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translate(-50%, 0);
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+  font-variant-numeric: tabular-nums;
+}
+
+.trim-panel .trim-playhead-time.is-visible,
+.trim-panel .trim-playhead-hit:hover ~ .trim-playhead-time,
+.trim-panel .trim-playhead-hit:focus-visible ~ .trim-playhead-time {
+  opacity: 1;
+}
+
+.trim-panel .trim-playhead-time.is-edge-start {
+  transform: translate(0, 0);
+}
+
+.trim-panel .trim-playhead-time.is-edge-end {
+  transform: translate(-100%, 0);
+}
+
+.trim-panel .trim-playhead-hit:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--eb-color, #F87171) 82%, #ffffff 18%);
+  outline-offset: 2px;
+  border-radius: 999px;
 }
 
 /* ── Transport & Time Controls Row ────────────────────────────── */
@@ -396,7 +469,7 @@
 }
 
 .trim-part-layer.is-active {
-  z-index: 6;
+  z-index: 8;
 }
 
 .trim-part-band {

@@ -366,7 +366,7 @@ function _showTrimmerPanel(file, color) {
       </div>
     </div>
 
-    ${buildWaveformStageHTML(0, _duration, { showPartsBands: true })}
+    ${buildWaveformStageHTML(0, _duration, { showPartsBands: true, showPlayheadTime: true })}
     ${buildTransportControlsHTML(0, _duration, { showAddPart: true })}
 
     <div class="trim-parts-section" id="trim-parts-section" style="display:none">
