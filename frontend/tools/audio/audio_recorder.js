@@ -68,6 +68,15 @@ function _defaultFileName() {
   return `recording_${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}`;
 }
 
+function _computeVoiceLevel() {
+  if (!_analyser || !_freqData || _state !== 'recording') return 0.1;
+  _analyser.getByteFrequencyData(_freqData);
+  let sum = 0;
+  const len = Math.min(_freqData.length, 48);
+  for (let i = 0; i < len; i++) sum += _freqData[i];
+  return Math.max(0.12, Math.min(1, sum / (len * 110)));
+}
+
 function _syncLiveBgJobBar() {
   if (!_recorderTool) return;
   if (_state !== 'recording' && _state !== 'paused') {
@@ -83,10 +92,13 @@ function _syncLiveBgJobBar() {
     clientId: _bgLiveJobKey || 'audio-record-live',
     tool: _recorderTool,
     filename: statusLabel,
-    progress: _state === 'paused' ? 50 : 65,
+    progress: 50,
     state: 'running',
     noNotify: true,
     noSave: true,
+    isAudioWave: true,
+    waveLabel: _state === 'paused' ? 'PAUSED' : 'REC',
+    waveLevel: _computeVoiceLevel(),
   });
 }
 
@@ -671,7 +683,7 @@ export function openAudioRecorderStudio(onBack) {
         _syncLiveBgJobBar();
       }
       _lastTickAt = now;
-    }, 250);
+    }, 110);
 
     const renderLoop = () => {
       const activePanel = document.getElementById('audio-recorder-panel');

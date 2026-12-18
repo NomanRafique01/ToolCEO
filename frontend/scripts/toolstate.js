@@ -369,12 +369,39 @@ function _renderBgJobBar() {
       if (fileEl) fileEl.textContent = filename || '';
 
       const pctEl = card.querySelector('.bg-job-pct');
-      if (pctEl) pctEl.textContent = state === 'error' ? 'Err' : `${pct}%`;
+      if (pctEl) {
+        if (job.isAudioWave) {
+          pctEl.textContent = job.waveLabel || 'REC';
+          pctEl.classList.toggle('bg-job-pct--live', job.waveLabel !== 'PAUSED');
+        } else {
+          pctEl.textContent = state === 'error' ? 'Err' : `${pct}%`;
+          pctEl.classList.remove('bg-job-pct--live');
+        }
+      }
 
-      const fillEl = card.querySelector('.bg-job-fill');
-      if (fillEl) {
-        fillEl.style.width = `${pct}%`;
-        fillEl.style.background = color;
+      if (job.isAudioWave) {
+        const waveBars = card.querySelectorAll('.bg-job-wave-bar');
+        const lvl = typeof job.waveLevel === 'number' ? job.waveLevel : 0.25;
+        const paused = job.waveLabel === 'PAUSED';
+        const mid = (waveBars.length - 1) / 2;
+        waveBars.forEach((bar, i) => {
+          const dist = mid > 0 ? Math.abs(i - mid) / mid : 0;
+          if (paused) {
+            bar.style.height = '4px';
+            bar.style.opacity = '0.4';
+          } else {
+            const ripple = 0.65 + 0.35 * Math.sin(Date.now() * 0.012 - dist * 5.5);
+            const h = Math.max(4, Math.min(20, Math.round(4 + lvl * 16 * (1 - dist * 0.35) * ripple)));
+            bar.style.height = `${h}px`;
+            bar.style.opacity = String((1 - dist * 0.25).toFixed(2));
+          }
+        });
+      } else {
+        const fillEl = card.querySelector('.bg-job-fill');
+        if (fillEl) {
+          fillEl.style.width = `${pct}%`;
+          fillEl.style.background = color;
+        }
       }
 
       const badgeContainer = card.querySelector('.bg-job-badge-container');
@@ -546,6 +573,14 @@ function _renderBgJob(job) {
 
   const clickableLeft = (job.tool) ? `data-bg-view="${key}" style="cursor:pointer" title="Switch to ${_esc(label)}"` : '';
 
+  const pctText = job.isAudioWave
+    ? (job.waveLabel || 'REC')
+    : (state === 'error' ? 'Err' : `${pct}%`);
+  const pctCls = job.isAudioWave && job.waveLabel !== 'PAUSED' ? 'bg-job-pct bg-job-pct--live' : 'bg-job-pct';
+  const bottomVisual = job.isAudioWave
+    ? `<div class="bg-job-wave" aria-hidden="true">${'<span class="bg-job-wave-bar"></span>'.repeat(25)}</div>`
+    : `<div class="bg-job-track"><div class="bg-job-fill" style="width:${pct}%;background:${color}"></div></div>`;
+
   return `
     <div class="bg-job-card" data-job-key="${key}" title="${job.tool ? `Switch to ${_esc(label)}` : ''}" style="--bg-job-color:${color};--bg-job-bg:${bg}">
       <div class="bg-job-header">
@@ -555,7 +590,7 @@ function _renderBgJob(job) {
           <span class="bg-job-badge-container">${_renderStatusBadge(state, color)}</span>
         </div>
         <div class="bg-job-right">
-          <span class="bg-job-pct">${state === 'error' ? 'Err' : `${pct}%`}</span>
+          <span class="${pctCls}">${_esc(pctText)}</span>
           <span class="bg-job-action-container">${_renderActionBtn(state, jobId, job.blob, key, job.noSave)}</span>
           <span class="bg-job-drag-grip" title="Drag to reposition" aria-hidden="true">
             <svg width="8" height="14" viewBox="0 0 8 14" fill="currentColor">
@@ -576,9 +611,7 @@ function _renderBgJob(job) {
         </div>
       </div>
       <div class="bg-job-file">${_esc(filename)}</div>
-      <div class="bg-job-track">
-        <div class="bg-job-fill" style="width:${pct}%;background:${color}"></div>
-      </div>
+      ${bottomVisual}
     </div>`;
 }
 
