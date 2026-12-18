@@ -4662,12 +4662,13 @@ app.whenReady().then(async () => {
           if (pot && !capturedPot) capturedPot = pot;
           const mime = (u.searchParams.get('mime') || '').toLowerCase();
           const itag = u.searchParams.get('itag') || '';
+          const sparams = new Set((u.searchParams.get('sparams') || '').split(',').map((s) => s.trim()).filter(Boolean));
           if (mime && itag) {
-            u.searchParams.delete('range');
-            u.searchParams.delete('rn');
-            u.searchParams.delete('rbuf');
-            u.searchParams.delete('ump');
-            u.searchParams.delete('srfvp');
+            if (!sparams.has('range')) u.searchParams.delete('range');
+            if (!sparams.has('rn')) u.searchParams.delete('rn');
+            if (!sparams.has('rbuf')) u.searchParams.delete('rbuf');
+            if (!sparams.has('ump')) u.searchParams.delete('ump');
+            if (!sparams.has('srfvp')) u.searchParams.delete('srfvp');
             capturedStreams.set(itag, {
               itag: Number(itag) || 0,
               mime,
@@ -4739,13 +4740,27 @@ app.whenReady().then(async () => {
       await win.loadURL(`https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1&hl=en`, { userAgent: chromeUA });
 
       let playerData = null;
-      const embedDeadline = Date.now() + 5000;
+      let qualityNudged = false;
+      const embedDeadline = Date.now() + 5500;
       while (Date.now() < embedDeadline) {
         if (!playerData) playerData = await readPlayerData();
+        if (playerData && !qualityNudged) {
+          qualityNudged = true;
+          await win.webContents.executeJavaScript(`
+            (() => {
+              const mp = document.getElementById('movie_player');
+              if (mp && typeof mp.setPlaybackQualityRange === 'function') {
+                mp.setPlaybackQualityRange('hd1080', 'highres');
+              } else if (mp && typeof mp.setPlaybackQuality === 'function') {
+                mp.setPlaybackQuality('hd1080');
+              }
+            })()
+          `).catch(() => {});
+        }
         const hasVid = [...capturedStreams.values()].some((s) => s.isVideo);
         const hasAud = [...capturedStreams.values()].some((s) => s.isAudio);
-        if (playerData && (capturedPot || (hasVid && hasAud))) break;
-        await new Promise((r) => setTimeout(r, 120));
+        if (playerData && hasVid && hasAud && capturedPot) break;
+        await new Promise((r) => setTimeout(r, 140));
       }
 
       // Fallback to watch page only if embed was disabled by uploader or yielded no streams
@@ -4808,12 +4823,19 @@ app.whenReady().then(async () => {
         }
       }
 
-      // Also include any direct unencrypted URLs from streamingData
+      // Also include any direct unencrypted URLs from streamingData (adaptive + progressive)
       for (const f of playerData.formats || []) {
         if (!f.url) continue;
         const mime = (f.mimeType || '').split(';')[0].trim().toLowerCase();
-        if (f.hasVideo && !f.hasAudio && !videoStreams.some((v) => v.itag === f.itag)) {
-          videoStreams.push({ itag: f.itag, url: f.url, height: f.height || ITAG_HEIGHT[f.itag] || 0, mime, bitrate: f.bitrate || 0 });
+        if (f.hasVideo && !videoStreams.some((v) => v.itag === f.itag)) {
+          videoStreams.push({
+            itag: f.itag,
+            url: f.url,
+            height: f.height || ITAG_HEIGHT[f.itag] || 0,
+            mime,
+            bitrate: f.bitrate || 0,
+            hasAudio: Boolean(f.hasAudio),
+          });
         } else if (!f.hasVideo && f.hasAudio && !audioStreams.some((a) => a.itag === f.itag)) {
           audioStreams.push({ itag: f.itag, url: f.url, mime, bitrate: f.bitrate || 0 });
         }
@@ -4825,15 +4847,20 @@ app.whenReady().then(async () => {
 
       const tiers = [2160, 1440, 1080, 720, 480, 360];
       const foundTiers = new Set();
-      for (const v of videoStreams) {
-        if (v.height > 0) {
-          for (const t of tiers) {
-            if (v.height >= t * 0.9) {
-              foundTiers.add(t);
-              break;
-            }
+      const addHeightTier = (h) => {
+        if (!h || h <= 0) return;
+        for (const t of tiers) {
+          if (h >= t * 0.9) {
+            foundTiers.add(t);
+            break;
           }
         }
+      };
+      for (const f of playerData.formats || []) {
+        if (f.hasVideo) addHeightTier(f.height || ITAG_HEIGHT[f.itag] || 0);
+      }
+      for (const v of videoStreams) {
+        addHeightTier(v.height);
       }
       const availableQualities = tiers.filter((t) => foundTiers.has(t)).map(String);
       const cookiesFile = await _exportGuestCookiesFile().catch(() => null);
@@ -4846,7 +4873,7 @@ app.whenReady().then(async () => {
         duration: playerData.duration,
         uploader: playerData.uploader,
         extractor: 'YouTube',
-        video_qualities: ['best', ...availableQualities],
+        video_qualities: availableQualities.length ? availableQualities : ['360'],
         audio_formats: ['mp3', 'm4a', 'flac', 'wav', 'opus', 'aac', 'ogg'],
         po_token: capturedPot || '',
         visitor_data: capturedVisitorData || '',
