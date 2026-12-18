@@ -615,6 +615,11 @@ function _formatById(id) {
  * Recent Conversions widget, and Recent section. Renders the matching
  * category icon from AUDIO_FORMATS centered in the card.
  */
+export function getAudioFormatMeta(formatId) {
+  const key = (formatId || 'mp3').toLowerCase().replace(/^\./, '').replace(/^vwav$/, 'wav');
+  return _formatById(key) || AUDIO_FORMATS[0];
+}
+
 export function buildAudioThumbSvg(formatId, color, svgClass = 'dz-ebook-thumb-icon') {
   const key = (formatId || 'mp3').toLowerCase().replace(/^\./, '');
   const fmt = _formatById(key) || AUDIO_FORMATS[0];
