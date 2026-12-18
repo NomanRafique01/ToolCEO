@@ -516,7 +516,24 @@ const AUDIO_FORMAT_ORDER = ['mp3', 'wav', 'flac', 'aac', 'ogg', 'wma', 'm4a', 'o
 function buildAudioQuickTools(srcFmt) {
   const src = AUDIO_FORMAT_META[srcFmt] ? srcFmt : 'mp3';
   const srcLabel = AUDIO_FORMAT_META[src].label;
-  return AUDIO_FORMAT_ORDER
+  const compressorTool = {
+    id: 'audio-compressor',
+    label: 'Compress Audio',
+    endpoint: '/api/audio/compress',
+    outExt: '_compressed',
+    outputStemSuffix: '_compressed',
+    outputExtensionFromInput: true,
+    fieldName: 'file',
+    extraFields: { compression_level: 50 },
+    color: '#FBBF24',
+    bg: 'rgba(251,191,36,0.15)',
+    icon: `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M5 5v4M3 7h4M19 5v4M17 7h4M5 19v-4M3 17h4M19 19v-4M17 17h4"/>
+      <path d="M7 12h2l1.5-3 3 6 1.5-3H17"/>
+    </svg>`,
+  };
+
+  const conversionTools = AUDIO_FORMAT_ORDER
     .filter((f) => f !== src)
     .map((tgt) => {
       const meta = AUDIO_FORMAT_META[tgt];
@@ -532,6 +549,8 @@ function buildAudioQuickTools(srcFmt) {
         icon: meta.icon,
       };
     });
+
+  return [compressorTool, ...conversionTools];
 }
 
 function buildAudioCenterSvg(srcFmt) {
@@ -652,6 +671,7 @@ function getImageFormat(filePath) {
 
 function getAudioFormat(filePath) {
   const lower = String(filePath || '').toLowerCase();
+  if (lower.endsWith('.vwav')) return 'wav';
   for (const fmt of AUDIO_FORMAT_ORDER) {
     if (lower.endsWith(`.${fmt}`)) return fmt;
   }
@@ -780,6 +800,8 @@ function renderGrid() {
       ? { 0: 0, 2: 1, 6: 2, 7: 3, 8: 4 }
       : customTools.length === 7
         ? { 0: 0, 1: 1, 2: 2, 3: 3, 5: 4, 6: 5, 8: 6 }
+        : customTools.length === 8
+          ? { 0: 0, 1: 1, 2: 2, 3: 3, 5: 4, 6: 5, 7: 6, 8: 7 }
         : { 0: 0, 1: 1, 2: 2, 6: 3, 7: 4, 8: 5 };
   const sixToolMode = Boolean(customTools);
   const mergeSlots = currentFilePaths.slice(0, 8);
@@ -1200,7 +1222,10 @@ async function handleToolClick(tool) {
 
   const inputName = getBasename(currentFilePath);
   const stem = getStem(inputName);
-  const defaultOutName = `${stem}${tool.outExt}`;
+  const sourceAudioFormat = getAudioFormat(currentFilePath);
+  const defaultOutName = tool.outputExtensionFromInput && sourceAudioFormat
+    ? `${stem}${tool.outExt}.${sourceAudioFormat}`
+    : `${stem}${tool.outExt}`;
 
   enterCenterProgressMode(tool);
 
@@ -1245,19 +1270,21 @@ async function handleToolClick(tool) {
                     ? 'audio/mpeg'
                     : lowerName.endsWith('.wav')
                       ? 'audio/wav'
-                      : lowerName.endsWith('.flac')
-                        ? 'audio/flac'
-                        : lowerName.endsWith('.aac')
-                          ? 'audio/aac'
-                          : lowerName.endsWith('.ogg')
-                            ? 'audio/ogg'
-                            : lowerName.endsWith('.wma')
-                              ? 'audio/x-ms-wma'
-                              : lowerName.endsWith('.m4a')
-                                ? 'audio/mp4'
-                                : lowerName.endsWith('.opus')
-                                  ? 'audio/opus'
-                                  : 'application/pdf';
+                      : lowerName.endsWith('.vwav')
+                        ? 'audio/wav'
+                        : lowerName.endsWith('.flac')
+                          ? 'audio/flac'
+                          : lowerName.endsWith('.aac')
+                            ? 'audio/aac'
+                            : lowerName.endsWith('.ogg')
+                              ? 'audio/ogg'
+                              : lowerName.endsWith('.wma')
+                                ? 'audio/x-ms-wma'
+                                : lowerName.endsWith('.m4a')
+                                  ? 'audio/mp4'
+                                  : lowerName.endsWith('.opus')
+                                    ? 'audio/opus'
+                                    : 'application/pdf';
   const fileBlob = new Blob([readRes.buffer], { type: mimeType });
 
   if (tool.clientSvgWrap) {
