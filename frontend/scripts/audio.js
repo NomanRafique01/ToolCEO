@@ -217,6 +217,22 @@ const AUDIO_UTILITY_TOOLS = [
       <line x1="8" y1="22" x2="16" y2="22"/>
     </svg>`,
   },
+  {
+    id: 'audio-beat-lab',
+    label: 'Beat Lab',
+    desc: 'Slowed + reverb, pitch, EQ, 8D & DJ effects studio',
+    ext: '.mp3,.wav,.vwav,.flac,.aac,.ogg,.m4a,.opus,.wma',
+    color: '#FB923C',
+    bg: 'rgba(251,146,60,0.15)',
+    tag: 'Utility',
+    mainText: 'Drop any audio file into Beat Lab',
+    subText: 'Supports MP3, WAV/VWAV, FLAC, AAC, OGG, M4A, OPUS, and WMA',
+    icon: `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <circle cx="8" cy="12" r="4"/>
+      <circle cx="16" cy="12" r="4"/>
+      <path d="M4 6h16M4 18h16"/>
+    </svg>`,
+  },
 ];
 
 function formatCardHTML(item) {

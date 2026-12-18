@@ -8,6 +8,7 @@ import { handleArchiveProtectFilePicked, removeArchiveProtectPanel } from '../to
 import { handleArchiveDuplicateFilePicked, removeArchiveDuplicatePanel } from '../tools/archives/archive_duplicate.js';
 import { handleAudioFilePicked, removeAudioPanel, AUDIO_TOOL_IDS } from '../tools/audio/audio_convert.js';
 import { handleAudioTrimmerFilePicked, removeAudioTrimmerPanel } from '../tools/audio/audio_trimmer.js';
+import { handleBeatLabFilePicked, removeBeatLabPanel } from '../tools/audio/beat_lab.js';
 import { handleAudioCompressorFilePicked, removeAudioCompressorPanel } from '../tools/audio/audio_compressor.js';
 import { isAudioRecordingActive, detachAudioRecorderPanel, removeAudioRecorderPanel, openAudioRecorderStudio } from '../tools/audio/audio_recorder.js';
 /**
@@ -672,6 +673,7 @@ function _updateDropZone(tool) {
     // Clean up any active audio panel (keep recording alive in bg bar if recording)
     removeAudioPanel();
     removeAudioTrimmerPanel();
+    removeBeatLabPanel();
     removeAudioCompressorPanel();
     if (isAudioRecordingActive()) detachAudioRecorderPanel();
     else detachAudioRecorderPanel({ keepRecordings: true });
@@ -768,6 +770,7 @@ function _updateDropZone(tool) {
   // Clean up any active audio panel when switching tools (keep recording alive in bg bar if recording)
   removeAudioPanel();
   removeAudioTrimmerPanel();
+  removeBeatLabPanel();
   removeAudioCompressorPanel();
   if (isAudioRecordingActive() && tool?.id !== 'audio-record') {
     detachAudioRecorderPanel();
@@ -1791,6 +1794,10 @@ async function _submitFile(files, { fromPhone = false } = {}) {
     handleAudioTrimmerFilePicked(files[0]);
     return;
   }
+  if (tool.id === 'audio-beat-lab') {
+    handleBeatLabFilePicked(files[0]);
+    return;
+  }
 
   // Audio Compressor — format-aware FFmpeg reduction presets
   if (tool.id === 'audio-compressor') {
@@ -2538,7 +2545,7 @@ export function initDropZone() {
       if (imgAccept) {
         fileInput.multiple = false;
         fileInput.accept = imgAccept;
-      } else if (tool.id === 'audio-trim' || tool.id === 'audio-compressor') {
+      } else if (tool.id === 'audio-trim' || tool.id === 'audio-compressor' || tool.id === 'audio-beat-lab') {
         fileInput.multiple = false;
         fileInput.accept = '.mp3,.wav,.flac,.aac,.ogg,.m4a,.opus,.wma,audio/*';
       } else if (AUDIO_TOOL_IDS.has(tool.id)) {
