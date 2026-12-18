@@ -281,6 +281,7 @@ export function createWaveformController(opts) {
     onPlaybackButtonsSync = () => {},
     connectSource = null,
     getPlaybackRate = () => 1.0,
+    allowPlayheadDrag = true,
   } = opts;
 
   let _audioCtx      = opts.audioCtx || null;
@@ -477,26 +478,28 @@ export function createWaveformController(opts) {
 
     const tick = () => {
       if (!_isPlaying) return;
-      const rate = Math.max(0.25, Number(getPlaybackRate()) || 1.0);
-      const elapsed = (_audioCtx.currentTime - _playOriginCtx) * rate;
-      _playheadSec = Math.min(_endSec, _playOriginPos + elapsed);
-      const playEl = panel.querySelector('.trim-playhead');
-      const playHitEl = panel.querySelector('.trim-playhead-hit');
-      if (playHitEl && duration > 0) {
-        playHitEl.style.left = `${(_playheadSec / duration) * 100}%`;
-        playHitEl.setAttribute('aria-valuenow', _playheadSec.toFixed(1));
-        playHitEl.setAttribute('aria-valuetext', fmtTime(_playheadSec));
-      }
-      if (playEl && duration > 0) {
-        playEl.style.left = `${(_playheadSec / duration) * 100}%`;
-      }
-      const playTimeEl = panel.querySelector('.trim-playhead-time');
-      if (playTimeEl && duration > 0) {
-        playTimeEl.style.left = `${(_playheadSec / duration) * 100}%`;
-        playTimeEl.textContent = fmtTime(_playheadSec);
-        playTimeEl.classList.toggle('is-edge-start', _playheadSec / duration < 0.04);
-        playTimeEl.classList.toggle('is-edge-end', _playheadSec / duration > 0.96);
-        playTimeEl.classList.toggle('is-visible', _playheadTimeVisible);
+      if (dragMode !== 'scrub') {
+        const rate = Math.max(0.25, Number(getPlaybackRate()) || 1.0);
+        const elapsed = (_audioCtx.currentTime - _playOriginCtx) * rate;
+        _playheadSec = Math.max(_startSec, Math.min(_endSec, _playOriginPos + elapsed));
+        const playEl = panel.querySelector('.trim-playhead');
+        const playHitEl = panel.querySelector('.trim-playhead-hit');
+        if (playHitEl && duration > 0) {
+          playHitEl.style.left = `${(_playheadSec / duration) * 100}%`;
+          playHitEl.setAttribute('aria-valuenow', _playheadSec.toFixed(1));
+          playHitEl.setAttribute('aria-valuetext', fmtTime(_playheadSec));
+        }
+        if (playEl && duration > 0) {
+          playEl.style.left = `${(_playheadSec / duration) * 100}%`;
+        }
+        const playTimeEl = panel.querySelector('.trim-playhead-time');
+        if (playTimeEl && duration > 0) {
+          playTimeEl.style.left = `${(_playheadSec / duration) * 100}%`;
+          playTimeEl.textContent = fmtTime(_playheadSec);
+          playTimeEl.classList.toggle('is-edge-start', _playheadSec / duration < 0.04);
+          playTimeEl.classList.toggle('is-edge-end', _playheadSec / duration > 0.96);
+          playTimeEl.classList.toggle('is-visible', _playheadTimeVisible);
+        }
       }
       _rafId = requestAnimationFrame(tick);
     };
@@ -519,46 +522,7 @@ export function createWaveformController(opts) {
   };
 
   if (waveWrap) {
-    waveWrap.addEventListener('pointerdown', (e) => {
-      const partHandle = e.target.closest('.trim-part-handle');
-      const singleHandle = e.target.closest('.trim-handle');
-      if (partHandle && isPartsMode()) {
-        dragMode   = partHandle.dataset.handle;
-        dragPartId = Number(partHandle.dataset.partId);
-        setActivePartId(dragPartId);
-        partHandle.classList.add('is-dragging');
-        syncUI();
-      } else if (singleHandle && !isPartsMode()) {
-        dragMode   = singleHandle.dataset.handle;
-        dragPartId = null;
-        singleHandle.classList.add('is-dragging');
-      } else {
-        dragMode   = 'scrub';
-        dragPartId = null;
-        _playheadTimeVisible = !!panel.querySelector('.trim-playhead-time');
-        waveWrap.classList.add('is-scrubbing');
-        const clickSec = secFromClientX(e.clientX);
-        if (isPartsMode()) {
-          const parts = getParts();
-          const active = getActivePart();
-          const inActive = active && clickSec >= active.start && clickSec <= active.end;
-          if (!inActive && parts.length) {
-            const hit = [...parts].reverse().find((p) => clickSec >= p.start && clickSec <= p.end);
-            if (hit) {
-              setActivePartId(hit.id);
-              _startSec = hit.start;
-              _endSec   = hit.end;
-            }
-          }
-        }
-        _playheadSec = Math.max(_startSec, Math.min(_endSec, clickSec));
-        if (_isPlaying) startPlayback(_playingPartId);
-        else syncUI();
-      }
-      waveWrap.setPointerCapture(e.pointerId);
-    });
-
-    waveWrap.addEventListener('pointermove', (e) => {
+    const onPointerMove = (e) => {
       if (!dragMode) return;
       const t = secFromClientX(e.clientX);
       if (dragPartId !== null && isPartsMode()) {
@@ -581,7 +545,7 @@ export function createWaveformController(opts) {
         _playheadSec = Math.max(_startSec, Math.min(_endSec, t));
       }
       syncUI();
-    });
+    };
 
     const endDrag = (e) => {
       if (!dragMode) return;
@@ -594,17 +558,86 @@ export function createWaveformController(opts) {
       dragMode   = null;
       dragPartId = null;
       _playheadTimeVisible = false;
-      waveWrap.classList.remove('is-scrubbing');
+      waveWrap.classList.remove('is-scrubbing', 'is-handle-dragging');
       const playTimeEl = panel.querySelector('.trim-playhead-time');
       if (playTimeEl) playTimeEl.classList.remove('is-visible');
-      try { waveWrap.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+      if (e && e.pointerId !== undefined) {
+        try { waveWrap.releasePointerCapture(e.pointerId); } catch { /* ignore */ }
+      }
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', endDrag);
+      window.removeEventListener('pointercancel', endDrag);
       if (wasHandle && onRangeChange) onRangeChange({ startSec: _startSec, endSec: _endSec });
     };
-    waveWrap.addEventListener('pointerup', endDrag);
-    waveWrap.addEventListener('pointercancel', endDrag);
+
+    waveWrap.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      const partHandle = e.target.closest('.trim-part-handle');
+      const singleHandle = e.target.closest('.trim-handle');
+      if (partHandle && isPartsMode()) {
+        e.preventDefault();
+        dragMode   = partHandle.dataset.handle;
+        dragPartId = Number(partHandle.dataset.partId);
+        setActivePartId(dragPartId);
+        partHandle.classList.add('is-dragging');
+        waveWrap.classList.add('is-handle-dragging');
+        syncUI();
+      } else if (singleHandle && !isPartsMode()) {
+        e.preventDefault();
+        dragMode   = singleHandle.dataset.handle;
+        dragPartId = null;
+        singleHandle.classList.add('is-dragging');
+        waveWrap.classList.add('is-handle-dragging');
+      } else if (allowPlayheadDrag) {
+        e.preventDefault();
+        dragMode   = 'scrub';
+        dragPartId = null;
+        _playheadTimeVisible = !!panel.querySelector('.trim-playhead-time');
+        waveWrap.classList.add('is-scrubbing');
+        const clickSec = secFromClientX(e.clientX);
+        if (isPartsMode()) {
+          const parts = getParts();
+          const active = getActivePart();
+          const inActive = active && clickSec >= active.start && clickSec <= active.end;
+          if (!inActive && parts.length) {
+            const hit = [...parts].reverse().find((p) => clickSec >= p.start && clickSec <= p.end);
+            if (hit) {
+              setActivePartId(hit.id);
+              _startSec = hit.start;
+              _endSec   = hit.end;
+            }
+          }
+        }
+        _playheadSec = Math.max(_startSec, Math.min(_endSec, clickSec));
+        syncUI();
+      } else if (isPartsMode()) {
+        const clickSec = secFromClientX(e.clientX);
+        const parts = getParts();
+        const active = getActivePart();
+        const inActive = active && clickSec >= active.start && clickSec <= active.end;
+        if (!inActive && parts.length) {
+          const hit = [...parts].reverse().find((p) => clickSec >= p.start && clickSec <= p.end);
+          if (hit) {
+            setActivePartId(hit.id);
+            _startSec = hit.start;
+            _endSec   = hit.end;
+            _playheadSec = hit.start;
+            if (_isPlaying) startPlayback(_playingPartId);
+            else syncUI();
+          }
+        }
+        return;
+      } else {
+        return;
+      }
+      try { waveWrap.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+      window.addEventListener('pointermove', onPointerMove);
+      window.addEventListener('pointerup', endDrag);
+      window.addEventListener('pointercancel', endDrag);
+    });
 
     const playHitEl = panel.querySelector('.trim-playhead-hit');
-    if (playHitEl) {
+    if (playHitEl && allowPlayheadDrag) {
       playHitEl.addEventListener('keydown', (e) => {
         const keyStep = e.shiftKey ? 1 : 0.1;
         let next = _playheadSec;
