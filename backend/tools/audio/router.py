@@ -28,6 +28,7 @@ from __future__ import annotations
 import json
 import logging
 import tempfile
+import uuid
 import zipfile
 from pathlib import Path
 from typing import Optional
@@ -45,8 +46,10 @@ from tools.audio.engine import (
     compress_audio,
     convert_audio,
     extract_audio_peaks,
+    export_beat_lab_audio,
     get_audio_runtime_dir,
     normalize_audio_for_preview,
+    render_beat_lab_preview,
     trim_audio,
     validate_formats,
 )
@@ -193,6 +196,204 @@ async def audio_convert(
     return JSONResponse({"job_id": job.id}, status_code=202)
 
 
+_BEAT_LAB_SESSIONS: dict[str, tuple[Path, Path]] = {}
+
+
+def _cleanup_old_beat_lab_sessions(max_keep: int = 3) -> None:
+    while len(_BEAT_LAB_SESSIONS) > max_keep:
+        old_sid = next(iter(_BEAT_LAB_SESSIONS))
+        old_dir, _ = _BEAT_LAB_SESSIONS.pop(old_sid)
+        cleanup_temp_files(old_dir)
+
+
+@router.delete(
+    "/beat-lab/session/{session_id}",
+    summary="Clean up a cached Beat Lab preview session",
+)
+async def audio_beat_lab_delete_session(session_id: str):
+    entry = _BEAT_LAB_SESSIONS.pop(session_id, None)
+    if entry:
+        cleanup_temp_files(entry[0])
+    return JSONResponse({"ok": True})
+
+
+@router.post(
+    "/beat-lab/preview",
+    summary="Render a short Beat Lab processed preview clip (<= 10s) to WAV",
+)
+async def audio_beat_lab_preview(
+    file:        Optional[UploadFile] = File(None),
+    session_id:  Optional[str]        = Form(None),
+    params_json: str                  = Form("{}"),
+    start_time:  float                = Form(0.0),
+    end_time:    Optional[float]      = Form(None),
+):
+    try:
+        params = json.loads(params_json) if params_json else {}
+        if not isinstance(params, dict):
+            params = {}
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid params_json: {exc}")
+
+    sid = (session_id or "").strip()
+    if sid and sid in _BEAT_LAB_SESSIONS:
+        _, input_path = _BEAT_LAB_SESSIONS[sid]
+        if not input_path.exists():
+            _BEAT_LAB_SESSIONS.pop(sid, None)
+            sid = ""
+
+    if not sid:
+        if file is None:
+            raise HTTPException(status_code=422, detail="Audio file or valid session_id is required.")
+        raw = await file.read()
+        original_name = file.filename or "audio.mp3"
+        _, _, ext = original_name.rpartition(".")
+        input_fmt = canonical_audio_format(ext) if ext else ""
+
+        if input_fmt not in SUPPORTED_AUDIO_FORMATS:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Unsupported audio format: '{input_fmt or 'unknown'}'",
+            )
+
+        runtime_root = get_audio_runtime_dir()
+        tmp_dir = Path(tempfile.mkdtemp(prefix="beatlab_prev_", dir=runtime_root))
+        input_path = tmp_dir / f"input.{input_fmt}"
+        input_path.write_bytes(raw)
+        sid = uuid.uuid4().hex
+        _BEAT_LAB_SESSIONS[sid] = (tmp_dir, input_path)
+        _cleanup_old_beat_lab_sessions(max_keep=3)
+
+    try:
+        preview_bytes = render_beat_lab_preview(
+            input_path,
+            params,
+            start_time=start_time,
+            end_time=end_time,
+        )
+        return Response(
+            content=preview_bytes,
+            media_type="audio/wav",
+            headers={
+                "Content-Disposition": 'inline; filename="beatlab_preview.wav"',
+                "X-BeatLab-Session": sid,
+            },
+        )
+    except Exception as exc:
+        _log.exception("Beat Lab preview failed")
+        raise HTTPException(status_code=500, detail=f"Beat Lab preview error: {exc}")
+
+
+def _run_beat_lab_export_job(
+    job_id: str,
+    raw: bytes,
+    input_suffix: str,
+    output_fmt: str,
+    params: dict,
+    start_time: float,
+    end_time: Optional[float],
+    output_filename: str,
+) -> None:
+    runtime_root = get_audio_runtime_dir()
+    tmp_dir      = Path(tempfile.mkdtemp(prefix="beatlab_", dir=runtime_root))
+    input_path   = tmp_dir / f"input.{input_suffix}"
+    output_path  = tmp_dir / output_filename
+
+    try:
+        input_path.write_bytes(raw)
+        job_store.set_progress(job_id, 5)
+
+        def _on_progress(pct: int) -> None:
+            job_store.set_progress(job_id, max(5, min(95, int(pct))))
+
+        export_beat_lab_audio(
+            input_path,
+            output_path,
+            output_fmt,
+            params,
+            start_time=start_time,
+            end_time=end_time,
+            progress_cb=_on_progress,
+        )
+
+        if not output_path.exists():
+            raise RuntimeError(
+                f"FFmpeg completed but output file was not created: {output_path.name}"
+            )
+
+        result_bytes = output_path.read_bytes()
+        media_type   = _MIME.get(output_fmt.lower(), "application/octet-stream")
+        job_store.set_done(job_id, result_bytes, output_filename, media_type)
+
+    except ValueError as exc:
+        job_store.set_error(job_id, str(exc))
+    except Exception as exc:
+        _log.exception("Beat Lab export job %s failed", job_id)
+        job_store.set_error(job_id, f"Beat Lab export error: {exc}")
+    finally:
+        cleanup_temp_files(tmp_dir)
+
+
+@router.post(
+    "/beat-lab/export",
+    summary="Export full or IN-OUT trimmed audio through Beat Lab FFmpeg filter chain",
+)
+async def audio_beat_lab_export(
+    file:            UploadFile      = File(...),
+    target_format:   str             = Form("mp3"),
+    params_json:     str             = Form("{}"),
+    start_time:      float           = Form(0.0),
+    end_time:        Optional[float] = Form(None),
+    output_filename: Optional[str]   = Form(None),
+):
+    raw = await file.read()
+
+    original_name = file.filename or "audio.mp3"
+    stem, _, ext  = original_name.rpartition(".")
+    input_fmt     = canonical_audio_format(ext) if ext else ""
+    if input_fmt not in SUPPORTED_AUDIO_FORMATS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unsupported audio format: '{input_fmt or 'unknown'}'",
+        )
+
+    target_fmt = target_format.lower().lstrip(".")
+    if target_fmt not in {"mp3", "wav", "flac", "opus"}:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unsupported Beat Lab export format: '{target_fmt}'",
+        )
+
+    try:
+        params = json.loads(params_json) if params_json else {}
+        if not isinstance(params, dict):
+            params = {}
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid params_json: {exc}")
+
+    out_stem = (output_filename or "").strip()
+    if out_stem:
+        out_stem = out_stem.rpartition(".")[0] or out_stem
+    else:
+        out_stem = f"{stem or 'audio'}_beatlab"
+
+    out_name = f"{out_stem}.{target_fmt}"
+    job = job_store.create_job()
+    _pool.submit(
+        _run_beat_lab_export_job,
+        job.id,
+        raw,
+        input_fmt,
+        target_fmt,
+        params,
+        start_time,
+        end_time,
+        out_name,
+    )
+
+    return JSONResponse({"job_id": job.id}, status_code=202)
+
+
 @router.post(
     "/compress",
     summary="Compress an audio file with a 30, 50, or 80 percent reduction preset",
@@ -234,6 +435,204 @@ async def audio_compress(
         raw,
         input_fmt,
         compression_level,
+        out_name,
+    )
+
+    return JSONResponse({"job_id": job.id}, status_code=202)
+
+
+_BEAT_LAB_SESSIONS: dict[str, tuple[Path, Path]] = {}
+
+
+def _cleanup_old_beat_lab_sessions(max_keep: int = 3) -> None:
+    while len(_BEAT_LAB_SESSIONS) > max_keep:
+        old_sid = next(iter(_BEAT_LAB_SESSIONS))
+        old_dir, _ = _BEAT_LAB_SESSIONS.pop(old_sid)
+        cleanup_temp_files(old_dir)
+
+
+@router.delete(
+    "/beat-lab/session/{session_id}",
+    summary="Clean up a cached Beat Lab preview session",
+)
+async def audio_beat_lab_delete_session(session_id: str):
+    entry = _BEAT_LAB_SESSIONS.pop(session_id, None)
+    if entry:
+        cleanup_temp_files(entry[0])
+    return JSONResponse({"ok": True})
+
+
+@router.post(
+    "/beat-lab/preview",
+    summary="Render a short Beat Lab processed preview clip (<= 10s) to WAV",
+)
+async def audio_beat_lab_preview(
+    file:        Optional[UploadFile] = File(None),
+    session_id:  Optional[str]        = Form(None),
+    params_json: str                  = Form("{}"),
+    start_time:  float                = Form(0.0),
+    end_time:    Optional[float]      = Form(None),
+):
+    try:
+        params = json.loads(params_json) if params_json else {}
+        if not isinstance(params, dict):
+            params = {}
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid params_json: {exc}")
+
+    sid = (session_id or "").strip()
+    if sid and sid in _BEAT_LAB_SESSIONS:
+        _, input_path = _BEAT_LAB_SESSIONS[sid]
+        if not input_path.exists():
+            _BEAT_LAB_SESSIONS.pop(sid, None)
+            sid = ""
+
+    if not sid:
+        if file is None:
+            raise HTTPException(status_code=422, detail="Audio file or valid session_id is required.")
+        raw = await file.read()
+        original_name = file.filename or "audio.mp3"
+        _, _, ext = original_name.rpartition(".")
+        input_fmt = canonical_audio_format(ext) if ext else ""
+
+        if input_fmt not in SUPPORTED_AUDIO_FORMATS:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Unsupported audio format: '{input_fmt or 'unknown'}'",
+            )
+
+        runtime_root = get_audio_runtime_dir()
+        tmp_dir = Path(tempfile.mkdtemp(prefix="beatlab_prev_", dir=runtime_root))
+        input_path = tmp_dir / f"input.{input_fmt}"
+        input_path.write_bytes(raw)
+        sid = uuid.uuid4().hex
+        _BEAT_LAB_SESSIONS[sid] = (tmp_dir, input_path)
+        _cleanup_old_beat_lab_sessions(max_keep=3)
+
+    try:
+        preview_bytes = render_beat_lab_preview(
+            input_path,
+            params,
+            start_time=start_time,
+            end_time=end_time,
+        )
+        return Response(
+            content=preview_bytes,
+            media_type="audio/wav",
+            headers={
+                "Content-Disposition": 'inline; filename="beatlab_preview.wav"',
+                "X-BeatLab-Session": sid,
+            },
+        )
+    except Exception as exc:
+        _log.exception("Beat Lab preview failed")
+        raise HTTPException(status_code=500, detail=f"Beat Lab preview error: {exc}")
+
+
+def _run_beat_lab_export_job(
+    job_id: str,
+    raw: bytes,
+    input_suffix: str,
+    output_fmt: str,
+    params: dict,
+    start_time: float,
+    end_time: Optional[float],
+    output_filename: str,
+) -> None:
+    runtime_root = get_audio_runtime_dir()
+    tmp_dir      = Path(tempfile.mkdtemp(prefix="beatlab_", dir=runtime_root))
+    input_path   = tmp_dir / f"input.{input_suffix}"
+    output_path  = tmp_dir / output_filename
+
+    try:
+        input_path.write_bytes(raw)
+        job_store.set_progress(job_id, 5)
+
+        def _on_progress(pct: int) -> None:
+            job_store.set_progress(job_id, max(5, min(95, int(pct))))
+
+        export_beat_lab_audio(
+            input_path,
+            output_path,
+            output_fmt,
+            params,
+            start_time=start_time,
+            end_time=end_time,
+            progress_cb=_on_progress,
+        )
+
+        if not output_path.exists():
+            raise RuntimeError(
+                f"FFmpeg completed but output file was not created: {output_path.name}"
+            )
+
+        result_bytes = output_path.read_bytes()
+        media_type   = _MIME.get(output_fmt.lower(), "application/octet-stream")
+        job_store.set_done(job_id, result_bytes, output_filename, media_type)
+
+    except ValueError as exc:
+        job_store.set_error(job_id, str(exc))
+    except Exception as exc:
+        _log.exception("Beat Lab export job %s failed", job_id)
+        job_store.set_error(job_id, f"Beat Lab export error: {exc}")
+    finally:
+        cleanup_temp_files(tmp_dir)
+
+
+@router.post(
+    "/beat-lab/export",
+    summary="Export full or IN-OUT trimmed audio through Beat Lab FFmpeg filter chain",
+)
+async def audio_beat_lab_export(
+    file:            UploadFile      = File(...),
+    target_format:   str             = Form("mp3"),
+    params_json:     str             = Form("{}"),
+    start_time:      float           = Form(0.0),
+    end_time:        Optional[float] = Form(None),
+    output_filename: Optional[str]   = Form(None),
+):
+    raw = await file.read()
+
+    original_name = file.filename or "audio.mp3"
+    stem, _, ext  = original_name.rpartition(".")
+    input_fmt     = canonical_audio_format(ext) if ext else ""
+    if input_fmt not in SUPPORTED_AUDIO_FORMATS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unsupported audio format: '{input_fmt or 'unknown'}'",
+        )
+
+    target_fmt = target_format.lower().lstrip(".")
+    if target_fmt not in {"mp3", "wav", "flac", "opus"}:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unsupported Beat Lab export format: '{target_fmt}'",
+        )
+
+    try:
+        params = json.loads(params_json) if params_json else {}
+        if not isinstance(params, dict):
+            params = {}
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid params_json: {exc}")
+
+    out_stem = (output_filename or "").strip()
+    if out_stem:
+        out_stem = out_stem.rpartition(".")[0] or out_stem
+    else:
+        out_stem = f"{stem or 'audio'}_beatlab"
+
+    out_name = f"{out_stem}.{target_fmt}"
+    job = job_store.create_job()
+    _pool.submit(
+        _run_beat_lab_export_job,
+        job.id,
+        raw,
+        input_fmt,
+        target_fmt,
+        params,
+        start_time,
+        end_time,
         out_name,
     )
 
@@ -329,6 +728,204 @@ async def audio_trim(
         job.id,
         raw,
         input_fmt,
+        start_time,
+        end_time,
+        out_name,
+    )
+
+    return JSONResponse({"job_id": job.id}, status_code=202)
+
+
+_BEAT_LAB_SESSIONS: dict[str, tuple[Path, Path]] = {}
+
+
+def _cleanup_old_beat_lab_sessions(max_keep: int = 3) -> None:
+    while len(_BEAT_LAB_SESSIONS) > max_keep:
+        old_sid = next(iter(_BEAT_LAB_SESSIONS))
+        old_dir, _ = _BEAT_LAB_SESSIONS.pop(old_sid)
+        cleanup_temp_files(old_dir)
+
+
+@router.delete(
+    "/beat-lab/session/{session_id}",
+    summary="Clean up a cached Beat Lab preview session",
+)
+async def audio_beat_lab_delete_session(session_id: str):
+    entry = _BEAT_LAB_SESSIONS.pop(session_id, None)
+    if entry:
+        cleanup_temp_files(entry[0])
+    return JSONResponse({"ok": True})
+
+
+@router.post(
+    "/beat-lab/preview",
+    summary="Render a short Beat Lab processed preview clip (<= 10s) to WAV",
+)
+async def audio_beat_lab_preview(
+    file:        Optional[UploadFile] = File(None),
+    session_id:  Optional[str]        = Form(None),
+    params_json: str                  = Form("{}"),
+    start_time:  float                = Form(0.0),
+    end_time:    Optional[float]      = Form(None),
+):
+    try:
+        params = json.loads(params_json) if params_json else {}
+        if not isinstance(params, dict):
+            params = {}
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid params_json: {exc}")
+
+    sid = (session_id or "").strip()
+    if sid and sid in _BEAT_LAB_SESSIONS:
+        _, input_path = _BEAT_LAB_SESSIONS[sid]
+        if not input_path.exists():
+            _BEAT_LAB_SESSIONS.pop(sid, None)
+            sid = ""
+
+    if not sid:
+        if file is None:
+            raise HTTPException(status_code=422, detail="Audio file or valid session_id is required.")
+        raw = await file.read()
+        original_name = file.filename or "audio.mp3"
+        _, _, ext = original_name.rpartition(".")
+        input_fmt = canonical_audio_format(ext) if ext else ""
+
+        if input_fmt not in SUPPORTED_AUDIO_FORMATS:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Unsupported audio format: '{input_fmt or 'unknown'}'",
+            )
+
+        runtime_root = get_audio_runtime_dir()
+        tmp_dir = Path(tempfile.mkdtemp(prefix="beatlab_prev_", dir=runtime_root))
+        input_path = tmp_dir / f"input.{input_fmt}"
+        input_path.write_bytes(raw)
+        sid = uuid.uuid4().hex
+        _BEAT_LAB_SESSIONS[sid] = (tmp_dir, input_path)
+        _cleanup_old_beat_lab_sessions(max_keep=3)
+
+    try:
+        preview_bytes = render_beat_lab_preview(
+            input_path,
+            params,
+            start_time=start_time,
+            end_time=end_time,
+        )
+        return Response(
+            content=preview_bytes,
+            media_type="audio/wav",
+            headers={
+                "Content-Disposition": 'inline; filename="beatlab_preview.wav"',
+                "X-BeatLab-Session": sid,
+            },
+        )
+    except Exception as exc:
+        _log.exception("Beat Lab preview failed")
+        raise HTTPException(status_code=500, detail=f"Beat Lab preview error: {exc}")
+
+
+def _run_beat_lab_export_job(
+    job_id: str,
+    raw: bytes,
+    input_suffix: str,
+    output_fmt: str,
+    params: dict,
+    start_time: float,
+    end_time: Optional[float],
+    output_filename: str,
+) -> None:
+    runtime_root = get_audio_runtime_dir()
+    tmp_dir      = Path(tempfile.mkdtemp(prefix="beatlab_", dir=runtime_root))
+    input_path   = tmp_dir / f"input.{input_suffix}"
+    output_path  = tmp_dir / output_filename
+
+    try:
+        input_path.write_bytes(raw)
+        job_store.set_progress(job_id, 5)
+
+        def _on_progress(pct: int) -> None:
+            job_store.set_progress(job_id, max(5, min(95, int(pct))))
+
+        export_beat_lab_audio(
+            input_path,
+            output_path,
+            output_fmt,
+            params,
+            start_time=start_time,
+            end_time=end_time,
+            progress_cb=_on_progress,
+        )
+
+        if not output_path.exists():
+            raise RuntimeError(
+                f"FFmpeg completed but output file was not created: {output_path.name}"
+            )
+
+        result_bytes = output_path.read_bytes()
+        media_type   = _MIME.get(output_fmt.lower(), "application/octet-stream")
+        job_store.set_done(job_id, result_bytes, output_filename, media_type)
+
+    except ValueError as exc:
+        job_store.set_error(job_id, str(exc))
+    except Exception as exc:
+        _log.exception("Beat Lab export job %s failed", job_id)
+        job_store.set_error(job_id, f"Beat Lab export error: {exc}")
+    finally:
+        cleanup_temp_files(tmp_dir)
+
+
+@router.post(
+    "/beat-lab/export",
+    summary="Export full or IN-OUT trimmed audio through Beat Lab FFmpeg filter chain",
+)
+async def audio_beat_lab_export(
+    file:            UploadFile      = File(...),
+    target_format:   str             = Form("mp3"),
+    params_json:     str             = Form("{}"),
+    start_time:      float           = Form(0.0),
+    end_time:        Optional[float] = Form(None),
+    output_filename: Optional[str]   = Form(None),
+):
+    raw = await file.read()
+
+    original_name = file.filename or "audio.mp3"
+    stem, _, ext  = original_name.rpartition(".")
+    input_fmt     = canonical_audio_format(ext) if ext else ""
+    if input_fmt not in SUPPORTED_AUDIO_FORMATS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unsupported audio format: '{input_fmt or 'unknown'}'",
+        )
+
+    target_fmt = target_format.lower().lstrip(".")
+    if target_fmt not in {"mp3", "wav", "flac", "opus"}:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unsupported Beat Lab export format: '{target_fmt}'",
+        )
+
+    try:
+        params = json.loads(params_json) if params_json else {}
+        if not isinstance(params, dict):
+            params = {}
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid params_json: {exc}")
+
+    out_stem = (output_filename or "").strip()
+    if out_stem:
+        out_stem = out_stem.rpartition(".")[0] or out_stem
+    else:
+        out_stem = f"{stem or 'audio'}_beatlab"
+
+    out_name = f"{out_stem}.{target_fmt}"
+    job = job_store.create_job()
+    _pool.submit(
+        _run_beat_lab_export_job,
+        job.id,
+        raw,
+        input_fmt,
+        target_fmt,
+        params,
         start_time,
         end_time,
         out_name,
@@ -546,6 +1143,204 @@ async def audio_trim_parts(
     return JSONResponse({"job_id": job.id}, status_code=202)
 
 
+_BEAT_LAB_SESSIONS: dict[str, tuple[Path, Path]] = {}
+
+
+def _cleanup_old_beat_lab_sessions(max_keep: int = 3) -> None:
+    while len(_BEAT_LAB_SESSIONS) > max_keep:
+        old_sid = next(iter(_BEAT_LAB_SESSIONS))
+        old_dir, _ = _BEAT_LAB_SESSIONS.pop(old_sid)
+        cleanup_temp_files(old_dir)
+
+
+@router.delete(
+    "/beat-lab/session/{session_id}",
+    summary="Clean up a cached Beat Lab preview session",
+)
+async def audio_beat_lab_delete_session(session_id: str):
+    entry = _BEAT_LAB_SESSIONS.pop(session_id, None)
+    if entry:
+        cleanup_temp_files(entry[0])
+    return JSONResponse({"ok": True})
+
+
+@router.post(
+    "/beat-lab/preview",
+    summary="Render a short Beat Lab processed preview clip (<= 10s) to WAV",
+)
+async def audio_beat_lab_preview(
+    file:        Optional[UploadFile] = File(None),
+    session_id:  Optional[str]        = Form(None),
+    params_json: str                  = Form("{}"),
+    start_time:  float                = Form(0.0),
+    end_time:    Optional[float]      = Form(None),
+):
+    try:
+        params = json.loads(params_json) if params_json else {}
+        if not isinstance(params, dict):
+            params = {}
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid params_json: {exc}")
+
+    sid = (session_id or "").strip()
+    if sid and sid in _BEAT_LAB_SESSIONS:
+        _, input_path = _BEAT_LAB_SESSIONS[sid]
+        if not input_path.exists():
+            _BEAT_LAB_SESSIONS.pop(sid, None)
+            sid = ""
+
+    if not sid:
+        if file is None:
+            raise HTTPException(status_code=422, detail="Audio file or valid session_id is required.")
+        raw = await file.read()
+        original_name = file.filename or "audio.mp3"
+        _, _, ext = original_name.rpartition(".")
+        input_fmt = canonical_audio_format(ext) if ext else ""
+
+        if input_fmt not in SUPPORTED_AUDIO_FORMATS:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Unsupported audio format: '{input_fmt or 'unknown'}'",
+            )
+
+        runtime_root = get_audio_runtime_dir()
+        tmp_dir = Path(tempfile.mkdtemp(prefix="beatlab_prev_", dir=runtime_root))
+        input_path = tmp_dir / f"input.{input_fmt}"
+        input_path.write_bytes(raw)
+        sid = uuid.uuid4().hex
+        _BEAT_LAB_SESSIONS[sid] = (tmp_dir, input_path)
+        _cleanup_old_beat_lab_sessions(max_keep=3)
+
+    try:
+        preview_bytes = render_beat_lab_preview(
+            input_path,
+            params,
+            start_time=start_time,
+            end_time=end_time,
+        )
+        return Response(
+            content=preview_bytes,
+            media_type="audio/wav",
+            headers={
+                "Content-Disposition": 'inline; filename="beatlab_preview.wav"',
+                "X-BeatLab-Session": sid,
+            },
+        )
+    except Exception as exc:
+        _log.exception("Beat Lab preview failed")
+        raise HTTPException(status_code=500, detail=f"Beat Lab preview error: {exc}")
+
+
+def _run_beat_lab_export_job(
+    job_id: str,
+    raw: bytes,
+    input_suffix: str,
+    output_fmt: str,
+    params: dict,
+    start_time: float,
+    end_time: Optional[float],
+    output_filename: str,
+) -> None:
+    runtime_root = get_audio_runtime_dir()
+    tmp_dir      = Path(tempfile.mkdtemp(prefix="beatlab_", dir=runtime_root))
+    input_path   = tmp_dir / f"input.{input_suffix}"
+    output_path  = tmp_dir / output_filename
+
+    try:
+        input_path.write_bytes(raw)
+        job_store.set_progress(job_id, 5)
+
+        def _on_progress(pct: int) -> None:
+            job_store.set_progress(job_id, max(5, min(95, int(pct))))
+
+        export_beat_lab_audio(
+            input_path,
+            output_path,
+            output_fmt,
+            params,
+            start_time=start_time,
+            end_time=end_time,
+            progress_cb=_on_progress,
+        )
+
+        if not output_path.exists():
+            raise RuntimeError(
+                f"FFmpeg completed but output file was not created: {output_path.name}"
+            )
+
+        result_bytes = output_path.read_bytes()
+        media_type   = _MIME.get(output_fmt.lower(), "application/octet-stream")
+        job_store.set_done(job_id, result_bytes, output_filename, media_type)
+
+    except ValueError as exc:
+        job_store.set_error(job_id, str(exc))
+    except Exception as exc:
+        _log.exception("Beat Lab export job %s failed", job_id)
+        job_store.set_error(job_id, f"Beat Lab export error: {exc}")
+    finally:
+        cleanup_temp_files(tmp_dir)
+
+
+@router.post(
+    "/beat-lab/export",
+    summary="Export full or IN-OUT trimmed audio through Beat Lab FFmpeg filter chain",
+)
+async def audio_beat_lab_export(
+    file:            UploadFile      = File(...),
+    target_format:   str             = Form("mp3"),
+    params_json:     str             = Form("{}"),
+    start_time:      float           = Form(0.0),
+    end_time:        Optional[float] = Form(None),
+    output_filename: Optional[str]   = Form(None),
+):
+    raw = await file.read()
+
+    original_name = file.filename or "audio.mp3"
+    stem, _, ext  = original_name.rpartition(".")
+    input_fmt     = canonical_audio_format(ext) if ext else ""
+    if input_fmt not in SUPPORTED_AUDIO_FORMATS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unsupported audio format: '{input_fmt or 'unknown'}'",
+        )
+
+    target_fmt = target_format.lower().lstrip(".")
+    if target_fmt not in {"mp3", "wav", "flac", "opus"}:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unsupported Beat Lab export format: '{target_fmt}'",
+        )
+
+    try:
+        params = json.loads(params_json) if params_json else {}
+        if not isinstance(params, dict):
+            params = {}
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid params_json: {exc}")
+
+    out_stem = (output_filename or "").strip()
+    if out_stem:
+        out_stem = out_stem.rpartition(".")[0] or out_stem
+    else:
+        out_stem = f"{stem or 'audio'}_beatlab"
+
+    out_name = f"{out_stem}.{target_fmt}"
+    job = job_store.create_job()
+    _pool.submit(
+        _run_beat_lab_export_job,
+        job.id,
+        raw,
+        input_fmt,
+        target_fmt,
+        params,
+        start_time,
+        end_time,
+        out_name,
+    )
+
+    return JSONResponse({"job_id": job.id}, status_code=202)
+
+
 @router.post(
     "/save-recording",
     summary="Convert a browser-recorded audio stream (WebM/WAV) into the chosen output format",
@@ -587,6 +1382,204 @@ async def audio_save_recording(
         raw,
         input_fmt,
         target_fmt,
+        out_name,
+    )
+
+    return JSONResponse({"job_id": job.id}, status_code=202)
+
+
+_BEAT_LAB_SESSIONS: dict[str, tuple[Path, Path]] = {}
+
+
+def _cleanup_old_beat_lab_sessions(max_keep: int = 3) -> None:
+    while len(_BEAT_LAB_SESSIONS) > max_keep:
+        old_sid = next(iter(_BEAT_LAB_SESSIONS))
+        old_dir, _ = _BEAT_LAB_SESSIONS.pop(old_sid)
+        cleanup_temp_files(old_dir)
+
+
+@router.delete(
+    "/beat-lab/session/{session_id}",
+    summary="Clean up a cached Beat Lab preview session",
+)
+async def audio_beat_lab_delete_session(session_id: str):
+    entry = _BEAT_LAB_SESSIONS.pop(session_id, None)
+    if entry:
+        cleanup_temp_files(entry[0])
+    return JSONResponse({"ok": True})
+
+
+@router.post(
+    "/beat-lab/preview",
+    summary="Render a short Beat Lab processed preview clip (<= 10s) to WAV",
+)
+async def audio_beat_lab_preview(
+    file:        Optional[UploadFile] = File(None),
+    session_id:  Optional[str]        = Form(None),
+    params_json: str                  = Form("{}"),
+    start_time:  float                = Form(0.0),
+    end_time:    Optional[float]      = Form(None),
+):
+    try:
+        params = json.loads(params_json) if params_json else {}
+        if not isinstance(params, dict):
+            params = {}
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid params_json: {exc}")
+
+    sid = (session_id or "").strip()
+    if sid and sid in _BEAT_LAB_SESSIONS:
+        _, input_path = _BEAT_LAB_SESSIONS[sid]
+        if not input_path.exists():
+            _BEAT_LAB_SESSIONS.pop(sid, None)
+            sid = ""
+
+    if not sid:
+        if file is None:
+            raise HTTPException(status_code=422, detail="Audio file or valid session_id is required.")
+        raw = await file.read()
+        original_name = file.filename or "audio.mp3"
+        _, _, ext = original_name.rpartition(".")
+        input_fmt = canonical_audio_format(ext) if ext else ""
+
+        if input_fmt not in SUPPORTED_AUDIO_FORMATS:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Unsupported audio format: '{input_fmt or 'unknown'}'",
+            )
+
+        runtime_root = get_audio_runtime_dir()
+        tmp_dir = Path(tempfile.mkdtemp(prefix="beatlab_prev_", dir=runtime_root))
+        input_path = tmp_dir / f"input.{input_fmt}"
+        input_path.write_bytes(raw)
+        sid = uuid.uuid4().hex
+        _BEAT_LAB_SESSIONS[sid] = (tmp_dir, input_path)
+        _cleanup_old_beat_lab_sessions(max_keep=3)
+
+    try:
+        preview_bytes = render_beat_lab_preview(
+            input_path,
+            params,
+            start_time=start_time,
+            end_time=end_time,
+        )
+        return Response(
+            content=preview_bytes,
+            media_type="audio/wav",
+            headers={
+                "Content-Disposition": 'inline; filename="beatlab_preview.wav"',
+                "X-BeatLab-Session": sid,
+            },
+        )
+    except Exception as exc:
+        _log.exception("Beat Lab preview failed")
+        raise HTTPException(status_code=500, detail=f"Beat Lab preview error: {exc}")
+
+
+def _run_beat_lab_export_job(
+    job_id: str,
+    raw: bytes,
+    input_suffix: str,
+    output_fmt: str,
+    params: dict,
+    start_time: float,
+    end_time: Optional[float],
+    output_filename: str,
+) -> None:
+    runtime_root = get_audio_runtime_dir()
+    tmp_dir      = Path(tempfile.mkdtemp(prefix="beatlab_", dir=runtime_root))
+    input_path   = tmp_dir / f"input.{input_suffix}"
+    output_path  = tmp_dir / output_filename
+
+    try:
+        input_path.write_bytes(raw)
+        job_store.set_progress(job_id, 5)
+
+        def _on_progress(pct: int) -> None:
+            job_store.set_progress(job_id, max(5, min(95, int(pct))))
+
+        export_beat_lab_audio(
+            input_path,
+            output_path,
+            output_fmt,
+            params,
+            start_time=start_time,
+            end_time=end_time,
+            progress_cb=_on_progress,
+        )
+
+        if not output_path.exists():
+            raise RuntimeError(
+                f"FFmpeg completed but output file was not created: {output_path.name}"
+            )
+
+        result_bytes = output_path.read_bytes()
+        media_type   = _MIME.get(output_fmt.lower(), "application/octet-stream")
+        job_store.set_done(job_id, result_bytes, output_filename, media_type)
+
+    except ValueError as exc:
+        job_store.set_error(job_id, str(exc))
+    except Exception as exc:
+        _log.exception("Beat Lab export job %s failed", job_id)
+        job_store.set_error(job_id, f"Beat Lab export error: {exc}")
+    finally:
+        cleanup_temp_files(tmp_dir)
+
+
+@router.post(
+    "/beat-lab/export",
+    summary="Export full or IN-OUT trimmed audio through Beat Lab FFmpeg filter chain",
+)
+async def audio_beat_lab_export(
+    file:            UploadFile      = File(...),
+    target_format:   str             = Form("mp3"),
+    params_json:     str             = Form("{}"),
+    start_time:      float           = Form(0.0),
+    end_time:        Optional[float] = Form(None),
+    output_filename: Optional[str]   = Form(None),
+):
+    raw = await file.read()
+
+    original_name = file.filename or "audio.mp3"
+    stem, _, ext  = original_name.rpartition(".")
+    input_fmt     = canonical_audio_format(ext) if ext else ""
+    if input_fmt not in SUPPORTED_AUDIO_FORMATS:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unsupported audio format: '{input_fmt or 'unknown'}'",
+        )
+
+    target_fmt = target_format.lower().lstrip(".")
+    if target_fmt not in {"mp3", "wav", "flac", "opus"}:
+        raise HTTPException(
+            status_code=422,
+            detail=f"Unsupported Beat Lab export format: '{target_fmt}'",
+        )
+
+    try:
+        params = json.loads(params_json) if params_json else {}
+        if not isinstance(params, dict):
+            params = {}
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid params_json: {exc}")
+
+    out_stem = (output_filename or "").strip()
+    if out_stem:
+        out_stem = out_stem.rpartition(".")[0] or out_stem
+    else:
+        out_stem = f"{stem or 'audio'}_beatlab"
+
+    out_name = f"{out_stem}.{target_fmt}"
+    job = job_store.create_job()
+    _pool.submit(
+        _run_beat_lab_export_job,
+        job.id,
+        raw,
+        input_fmt,
+        target_fmt,
+        params,
+        start_time,
+        end_time,
         out_name,
     )
 

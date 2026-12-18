@@ -404,3 +404,281 @@ def cleanup_temp_files(tmp_dir: Path) -> None:
             shutil.rmtree(tmp_dir, ignore_errors=True)
     except Exception:
         pass
+
+
+def _chain_atempo(factor: float) -> list[str]:
+    """Chain FFmpeg atempo filters so any speed factor stays within [0.5, 2.0] per stage."""
+    parts: list[str] = []
+    f = max(0.125, min(8.0, float(factor)))
+    while f > 2.0 + 1e-4:
+        parts.append("atempo=2.0")
+        f /= 2.0
+    while f < 0.5 - 1e-4:
+        parts.append("atempo=0.5")
+        f /= 0.5
+    if abs(f - 1.0) > 1e-3:
+        parts.append(f"atempo={f:.4f}")
+    return parts
+
+
+def build_beat_lab_filter(
+    params: dict,
+    sample_rate: int = 44100,
+    clip_duration: Optional[float] = None,
+) -> str:
+    """
+    Build a deterministic FFmpeg -af filter chain string from Beat Lab state.
+    Always appends alimiter when bass/sub-bass is boosted or limiter is enabled.
+    """
+    filters: list[str] = []
+    bypass = params.get("bypass") or {}
+
+    # 1. Time (Speed + Pitch)
+    if not bypass.get("time"):
+        speed = float(params.get("speed", 1.0))
+        pitch = float(params.get("pitch", 0.0))
+        speed = max(0.5, min(2.0, speed))
+        pitch = max(-12.0, min(12.0, pitch))
+        pitch_factor = 2.0 ** (pitch / 12.0)
+
+        if abs(pitch) > 1e-2:
+            filters.append(f"asetrate={int(sample_rate * pitch_factor)}")
+            filters.append(f"aresample={sample_rate}")
+
+        tempo_factor = speed / pitch_factor
+        if abs(tempo_factor - 1.0) > 1e-3:
+            filters.extend(_chain_atempo(tempo_factor))
+
+    # 2. EQ
+    bass_boosted = False
+    if not bypass.get("eq"):
+        sub_bass = float(params.get("subBass", 0.0))
+        bass     = float(params.get("bass", 0.0))
+        low_mid  = float(params.get("lowMid", 0.0))
+        mid      = float(params.get("mid", 0.0))
+        high_mid = float(params.get("highMid", 0.0))
+        treble   = float(params.get("treble", 0.0))
+
+        if sub_bass > 0.5 or bass > 0.5:
+            bass_boosted = True
+        if abs(sub_bass) > 0.05:
+            filters.append(f"equalizer=f=45:t=q:w=1.0:g={sub_bass:.1f}")
+        if abs(bass) > 0.05:
+            filters.append(f"bass=g={bass:.1f}:f=100:w=0.6")
+        if abs(low_mid) > 0.05:
+            filters.append(f"equalizer=f=300:t=q:w=1.2:g={low_mid:.1f}")
+        if abs(mid) > 0.05:
+            filters.append(f"equalizer=f=1000:t=q:w=1.2:g={mid:.1f}")
+        if abs(high_mid) > 0.05:
+            filters.append(f"equalizer=f=3500:t=q:w=1.2:g={high_mid:.1f}")
+        if abs(treble) > 0.05:
+            filters.append(f"treble=g={treble:.1f}:f=9000:w=0.6")
+
+    # 3. Reverb (aecho approximation)
+    if not bypass.get("reverb"):
+        wet     = max(0.0, min(100.0, float(params.get("reverbWet", 0.0))))
+        size    = max(0.0, min(100.0, float(params.get("reverbSize", 45.0))))
+        decay   = max(0.0, min(100.0, float(params.get("reverbDecay", 45.0))))
+        damping = max(0.0, min(100.0, float(params.get("reverbDamping", 30.0))))
+        if wet > 0.5:
+            scale = 0.45 + (size / 100.0) * 1.35
+            d1 = int(round(43 * scale))
+            d2 = int(round(89 * scale))
+            d3 = int(round(147 * scale))
+            damp_factor = 1.0 - (damping / 100.0) * 0.35
+            dec_base = (0.18 + (decay / 100.0) * 0.52) * damp_factor
+            c1 = max(0.05, min(0.85, dec_base))
+            c2 = max(0.04, min(0.80, dec_base * 0.78))
+            c3 = max(0.03, min(0.75, dec_base * 0.56))
+            in_g = max(0.45, 1.0 - (wet / 100.0) * 0.4)
+            out_g = 0.65 + (wet / 100.0) * 0.30
+            filters.append(
+                f"aecho={in_g:.2f}:{out_g:.2f}:{d1}|{d2}|{d3}:{c1:.2f}|{c2:.2f}|{c3:.2f}"
+            )
+
+    # 4. Space (Stereo width, 8D pan, Chorus)
+    if not bypass.get("space"):
+        width  = max(0.0, min(100.0, float(params.get("stereoWidth", 0.0))))
+        pan8d  = max(0.0, min(100.0, float(params.get("pan8d", 0.0))))
+        chorus = max(0.0, min(100.0, float(params.get("chorusDepth", 0.0))))
+        if width > 0.5:
+            m_val = 1.0 + (width / 100.0) * 1.8
+            filters.append(f"extrastereo=m={m_val:.2f}")
+        if pan8d > 0.5:
+            hz = 0.08 + (pan8d / 100.0) * 0.72
+            filters.append(f"apulsator=hz={hz:.2f}:amount=0.85")
+        if chorus > 0.5:
+            depth = 0.2 + (chorus / 100.0) * 1.8
+            filters.append(
+                f"chorus=0.5:0.9:50|60|40:0.4|0.32|0.3:0.25|0.4|0.3:{depth:.2f}|{depth*1.15:.2f}|{depth*0.65:.2f}"
+            )
+
+    # 5. Vibe (Lo-fi, Tremolo, Phaser, Flanger)
+    if not bypass.get("vibe"):
+        lofi    = max(0.0, min(100.0, float(params.get("lofi", 0.0))))
+        tremolo = max(0.0, min(100.0, float(params.get("tremolo", 0.0))))
+        phaser  = max(0.0, min(100.0, float(params.get("phaser", 0.0))))
+        flanger = max(0.0, min(100.0, float(params.get("flanger", 0.0))))
+        if lofi > 0.5:
+            hp = int(round(110 + lofi * 2.4))
+            lp = int(round(14000 - lofi * 100))
+            filters.append(f"highpass=f={hp}")
+            filters.append(f"lowpass=f={lp}")
+        if tremolo > 0.5:
+            freq = 2.5 + (tremolo / 100.0) * 8.5
+            dep  = 0.15 + (tremolo / 100.0) * 0.75
+            filters.append(f"tremolo=f={freq:.2f}:d={dep:.2f}")
+        if phaser > 0.5:
+            spd = 0.3 + (phaser / 100.0) * 1.5
+            filters.append(f"aphaser=in_gain=0.4:out_gain=0.74:delay=3.0:decay=0.4:speed={spd:.2f}:type=t")
+        if flanger > 0.5:
+            dep = 1.0 + (flanger / 100.0) * 8.0
+            spd = 0.2 + (flanger / 100.0) * 1.6
+            filters.append(f"flanger=delay=0:depth={dep:.2f}:regen=0:width=71:speed={spd:.2f}")
+
+    # 6. Output (Volume, Fade in/out, Limiter)
+    limiter_on = False
+    if not bypass.get("output"):
+        vol      = max(-18.0, min(12.0, float(params.get("volume", 0.0))))
+        fade_in  = max(0.0, min(10.0, float(params.get("fadeIn", 0.0))))
+        fade_out = max(0.0, min(10.0, float(params.get("fadeOut", 0.0))))
+        limiter_on = bool(params.get("limiter", True))
+        if abs(vol) > 0.05:
+            filters.append(f"volume={vol:.1f}dB")
+        if fade_in > 0.05:
+            filters.append(f"afade=t=in:st=0:d={fade_in:.2f}")
+        if fade_out > 0.05 and clip_duration and clip_duration > fade_out + 0.05:
+            st_out = max(0.0, clip_duration - fade_out)
+            filters.append(f"afade=t=out:st={st_out:.2f}:d={fade_out:.2f}")
+
+    if limiter_on or bass_boosted:
+        filters.append("alimiter=limit=0.95:attack=5:release=50")
+
+    return ",".join(filters)
+
+
+def _probe_audio_info(ffmpeg_bin: str, input_path: Path) -> tuple[int, float]:
+    """Extract (sample_rate, duration_seconds) from FFmpeg stderr without extra binaries."""
+    creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+    proc = subprocess.run(
+        [ffmpeg_bin, "-hide_banner", "-i", str(input_path)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        errors="replace",
+        creationflags=creationflags,
+    )
+    stderr = proc.stderr or ""
+    sr = 44100
+    sr_m = re.search(r"(\d{4,6})\s*Hz", stderr)
+    if sr_m:
+        sr = int(sr_m.group(1))
+    dur = 0.0
+    dur_m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", stderr)
+    if dur_m:
+        dur = _hms_to_seconds(dur_m.group(1), dur_m.group(2), dur_m.group(3))
+    return sr, dur
+
+
+def render_beat_lab_preview(
+    input_path: Path,
+    params: dict,
+    start_time: float = 0.0,
+    end_time: Optional[float] = None,
+) -> bytes:
+    """Render a short (<= 10s) Beat Lab preview clip to PCM WAV bytes."""
+    ffmpeg_bin = find_ffmpeg()
+    if not ffmpeg_bin:
+        raise RuntimeError(
+            "FFmpeg binary not found. Please install the Media Module from the Modules page."
+        )
+
+    sr, total_dur = _probe_audio_info(ffmpeg_bin, input_path)
+
+    s = max(0.0, float(start_time))
+    e = float(end_time) if end_time is not None and end_time > s else (total_dur or s + 10.0)
+    clip_dur = min(10.0, max(0.2, e - s))
+
+    af = build_beat_lab_filter(params, sample_rate=sr, clip_duration=clip_dur)
+    cmd = [
+        ffmpeg_bin,
+        "-v", "error",
+        "-ss", f"{s:.3f}",
+        "-i", str(input_path),
+        "-t", f"{clip_dur:.3f}",
+        "-vn",
+    ]
+    if af:
+        cmd.extend(["-af", af])
+    cmd.extend([
+        "-ac", "2",
+        "-ar", str(sr),
+        "-c:a", "pcm_s16le",
+        "-f", "wav",
+        "pipe:1",
+    ])
+
+    creationflags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+    proc = subprocess.run(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        creationflags=creationflags,
+    )
+    if proc.returncode != 0:
+        err = proc.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(f"FFmpeg Beat Lab preview failed: {err or proc.returncode}")
+    if not proc.stdout:
+        raise RuntimeError("FFmpeg Beat Lab preview returned no audio data")
+    return proc.stdout
+
+
+def export_beat_lab_audio(
+    input_path: Path,
+    output_path: Path,
+    output_fmt: str,
+    params: dict,
+    start_time: float = 0.0,
+    end_time: Optional[float] = None,
+    progress_cb: Optional[Callable[[int], None]] = None,
+) -> None:
+    """Export full or IN-OUT trimmed audio through Beat Lab's FFmpeg filter chain."""
+    ffmpeg_bin = find_ffmpeg()
+    if not ffmpeg_bin:
+        raise RuntimeError(
+            "FFmpeg binary not found. Please install the Media Module from the Modules page."
+        )
+
+    fmt = output_fmt.lower().lstrip(".")
+    codec_args = _TARGET_CODEC_ARGS.get(fmt)
+    if not codec_args:
+        raise ValueError(f"Unsupported audio format '{fmt}'")
+
+    sr, total_dur = _probe_audio_info(ffmpeg_bin, input_path)
+
+    s = max(0.0, float(start_time))
+    has_trim = end_time is not None and end_time > s and (total_dur <= 0 or (end_time - s) < total_dur - 0.05 or s > 0.05)
+    clip_dur = (float(end_time) - s) if (end_time is not None and end_time > s) else (total_dur or None)
+
+    speed = float(params.get("speed", 1.0)) if not (params.get("bypass") or {}).get("time") else 1.0
+    expected_out_dur = (clip_dur / max(0.5, speed)) if clip_dur else None
+
+    af = build_beat_lab_filter(params, sample_rate=sr, clip_duration=clip_dur)
+
+    cmd = [ffmpeg_bin, "-y", "-hide_banner", "-loglevel", "info"]
+    if has_trim and end_time is not None:
+        cmd.extend(["-ss", f"{s:.3f}", "-i", str(input_path), "-t", f"{(float(end_time) - s):.3f}"])
+    else:
+        cmd.extend(["-i", str(input_path)])
+
+    cmd.extend(["-vn"])
+    if af:
+        cmd.extend(["-af", af])
+    cmd.extend([*codec_args, str(output_path)])
+
+    _run_ffmpeg_with_progress(
+        cmd,
+        total_secs_override=expected_out_dur,
+        progress_cb=progress_cb,
+        error_prefix="FFmpeg Beat Lab export failed",
+    )
