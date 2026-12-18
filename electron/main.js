@@ -17,7 +17,7 @@
 
 'use strict';
 
-const { app, BrowserWindow, clipboard, ipcMain, desktopCapturer, dialog, nativeImage, net, Notification, shell, screen } = require('electron');
+const { app, BrowserWindow, clipboard, ipcMain, desktopCapturer, dialog, nativeImage, net, Notification, powerSaveBlocker, shell, screen } = require('electron');
 const path      = require('path');
 const fs        = require('fs');
 const os        = require('os');
@@ -2298,6 +2298,18 @@ function createWindow() {
   };
 
   mainWindow.once('ready-to-show', revealMainWindow);
+
+  mainWindow.on('minimize', () => {
+    if (typeof global._onMainMinimizeRecorder === 'function') {
+      global._onMainMinimizeRecorder();
+    }
+  });
+
+  mainWindow.on('restore', () => {
+    if (typeof global._onMainRestoreRecorder === 'function') {
+      global._onMainRestoreRecorder();
+    }
+  });
 
   mainWindow.webContents.once('did-finish-load', () => {
     revealMainWindow();
@@ -5643,6 +5655,186 @@ app.whenReady().then(async () => {
       return { ok: true, savedPath: destPath };
     } catch (err) {
       return { ok: false, error: err.message };
+    }
+  });
+
+  // ── Background Audio Recorder (Floating Widget + Lock-Screen Wake Lock) ─────
+  let floatingRecorderWindow = null;
+  let _recorderPowerSaveId = null;
+  let _recorderBgActive = false;
+
+  global._onMainMinimizeRecorder = () => {
+    console.log('[audio-recorder] mainWindow minimize, _recorderBgActive =', _recorderBgActive);
+    if (_recorderBgActive) {
+      _openFloatingRecorderWindow();
+    }
+  };
+
+  global._onMainRestoreRecorder = () => {
+    console.log('[audio-recorder] mainWindow restore');
+    _closeFloatingRecorderWindow();
+  };
+
+  function _releaseRecorderLocks() {
+    if (_recorderPowerSaveId !== null) {
+      try {
+        if (powerSaveBlocker.isStarted(_recorderPowerSaveId)) {
+          powerSaveBlocker.stop(_recorderPowerSaveId);
+        }
+      } catch (_) {}
+      _recorderPowerSaveId = null;
+    }
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      try { mainWindow.webContents.setBackgroundThrottling(true); } catch (_) {}
+    }
+  }
+
+  function _closeFloatingRecorderWindow() {
+    if (floatingRecorderWindow && !floatingRecorderWindow.isDestroyed()) {
+      floatingRecorderWindow.close();
+    }
+    floatingRecorderWindow = null;
+  }
+
+  function _openFloatingRecorderWindow() {
+    if (floatingRecorderWindow && !floatingRecorderWindow.isDestroyed()) {
+      floatingRecorderWindow.showInactive();
+      return;
+    }
+    const winW = 316;
+    const winH = 58;
+    let posX;
+    let posY;
+    try {
+      const area = screen.getPrimaryDisplay().workArea;
+      const margin = Math.round(Math.max(10, Math.min(20, area.width * 0.01)));
+      const topOffset = Math.round(Math.max(84, Math.min(260, area.height * 0.14)));
+      posX = area.x + area.width - winW - margin;
+      posY = area.y + topOffset;
+    } catch (_) {}
+
+    floatingRecorderWindow = new BrowserWindow({
+      x: posX,
+      y: posY,
+      width: winW,
+      height: winH,
+      resizable: false,
+      frame: false,
+      transparent: true,
+      backgroundColor: '#00000000',
+      alwaysOnTop: true,
+      skipTaskbar: true,
+      focusable: false,
+      hasShadow: false,
+      show: false,
+      icon: resolveAppIconPath(),
+      webPreferences: {
+        preload: path.join(__dirname, 'preload.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        backgroundThrottling: false,
+      },
+    });
+
+    const createdWin = floatingRecorderWindow;
+    createdWin.setAlwaysOnTop(true, 'screen-saver');
+    createdWin.loadFile(
+      path.join(__dirname, '..', 'frontend', 'audio-recorder-float.html')
+    );
+
+    createdWin.once('ready-to-show', () => {
+      if (!createdWin.isDestroyed()) {
+        createdWin.setAlwaysOnTop(true, 'screen-saver');
+        try { createdWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); } catch (_) {}
+        createdWin.showInactive();
+      }
+    });
+
+    createdWin.on('closed', () => {
+      if (floatingRecorderWindow === createdWin) {
+        floatingRecorderWindow = null;
+      }
+    });
+  }
+
+  ipcMain.handle('audio-recorder:set-bg-armed', (_event, armed) => {
+    _recorderBgActive = Boolean(armed);
+    console.log('[audio-recorder] set-bg-armed:', _recorderBgActive);
+    return { ok: true, armed: _recorderBgActive };
+  });
+
+  ipcMain.handle('audio-recorder:preview-widget', () => {
+    _openFloatingRecorderWindow();
+    return { ok: true };
+  });
+
+  ipcMain.handle('audio-recorder:enable-wake-lock', () => {
+    try {
+      if (_recorderPowerSaveId === null || !powerSaveBlocker.isStarted(_recorderPowerSaveId)) {
+        _recorderPowerSaveId = powerSaveBlocker.start('prevent-app-suspension');
+      }
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.setBackgroundThrottling(false);
+      }
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('audio-recorder:start-bg', () => {
+    try {
+      _recorderBgActive = true;
+      if (_recorderPowerSaveId === null || !powerSaveBlocker.isStarted(_recorderPowerSaveId)) {
+        _recorderPowerSaveId = powerSaveBlocker.start('prevent-app-suspension');
+      }
+      if (mainWindow && !mainWindow.isDestroyed()) {
+        mainWindow.webContents.setBackgroundThrottling(false);
+        if (mainWindow.isMinimized()) {
+          _openFloatingRecorderWindow();
+        }
+      }
+      return { ok: true };
+    } catch (err) {
+      return { ok: false, error: err.message };
+    }
+  });
+
+  ipcMain.handle('audio-recorder:stop-bg', (_event, { restore = true } = {}) => {
+    _recorderBgActive = false;
+    _releaseRecorderLocks();
+    _closeFloatingRecorderWindow();
+    if (restore && mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+    return { ok: true };
+  });
+
+  ipcMain.handle('audio-recorder:restore-app', () => {
+    _closeFloatingRecorderWindow();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
+    return { ok: true };
+  });
+
+  ipcMain.on('audio-recorder:sync-state', (_event, payload) => {
+    if (floatingRecorderWindow && !floatingRecorderWindow.isDestroyed()) {
+      floatingRecorderWindow.webContents.send('audio-recorder:state-update', payload);
+    }
+  });
+
+  ipcMain.on('audio-recorder:float-action', (_event, action) => {
+    if (action === 'hide') {
+      _closeFloatingRecorderWindow();
+      return;
+    }
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('audio-recorder:float-action', action);
     }
   });
 
