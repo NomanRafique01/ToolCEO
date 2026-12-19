@@ -15,6 +15,8 @@ const DIR_STORAGE_KEY = 'toolceo_downloader_dir';
 const VIDEO_CONTAINERS = ['mp4', 'mkv', 'webm'];
 const AUDIO_FORMATS = ['mp3', 'm4a', 'flac', 'wav', 'opus', 'aac', 'ogg'];
 const AUDIO_BITRATES = ['320', '256', '192', '128'];
+const QUALITY_PROBE_TIMEOUT_MS = 18000;
+const FORMAT_DISCOVERY_TIMEOUT_MS = 35000;
 const PROBE_LABELS = [
   'Searching your video…',
   'Connecting to source…',
@@ -43,6 +45,7 @@ function _cancelActiveProbe() {
 }
 
 function _qualityLabel(q) {
+  if (q === '4320') return '8K (4320p)';
   if (q === '2160') return '4K (2160p)';
   if (q === '1440') return '2K (1440p)';
   return `${q}p`;
@@ -52,6 +55,7 @@ function _normalizeGuestInfo(info) {
   const cleanTitle = (info?.title || 'video').replace(/[<>:"/\\|?*]+/g, '_').trim() || 'video';
   return {
     ...info,
+    stream_ready: info?.stream_ready !== false,
     default_filename: cleanTitle.slice(0, 120),
     duration_str: info?.duration
       ? `${Math.floor(info.duration / 60)}:${String(info.duration % 60).padStart(2, '0')}`
@@ -123,7 +127,7 @@ export function showDownloaderDoneCard(zone, filename, destinationDir, color, on
 
   const card = document.createElement('div');
   card.className = 'dlr-done-card';
-  card.style.setProperty('--dlr-color', color || '#A78BFA');
+  card.style.setProperty('--dlr-color', color || '#38BDF8');
   card.innerHTML = `
     <div class="dlr-done-icon" aria-hidden="true">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
@@ -164,21 +168,21 @@ export function showDownloaderDoneCard(zone, filename, destinationDir, color, on
   zone.appendChild(card);
 }
 
-export async function openDownloaderUI(zone, tool) {
+export function openDownloaderUI(zone, tool) {
   if (!zone || !tool) return;
   removeDownloaderPanel();
   resetZoneContent(zone);
 
-  const color = tool.color || '#A78BFA';
+  // A new downloader session must not inherit a quality selected for a
+  // previous video or mode.
+  _probedInfo = null;
+  _mode = 'video';
+  _selectedQuality = '';
+  _selectedBitrate = '320';
+  _selectedFormat = 'mp4';
+
+  const color = tool.color || '#38BDF8';
   zone.classList.add('drop-zone--downloader');
-
-  const dir = await _ensureDefaultDir();
-
-  // Bail out if user switched tool while awaiting default dir
-  if (getActiveTool()?.id !== tool.id) {
-    zone.classList.remove('drop-zone--downloader');
-    return;
-  }
 
   const stage = document.createElement('div');
   stage.className = 'dlr-stage';
@@ -197,7 +201,14 @@ export async function openDownloaderUI(zone, tool) {
           <div class="dlr-head-sub">YouTube, Instagram, TikTok, X &amp; 1,000+ websites</div>
         </div>
       </div>
-      <button type="button" class="dlr-reset-link-btn" id="dlr-clear-btn" style="display:none">New Link</button>
+      <div class="dlr-head-actions" id="dlr-head-actions" style="display:none">
+        <button type="button" class="dlr-reset-link-btn" id="dlr-clear-btn">New Link</button>
+        <button type="button" class="dlr-cross-btn" id="dlr-cross-btn" title="Clear and paste a new link" aria-label="Clear and paste a new link">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 6 6 18"/><path d="m6 6 12 12"/>
+          </svg>
+        </button>
+      </div>
     </div>
 
     <div class="dlr-url-row">
@@ -227,14 +238,27 @@ export async function openDownloaderUI(zone, tool) {
   stage.addEventListener('click', (e) => e.stopPropagation());
   zone.appendChild(stage);
 
-  const urlInput  = stage.querySelector('#dlr-url-input');
-  const pasteBtn  = stage.querySelector('#dlr-paste-btn');
-  const searchBtn = stage.querySelector('#dlr-search-btn');
-  const clearBtn  = stage.querySelector('#dlr-clear-btn');
-  const statusEl  = stage.querySelector('#dlr-status-msg');
-  const detailsEl = stage.querySelector('#dlr-details');
+  const urlInput    = stage.querySelector('#dlr-url-input');
+  const pasteBtn    = stage.querySelector('#dlr-paste-btn');
+  const searchBtn   = stage.querySelector('#dlr-search-btn');
+  const headActions = stage.querySelector('#dlr-head-actions');
+  const clearBtn    = stage.querySelector('#dlr-clear-btn');
+  const crossBtn    = stage.querySelector('#dlr-cross-btn');
+  const statusEl    = stage.querySelector('#dlr-status-msg');
+  const detailsEl   = stage.querySelector('#dlr-details');
 
-  let currentDir = dir;
+  let currentDir = _savedDir;
+  if (!currentDir) {
+    _ensureDefaultDir().then((resolved) => {
+      if (!resolved || getActiveTool()?.id !== tool.id || !stage.isConnected) return;
+      currentDir = resolved;
+      const dirEl = detailsEl.querySelector('#dlr-dir-text');
+      if (dirEl && dirEl.textContent === 'Downloads') {
+        dirEl.textContent = resolved;
+        dirEl.title = resolved;
+      }
+    });
+  }
 
   const setStatus = (msg) => {
     if (!msg) {
@@ -248,16 +272,28 @@ export async function openDownloaderUI(zone, tool) {
 
   const renderDetails = (info) => {
     _probedInfo = info;
-    clearBtn.style.display = '';
+    if (headActions) headActions.style.display = 'flex';
     detailsEl.style.display = '';
 
     const rawQualities = (info.video_qualities || []).filter((q) => q && q !== 'best');
-    const qualities = rawQualities.length ? rawQualities : ['720', '480', '360'];
+    // Only show heights actually returned by the source. While the inventory
+    // is loading, keep the quality control as a skeleton instead of inventing
+    // a 720p or "best" option.
+    const qualities = rawQualities;
     const isAudio = _mode === 'audio';
+    const qualityError = info.quality_error || '';
+    const isProbingControls = !qualityError && info.stream_ready === false && !qualities.length;
+    const cardReady = isAudio
+      ? (info.stream_ready !== false || Boolean(qualityError))
+      : (info.stream_ready !== false && qualities.length > 0);
+    const animateHierarchy = cardReady && !info._revealedOnce;
+    if (animateHierarchy) info._revealedOnce = true;
+    const revealCls = (delayMs) => (animateHierarchy ? ` dlr-reveal-item" style="--dlr-reveal-delay:${delayMs}ms` : '"');
 
-    if (!qualities.includes(_selectedQuality)) {
+    if (qualities.length && !qualities.includes(_selectedQuality)) {
       _selectedQuality = qualities[0];
     }
+    if (!qualities.length) _selectedQuality = '';
     const formatList = isAudio ? AUDIO_FORMATS : VIDEO_CONTAINERS;
     if (!formatList.includes(_selectedFormat)) {
       _selectedFormat = isAudio ? 'mp3' : 'mp4';
@@ -289,22 +325,42 @@ export async function openDownloaderUI(zone, tool) {
       </div>
 
       <div class="dlr-controls-grid">
-        <div class="dlr-field">
+        <div class="dlr-field${revealCls(0)}>
           <span class="dlr-field-label">Type</span>
-          <div class="dlr-mode-switch" role="tablist">
-            <button type="button" class="dlr-mode-btn${!isAudio ? ' is-active' : ''}" data-mode="video">Video</button>
-            <button type="button" class="dlr-mode-btn${isAudio ? ' is-active' : ''}" data-mode="audio">Audio</button>
-          </div>
+          ${isProbingControls
+            ? `<div class="dlr-skel-segmented" style="--dlr-skel-delay:0ms" aria-label="Loading media types">
+                <span class="dlr-skel-pill"></span>
+                <span class="dlr-skel-pill"></span>
+              </div>`
+            : `<div class="dlr-mode-switch" role="tablist">
+                <button type="button" class="dlr-mode-btn${!isAudio ? ' is-active' : ''}" data-mode="video">Video</button>
+                <button type="button" class="dlr-mode-btn${isAudio ? ' is-active' : ''}" data-mode="audio">Audio</button>
+              </div>`}
         </div>
 
-        <div class="dlr-field">
+        <div class="dlr-field${revealCls(85)}>
           <span class="dlr-field-label">${isAudio ? 'Audio Quality' : 'Video Quality'}</span>
-          ${_buildCustomDropdown('dlr-quality-dropdown', qualityOptions, isAudio ? _selectedBitrate : _selectedQuality)}
+          ${cardReady
+            ? _buildCustomDropdown('dlr-quality-dropdown', qualityOptions, isAudio ? _selectedBitrate : _selectedQuality)
+            : qualityError
+              ? `<div class="dlr-quality-error" role="status">
+                  <span>${escHtml(qualityError)}</span>
+                  <button type="button" class="dlr-quality-retry" id="dlr-quality-retry-btn">Retry</button>
+                </div>`
+              : `<div class="dlr-skel-select" style="--dlr-skel-delay:120ms" aria-label="Loading available qualities">
+                  <span class="dlr-skel-bar"></span>
+                  <span class="dlr-skel-chevron"></span>
+                </div>`}
         </div>
 
-        <div class="dlr-field">
+        <div class="dlr-field${revealCls(170)}>
           <span class="dlr-field-label">Format</span>
-          ${_buildCustomDropdown('dlr-format-dropdown', formatOptions, _selectedFormat)}
+          ${isProbingControls
+            ? `<div class="dlr-skel-select" style="--dlr-skel-delay:240ms" aria-label="Loading output formats">
+                <span class="dlr-skel-bar dlr-skel-bar--short"></span>
+                <span class="dlr-skel-chevron"></span>
+              </div>`
+            : _buildCustomDropdown('dlr-format-dropdown', formatOptions, _selectedFormat)}
         </div>
       </div>
 
@@ -323,11 +379,17 @@ export async function openDownloaderUI(zone, tool) {
           </div>
         </div>
 
-        <button type="button" class="dlr-download-btn" id="dlr-download-btn">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 3v13M7 11l5 5 5-5"/><path d="M5 20h14"/>
-          </svg>
-          <span>Download</span>
+        <button type="button" class="dlr-download-btn${cardReady ? (animateHierarchy ? ' dlr-reveal-item dlr-download-btn--ready' : '') : ' is-loading'}" id="dlr-download-btn"${cardReady ? (animateHierarchy ? ' style="--dlr-reveal-delay:255ms"' : '') : ' style="--dlr-skel-delay:360ms" disabled'}>
+          ${cardReady
+            ? `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 3v13M7 11l5 5 5-5"/><path d="M5 20h14"/>
+              </svg>
+              <span>Download</span>`
+            : `<span class="dlr-download-skel-ring" aria-hidden="true"></span>
+               <span class="dlr-download-skel-bars" aria-hidden="true">
+                 <span class="dlr-download-skel-label">Preparing</span>
+                 <span class="dlr-download-skel-dots"><i></i><i></i><i></i></span>
+               </span>`}
         </button>
       </div>
     `;
@@ -414,11 +476,17 @@ export async function openDownloaderUI(zone, tool) {
       }
     });
 
+    detailsEl.querySelector('#dlr-quality-retry-btn')?.addEventListener('click', () => {
+      const retryLink = urlInput.value.trim();
+      if (retryLink) runProbe(retryLink);
+    });
+
     detailsEl.querySelector('#dlr-download-btn')?.addEventListener('click', () => {
+      if (!cardReady) return;
       const nameIn = detailsEl.querySelector('#dlr-filename-input');
 
       const outFormat = _selectedFormat || (isAudio ? 'mp3' : 'mp4');
-      const quality   = !isAudio ? (_selectedQuality || qualities[0]) : '720';
+      const quality   = !isAudio ? (_selectedQuality || qualities[0] || '') : 'best';
       const bitrate   = isAudio ? (_selectedBitrate || '320') : '320';
       const filename  = (nameIn?.value || '').trim() || info.default_filename || 'download';
 
@@ -440,8 +508,81 @@ export async function openDownloaderUI(zone, tool) {
     });
   };
 
+  const refreshDetailsFromFullInfo = (info, previousDefaultFilename) => {
+    // If the fast metadata card has not rendered yet, completeProbe will use
+    // the enriched object directly and avoid a second render.
+    if (detailsEl.style.display === 'none') return;
+
+    const filenameInput = detailsEl.querySelector('#dlr-filename-input');
+    const currentFilename = filenameInput?.value || '';
+    const preserveFilename = currentFilename && currentFilename !== previousDefaultFilename;
+
+    renderDetails(info);
+    if (preserveFilename) {
+      const refreshedInput = detailsEl.querySelector('#dlr-filename-input');
+      if (refreshedInput) refreshedInput.value = currentFilename;
+    }
+  };
+
+  const fetchQualityInfo = async (link, guestInfo, probe) => {
+    const controller = new AbortController();
+    const abortFromProbe = () => controller.abort();
+    const timeout = setTimeout(() => controller.abort(), QUALITY_PROBE_TIMEOUT_MS);
+    probe.controller.signal.addEventListener('abort', abortFromProbe, { once: true });
+
+    try {
+      const res = await fetch(`${BACKEND}/api/custom/downloader/info`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          url: link,
+          cookies_file: guestInfo?.cookies_file || null,
+          po_token: guestInfo?.po_token || null,
+          visitor_data: guestInfo?.visitor_data || null,
+        }),
+        signal: controller.signal,
+      });
+      const json = await res.json().catch(() => null);
+      return res.ok ? json : null;
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timeout);
+      probe.controller.signal.removeEventListener('abort', abortFromProbe);
+    }
+  };
+
+  const mergeQualityInfo = (info, sourceInfo, previousDefaultFilename) => {
+    const qualities = [
+      ...(info.video_qualities || []),
+      ...(sourceInfo?.video_qualities || []),
+    ]
+      .filter((q) => q && q !== 'best')
+      .map((q) => String(q))
+      .filter((q, i, all) => all.indexOf(q) === i)
+      .sort((a, b) => Number(b) - Number(a));
+
+    if (!qualities.length) return false;
+
+    const shouldSelectHighest = !info.video_qualities?.length || !_selectedQuality;
+    info.video_qualities = qualities;
+    info.quality_error = '';
+    info.stream_ready = true;
+    if (shouldSelectHighest && _mode === 'video') _selectedQuality = qualities[0];
+    refreshDetailsFromFullInfo(info, previousDefaultFilename);
+    return true;
+  };
+
+  const showQualityError = (info, previousDefaultFilename) => {
+    if (info.video_qualities?.length) return;
+    info.stream_ready = false;
+    info.quality_error = 'Could not read the available video qualities.';
+    refreshDetailsFromFullInfo(info, previousDefaultFilename);
+  };
+
   const resetSearchBtn = () => {
-    searchBtn.disabled = false;
+    delete searchBtn.dataset.loading;
+    searchBtn.disabled = !urlInput.value.trim();
     searchBtn.innerHTML = `
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
         <circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>
@@ -491,6 +632,7 @@ export async function openDownloaderUI(zone, tool) {
     _activeProbe = probe;
 
     setStatus('');
+    searchBtn.dataset.loading = 'true';
     searchBtn.disabled = true;
     searchBtn.innerHTML = '<span class="dlr-spinner"></span><span>Detecting…</span>';
 
@@ -509,28 +651,72 @@ export async function openDownloaderUI(zone, tool) {
     try {
       const isYouTube = /(?:youtube\.com|youtu\.be)\//i.test(link);
       if (isYouTube && window.electronAPI?.guestExtractMetadata) {
-        // Render the lightweight oEmbed result immediately. In parallel, keep
-        // extracting signed streams so they are ready by the time Download is
-        // pressed; if not, the backend still has the URL fallback.
+        // Render the lightweight oEmbed result immediately while extracting
+        // signed streams in the background.
         const streamPromise = window.electronAPI.guestExtractMedia
           ? window.electronAPI.guestExtractMedia(link).catch(() => null)
           : null;
+        // Start the backend inventory in parallel. It may succeed before the
+        // guest player, and it must never make the UI wait a second time.
+        const earlyQualityPromise = fetchQualityInfo(link, null, probe);
         const fastGuest = await window.electronAPI.guestExtractMetadata(link);
         if (probe.cancelled) return;
         if (fastGuest?.ok) {
           const info = _normalizeGuestInfo(fastGuest);
           completeProbe(probe, info);
-          streamPromise?.then((fullGuest) => {
-            if (!fullGuest?.ok || probe.cancelled) return;
-            Object.assign(info, _normalizeGuestInfo(fullGuest));
+          earlyQualityPromise.then((qualityInfo) => {
+            if (probe.cancelled || !qualityInfo?.ok) return;
+            mergeQualityInfo(info, qualityInfo, info.default_filename);
+          });
+          const timedStreamPromise = Promise.race([
+            Promise.resolve(streamPromise || null),
+            new Promise((resolve) => setTimeout(() => resolve(null), FORMAT_DISCOVERY_TIMEOUT_MS)),
+          ]);
+          timedStreamPromise.then(async (fullGuest) => {
+            if (probe.cancelled) return;
+            const previousDefaultFilename = info.default_filename;
+            const existingQualities = Array.isArray(info.video_qualities) ? [...info.video_qualities] : [];
+
+            if (fullGuest?.ok) {
+              Object.assign(info, _normalizeGuestInfo(fullGuest));
+              info.video_qualities = existingQualities;
+              mergeQualityInfo(info, fullGuest, previousDefaultFilename);
+            }
+
+            // Prefer the already-running no-cookie probe. If guest extraction
+            // captured a token and the first probe was rejected, retry once
+            // with that token before showing a real error state.
+            let qualityInfo = await earlyQualityPromise;
+            if (!qualityInfo?.ok && fullGuest?.ok && (fullGuest.po_token || fullGuest.cookies_file)) {
+              qualityInfo = await fetchQualityInfo(link, fullGuest, probe);
+            }
+            if (probe.cancelled) return;
+            if (qualityInfo?.ok) mergeQualityInfo(info, qualityInfo, previousDefaultFilename);
+            if (!info.video_qualities?.length) showQualityError(info, previousDefaultFilename);
           });
           return;
         }
+        const finalizeGuestFallback = async (guest) => {
+          const normalized = _normalizeGuestInfo(guest);
+          if (!normalized.video_qualities?.length) {
+            const qualityInfo = await fetchQualityInfo(link, guest, probe);
+            if (probe.cancelled) return;
+            if (qualityInfo?.ok && qualityInfo.video_qualities?.length) {
+              normalized.video_qualities = qualityInfo.video_qualities;
+              normalized.stream_ready = true;
+            } else {
+              normalized.stream_ready = false;
+              normalized.quality_error = 'Could not read the available video qualities.';
+            }
+          }
+          completeProbe(probe, normalized);
+        };
+
         if (streamPromise) {
           const guest = await streamPromise;
           if (probe.cancelled) return;
           if (guest?.ok) {
-            completeProbe(probe, _normalizeGuestInfo(guest));
+            await finalizeGuestFallback(guest);
             return;
           }
         }
@@ -538,7 +724,19 @@ export async function openDownloaderUI(zone, tool) {
         const guest = await window.electronAPI.guestExtractMedia(link);
         if (probe.cancelled) return;
         if (guest?.ok) {
-          completeProbe(probe, _normalizeGuestInfo(guest));
+          const normalized = _normalizeGuestInfo(guest);
+          if (!normalized.video_qualities?.length) {
+            const qualityInfo = await fetchQualityInfo(link, guest, probe);
+            if (probe.cancelled) return;
+            if (qualityInfo?.ok && qualityInfo.video_qualities?.length) {
+              normalized.video_qualities = qualityInfo.video_qualities;
+              normalized.stream_ready = true;
+            } else {
+              normalized.stream_ready = false;
+              normalized.quality_error = 'Could not read the available video qualities.';
+            }
+          }
+          completeProbe(probe, normalized);
           return;
         }
       }
@@ -588,7 +786,8 @@ export async function openDownloaderUI(zone, tool) {
         return;
       }
       urlInput.value = text;
-      runProbe(text);
+      resetSearchBtn();
+      urlInput.focus();
     } catch {
       setStatus('Clipboard access denied. Press Ctrl+V inside the link box.');
       urlInput.focus();
@@ -606,25 +805,42 @@ export async function openDownloaderUI(zone, tool) {
 
   urlInput.addEventListener('paste', () => {
     setTimeout(() => {
-      if (urlInput.value.trim()) runProbe();
+      if (urlInput.value.trim()) {
+        resetSearchBtn();
+      }
     }, 30);
   });
 
-  clearBtn.addEventListener('click', () => {
+  urlInput.addEventListener('input', () => {
+    if (!searchBtn.dataset.loading) resetSearchBtn();
+    if (!urlInput.value.trim()) setStatus('');
+  });
+
+  const resetToNewLink = () => {
+    _cancelActiveProbe();
     _probedInfo = null;
+    _mode = 'video';
+    _selectedQuality = '';
+    _selectedBitrate = '320';
+    _selectedFormat = 'mp4';
     urlInput.value = '';
     detailsEl.style.display = 'none';
     detailsEl.innerHTML = '';
-    clearBtn.style.display = 'none';
+    if (headActions) headActions.style.display = 'none';
     setStatus('');
+    resetSearchBtn();
     urlInput.focus();
-  });
+  };
 
+  clearBtn?.addEventListener('click', resetToNewLink);
+  crossBtn?.addEventListener('click', resetToNewLink);
+
+  resetSearchBtn();
   setTimeout(() => urlInput.focus(), 40);
 }
 
 async function _startMediaDownload({ url, mode, quality, format, bitrate, outputDir, filename, cookiesFile, poToken, visitorData, directStreams, tool, zone }) {
-  const color = tool.color || '#A78BFA';
+  const color = tool.color || '#38BDF8';
   const earlyFilename = `${filename}.${format}`;
 
   removeDownloaderPanel();
