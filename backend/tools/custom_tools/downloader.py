@@ -478,7 +478,7 @@ def _run_download_job(
 
     try:
         job_store.set_job_metadata(job_id, phase="starting", speed_bps=0.0)
-        job_store.set_progress(job_id, 5)
+        job_store.set_progress(job_id, 0)
         output_dir.mkdir(parents=True, exist_ok=True)
         out_tmpl = str(tmp_dir / "media.%(ext)s")
 
@@ -503,7 +503,7 @@ def _run_download_job(
 
         strat_idx = 0
         last_err_line = ""
-        last_pct = 5
+        last_pct = 0
         succeeded = False
 
         while strat_idx < len(strategies):
@@ -581,7 +581,7 @@ def _run_download_job(
                         )
                         try:
                             pct = int(float(pct_str))
-                            mapped = max(last_pct, min(92, 5 + int(pct * 0.87)))
+                            mapped = max(last_pct, min(92, int(pct * 0.92)))
                             if mapped > last_pct:
                                 last_pct = mapped
                                 job_store.set_progress(job_id, mapped)
@@ -601,7 +601,7 @@ def _run_download_job(
                                 speed_bps=spd_b,
                                 phase="downloading",
                             )
-                            mapped = max(last_pct, min(92, 5 + int(pct_val * 0.87)))
+                            mapped = max(last_pct, min(92, int(pct_val * 0.92)))
                             if mapped > last_pct:
                                 last_pct = mapped
                                 job_store.set_progress(job_id, mapped)
@@ -610,7 +610,7 @@ def _run_download_job(
                             if sm:
                                 try:
                                     pct = int(float(sm.group(1)))
-                                    mapped = max(last_pct, min(92, 5 + int(pct * 0.87)))
+                                    mapped = max(last_pct, min(92, int(pct * 0.92)))
                                     if mapped > last_pct:
                                         last_pct = mapped
                                         job_store.set_progress(job_id, mapped)
@@ -772,8 +772,9 @@ def _download_direct_url(
                         speed_bps=spd_b,
                         phase="downloading",
                     )
-                    mapped = pct_start + int((pct_val / 100.0) * (pct_end - pct_start))
-                    job_store.set_progress(job_id, min(pct_end, mapped))
+                    if dl_b > 0 or pct_val > 0:
+                        mapped = pct_start + int((pct_val / 100.0) * (pct_end - pct_start))
+                        job_store.set_progress(job_id, min(pct_end, mapped))
         proc.wait()
         stop_watch.set()
         watcher.join(timeout=1)
@@ -845,7 +846,7 @@ def _run_direct_streams_job(
     tmp_dir = Path(tempfile.mkdtemp(prefix="toolceo_dl_"))
 
     try:
-        job_store.set_progress(job_id, 5)
+        job_store.set_progress(job_id, 0)
         output_dir.mkdir(parents=True, exist_ok=True)
         v_list = direct_streams.get("video") or []
         a_list = direct_streams.get("audio") or []
@@ -1043,7 +1044,7 @@ def _run_sabr_bridge_job(
     tmp_dir = Path(tempfile.mkdtemp(prefix="toolceo_sabr_"))
     try:
         job_store.set_job_metadata(job_id, phase="starting", speed_bps=0.0)
-        job_store.set_progress(job_id, 5)
+        job_store.set_progress(job_id, 0)
         output_dir.mkdir(parents=True, exist_ok=True)
 
         raw_video = tmp_dir / "video_raw.bin"
@@ -1105,7 +1106,7 @@ def _run_sabr_bridge_job(
 
             done_msg = None
             err_msg = None
-            last_pct = 5
+            last_pct = 0
             try:
                 for raw_line in resp:
                     if job_store.is_cancelled(job_id) or job_store.is_paused(job_id):
@@ -1130,7 +1131,7 @@ def _run_sabr_bridge_job(
                             speed_bps=spd_b,
                             phase="downloading" if dl_b > 0 else "starting",
                         )
-                        mapped = max(last_pct, min(88, 5 + int(pct_val * 0.83)))
+                        mapped = max(last_pct, min(88, int(pct_val * 0.88)))
                         if mapped > last_pct:
                             last_pct = mapped
                             job_store.set_progress(job_id, mapped)
