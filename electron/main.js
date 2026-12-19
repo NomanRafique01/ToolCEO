@@ -4641,7 +4641,10 @@ app.whenReady().then(async () => {
       duration: 0,
       uploader: oembed?.author_name || '',
       extractor: 'YouTube',
-      video_qualities: ['720', '480', '360'],
+      // Metadata is not a format inventory. Keep the quality control in its
+      // skeleton state until the player or yt-dlp returns real formats.
+      stream_ready: false,
+      video_qualities: [],
       audio_formats: ['mp3', 'm4a', 'flac', 'wav', 'opus', 'aac', 'ogg'],
     };
   });
@@ -4670,6 +4673,7 @@ app.whenReady().then(async () => {
     } catch (_) {}
 
     const ITAG_HEIGHT = {
+      272: 4320, 571: 4320,
       313: 2160, 315: 2160, 401: 2160, 337: 2160,
       271: 1440, 308: 1440, 400: 1440, 336: 1440,
       137: 1080, 248: 1080, 299: 1080, 303: 1080, 399: 1080, 335: 1080,
@@ -4743,21 +4747,32 @@ app.whenReady().then(async () => {
       const readPlayerData = () => win.webContents.executeJavaScript(`
         (() => {
           const mp = document.getElementById('movie_player');
-          const pr = (mp && typeof mp.getPlayerResponse === 'function' ? mp.getPlayerResponse() : null)
-                  || window.ytInitialPlayerResponse;
+          let pr = (mp && typeof mp.getPlayerResponse === 'function' ? mp.getPlayerResponse() : null)
+                || window.ytInitialPlayerResponse
+                || (window.ytplayer && window.ytplayer.config && window.ytplayer.config.args && window.ytplayer.config.args.raw_player_response);
+          if (!pr && window.ytcfg && typeof window.ytcfg.get === 'function') {
+            try {
+              const raw = window.ytcfg.get('PLAYER_VARS')?.embedded_player_response;
+              if (typeof raw === 'string') pr = JSON.parse(raw);
+            } catch (_) {}
+          }
           if (!pr || !pr.videoDetails) return null;
           const sd = pr.streamingData || {};
           const thumbs = (pr.videoDetails.thumbnail && pr.videoDetails.thumbnail.thumbnails) || [];
           const bestThumb = thumbs.length ? thumbs[thumbs.length - 1].url : '';
-          const mapFmt = (f) => ({
-            itag: f.itag || 0,
-            mimeType: f.mimeType || '',
-            height: f.height || 0,
-            bitrate: f.bitrate || 0,
-            url: f.url || '',
-            hasAudio: Boolean(f.audioQuality || f.audioSampleRate),
-            hasVideo: Boolean(f.height || (f.mimeType || '').startsWith('video/')),
-          });
+          const mapFmt = (f) => {
+            const height = Number(f.height || 0) || Number(String(f.qualityLabel || '').match(/\\d{3,4}/)?.[0] || 0);
+            const mimeType = f.mimeType || '';
+            return {
+              itag: f.itag || 0,
+              mimeType,
+              height,
+              bitrate: f.bitrate || 0,
+              url: f.url || '',
+              hasAudio: Boolean(f.audioQuality || f.audioSampleRate),
+              hasVideo: Boolean(height || mimeType.startsWith('video/')),
+            };
+          };
           return {
             title: pr.videoDetails.title || 'YouTube Video',
             duration: Number(pr.videoDetails.lengthSeconds || 0),
@@ -4771,14 +4786,50 @@ app.whenReady().then(async () => {
         })()
       `).catch(() => null);
 
+      const mergePlayerData = (current, next) => {
+        if (!next) return current;
+        if (!current) return next;
+        const byItag = new Map();
+        for (const format of [...(current.formats || []), ...(next.formats || [])]) {
+          if (format?.itag) byItag.set(Number(format.itag), format);
+        }
+        return {
+          ...current,
+          ...next,
+          formats: [...byItag.values()],
+        };
+      };
+
+      const loadUrlFast = (target, timeoutMs = 9000) => new Promise((resolve) => {
+        let settled = false;
+        const finish = () => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          win.webContents.removeListener('dom-ready', finish);
+          win.webContents.removeListener('did-fail-load', finish);
+          resolve();
+        };
+        const timer = setTimeout(finish, timeoutMs);
+        win.webContents.once('dom-ready', finish);
+        win.webContents.once('did-fail-load', finish);
+        win.loadURL(target, { userAgent: chromeUA }).catch(finish);
+      });
+
       // Fast path: load lightweight embed player first (~1-2s, no comments/sidebar/Polymer)
-      await win.loadURL(`https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1&hl=en`, { userAgent: chromeUA });
+      await loadUrlFast(`https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1&hl=en`, 7000);
 
       let playerData = null;
       let qualityNudged = false;
-      const embedDeadline = Date.now() + 5500;
+      let lastPlayerRead = 0;
+      const embedStart = Date.now();
+      const embedDeadline = embedStart + 5000;
       while (Date.now() < embedDeadline) {
-        if (!playerData) playerData = await readPlayerData();
+        if (!playerData || Date.now() - lastPlayerRead >= 300) {
+          const freshPlayerData = await readPlayerData();
+          playerData = mergePlayerData(playerData, freshPlayerData);
+          lastPlayerRead = Date.now();
+        }
         if (playerData && !qualityNudged) {
           qualityNudged = true;
           await win.webContents.executeJavaScript(`
@@ -4786,29 +4837,62 @@ app.whenReady().then(async () => {
               const mp = document.getElementById('movie_player');
               if (mp && typeof mp.setPlaybackQualityRange === 'function') {
                 mp.setPlaybackQualityRange('hd1080', 'highres');
-              } else if (mp && typeof mp.setPlaybackQuality === 'function') {
+              }
+              if (mp && typeof mp.setPlaybackQuality === 'function') {
                 mp.setPlaybackQuality('hd1080');
               }
+              if (mp && typeof mp.playVideo === 'function') mp.playVideo();
             })()
           `).catch(() => {});
         }
         const hasVid = [...capturedStreams.values()].some((s) => s.isVideo);
         const hasAud = [...capturedStreams.values()].some((s) => s.isAudio);
-        if (playerData && hasVid && hasAud && capturedPot) break;
+        const hasEmbedFormats = (playerData?.formats || []).some((f) => f.hasVideo);
+        if (hasEmbedFormats && hasVid && hasAud && capturedPot) break;
+        if (!hasEmbedFormats && capturedStreams.size === 0 && Date.now() - embedStart >= 2200) break;
         await new Promise((r) => setTimeout(r, 140));
       }
 
-      // Fallback to watch page only if embed was disabled by uploader or yielded no streams
-      if (capturedStreams.size === 0 && !capturedPot) {
-        await win.loadURL(`https://www.youtube.com/watch?v=${videoId}&hl=en`, { userAgent: chromeUA }).catch(() => {});
-        const watchDeadline = Date.now() + 6000;
+      const embedMaxHeight = Math.max(
+        0,
+        ...(playerData?.formats || [])
+          .filter((f) => f.hasVideo)
+          .map((f) => f.height || ITAG_HEIGHT[f.itag] || 0)
+      );
+
+      // The embed client can expose only 720p even when the video has higher
+      // tiers, or fail for videos with embedding disabled. Reload the watch
+      // page in that case and merge its formats with any already-captured data.
+      if ((capturedStreams.size === 0 && !capturedPot) || embedMaxHeight <= 720) {
+        const embedPlayerData = playerData;
+        let watchPlayerData = null;
+        let watchNudged = false;
+        await loadUrlFast(`https://www.youtube.com/watch?v=${videoId}&hl=en`, 10000);
+        const watchStart = Date.now();
+        const watchDeadline = watchStart + 6000;
         while (Date.now() < watchDeadline) {
-          if (!playerData) playerData = await readPlayerData();
+          const freshPlayerData = await readPlayerData();
+          watchPlayerData = mergePlayerData(watchPlayerData, freshPlayerData);
+          if (watchPlayerData && !watchNudged) {
+            watchNudged = true;
+            await win.webContents.executeJavaScript(`
+              (() => {
+                const mp = document.getElementById('movie_player');
+                if (mp && typeof mp.setPlaybackQualityRange === 'function') {
+                  mp.setPlaybackQualityRange('hd1080', 'highres');
+                }
+                if (mp && typeof mp.playVideo === 'function') mp.playVideo();
+              })()
+            `).catch(() => {});
+          }
           const hasVid = [...capturedStreams.values()].some((s) => s.isVideo);
           const hasAud = [...capturedStreams.values()].some((s) => s.isAudio);
-          if (playerData && (capturedPot || (hasVid && hasAud))) break;
+          const hasWatchFormats = (watchPlayerData?.formats || []).some((f) => f.hasVideo);
+          if (hasWatchFormats && hasVid && hasAud && capturedPot) break;
+          if (hasWatchFormats && (capturedPot || (hasVid && hasAud)) && Date.now() - watchStart >= 1800) break;
           await new Promise((r) => setTimeout(r, 150));
         }
+        playerData = mergePlayerData(embedPlayerData, watchPlayerData);
       }
 
       if (!playerData) {
@@ -4876,29 +4960,32 @@ app.whenReady().then(async () => {
         }
       }
 
-      if (videoStreams.length === 0 && audioStreams.length === 0) {
-        return { ok: false, error: 'No playable streams found for this video.' };
-      }
-
-      const tiers = [2160, 1440, 1080, 720, 480, 360];
-      const foundTiers = new Set();
-      const addHeightTier = (h) => {
-        if (!h || h <= 0) return;
-        for (const t of tiers) {
-          if (h >= t * 0.9) {
-            foundTiers.add(t);
-            break;
-          }
-        }
+      // YouTube can expose more than the familiar 360/480/720/1080 ladder.
+      // Preserve every actual height returned by the player, including 240p,
+      // 4320p, and codec-specific/source-specific heights.
+      const foundHeights = new Set();
+      const addHeight = (h) => {
+        const height = Math.round(Number(h) || 0);
+        if (height > 0) foundHeights.add(height);
       };
       for (const f of playerData.formats || []) {
-        if (f.hasVideo) addHeightTier(f.height || ITAG_HEIGHT[f.itag] || 0);
+        if (f.hasVideo) addHeight(f.height || ITAG_HEIGHT[f.itag] || 0);
       }
       for (const v of videoStreams) {
-        addHeightTier(v.height);
+        addHeight(v.height);
       }
-      const availableQualities = tiers.filter((t) => foundTiers.has(t)).map(String);
+      const availableQualities = [...foundHeights].sort((a, b) => b - a).map(String);
       const cookiesFile = await _exportGuestCookiesFile().catch(() => null);
+
+      if (
+        videoStreams.length === 0 &&
+        audioStreams.length === 0 &&
+        availableQualities.length === 0 &&
+        !capturedPot &&
+        !cookiesFile
+      ) {
+        return { ok: false, error: 'No playable streams found for this video.' };
+      }
 
       return {
         ok: true,
@@ -4908,7 +4995,7 @@ app.whenReady().then(async () => {
         duration: playerData.duration,
         uploader: playerData.uploader,
         extractor: 'YouTube',
-        video_qualities: availableQualities.length ? availableQualities : ['360'],
+        video_qualities: availableQualities,
         audio_formats: ['mp3', 'm4a', 'flac', 'wav', 'opus', 'aac', 'ogg'],
         po_token: capturedPot || '',
         visitor_data: capturedVisitorData || '',
