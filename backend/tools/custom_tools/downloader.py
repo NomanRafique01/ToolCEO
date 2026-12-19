@@ -1217,7 +1217,8 @@ def _run_sabr_bridge_job(
 @router.post("/start", summary="Start background video/audio download")
 async def start_download(req: StartDownloadRequest):
     is_youtube = bool(re.search(r"(?:youtube\.com|youtu\.be)/", req.url or "", re.IGNORECASE))
-    if not find_ytdlp() and not req.direct_streams and not (is_youtube and req.sabr_bridge_url):
+    ytdlp = find_ytdlp()
+    if not ytdlp and not req.direct_streams and not (is_youtube and req.sabr_bridge_url):
         raise HTTPException(
             status_code=503,
             detail="Downloader Module is not installed. Please install it from Modules.",
@@ -1236,7 +1237,10 @@ async def start_download(req: StartDownloadRequest):
 
     job = job_store.create_job()
     job_store.set_job_metadata(job.id, destination_dir=str(dest_dir))
-    if is_youtube and req.sabr_bridge_url and not cookies_file:
+    # Prefer the installed yt-dlp engine for YouTube. It already handles the
+    # current player clients, retries, fragments, cookies, and ffmpeg muxing.
+    # SABR remains a fallback for environments where yt-dlp is unavailable.
+    if is_youtube and req.sabr_bridge_url and not cookies_file and not ytdlp:
         job_executor.submit(
             _run_sabr_bridge_job,
             job.id,
@@ -1254,7 +1258,7 @@ async def start_download(req: StartDownloadRequest):
             req.visitor_data,
             req.direct_streams,
         )
-    elif find_ytdlp():
+    elif ytdlp:
         job_executor.submit(
             _run_download_job,
             job.id,
