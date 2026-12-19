@@ -393,7 +393,7 @@ def _build_ytdlp_cmd(
     if aria2:
         cmd.extend([
             "--downloader", aria2,
-            "--downloader-args", "aria2c:-x 8 -s 8 -k 1M --summary-interval=1 --console-log-level=notice",
+            "--downloader-args", "aria2c:-x 16 -s 16 -k 1M --summary-interval=1 --console-log-level=notice",
         ])
 
     if cookies_file:

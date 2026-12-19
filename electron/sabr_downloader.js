@@ -466,6 +466,147 @@ async function _pipeReadableToFile(stream, destPath, onBytes) {
   }
 }
 
+const ANDROID_VR_UA =
+  'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip';
+
+async function _fetchAndroidVrPlayer(videoId, signal) {
+  const res = await fetch('https://www.youtube.com/youtubei/v1/player', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'User-Agent': ANDROID_VR_UA,
+    },
+    body: JSON.stringify({
+      videoId,
+      context: {
+        client: {
+          clientName: 'ANDROID_VR',
+          clientVersion: '1.60.19',
+          androidSdkVersion: 32,
+          hl: 'en',
+          gl: 'US',
+        },
+      },
+    }),
+    signal,
+  });
+  if (!res.ok) return null;
+  const data = await res.json().catch(() => null);
+  if (!data || data.playabilityStatus?.status !== 'OK') return null;
+  return data;
+}
+
+async function _fetchDirectAndroidVrFormats(videoId, signal) {
+  const data = await _fetchAndroidVrPlayer(videoId, signal);
+  if (!data) return null;
+  const formats = (data.streamingData?.adaptiveFormats || []).filter((f) => Boolean(f?.url));
+  return formats.length ? formats : null;
+}
+
+async function extractYouTubeFastInfo(rawUrl) {
+  const videoId = extractYouTubeVideoId(rawUrl);
+  if (!videoId) return { ok: false, error: 'Unsupported URL for YouTube extraction.' };
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const data = await _fetchAndroidVrPlayer(videoId, ctrl.signal);
+    if (!data) return { ok: false, error: 'Could not load video info.' };
+    const formats = data.streamingData?.adaptiveFormats || [];
+    const heights = new Set();
+    for (const f of formats) {
+      const h = Math.round(Number(f?.height || 0));
+      if (h > 0 && String(f?.mimeType || '').startsWith('video/')) heights.add(h);
+    }
+    const video_qualities = [...heights].sort((a, b) => b - a).map(String);
+    if (!video_qualities.length) return { ok: false, error: 'No video qualities found.' };
+
+    const vd = data.videoDetails || {};
+    const thumbs = vd.thumbnail?.thumbnails || [];
+    return {
+      ok: true,
+      url: String(rawUrl),
+      videoId,
+      title: vd.title || 'YouTube Video',
+      duration: Number(vd.lengthSeconds || 0),
+      uploader: vd.author || '',
+      thumbnail: thumbs.length ? thumbs[thumbs.length - 1].url : `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
+      extractor: 'YouTube',
+      video_qualities,
+      audio_formats: ['mp3', 'm4a', 'flac', 'wav', 'opus', 'aac', 'ogg'],
+    };
+  } catch (err) {
+    return { ok: false, error: err?.message || 'Fast info extraction failed.' };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function _downloadUrlParallel(url, destPath, contentLength, { concurrency = 8, chunkSize = 4 * 1024 * 1024, onBytes, signal } = {}) {
+  const totalSize = Number(contentLength || 0);
+  if (!totalSize || totalSize <= 0) {
+    const res = await fetch(url, { headers: { 'User-Agent': ANDROID_VR_UA }, signal });
+    if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+    return _pipeReadableToFile(res.body, destPath, onBytes);
+  }
+
+  const chunks = [];
+  for (let start = 0; start < totalSize; start += chunkSize) {
+    chunks.push({ start, end: Math.min(totalSize - 1, start + chunkSize - 1) });
+  }
+
+  const fh = await fs.promises.open(destPath, 'w');
+  let nextIdx = 0;
+  try {
+    await fh.truncate(totalSize);
+    const workerCount = Math.min(concurrency, chunks.length);
+    const workers = Array.from({ length: workerCount }, async () => {
+      while (true) {
+        if (signal?.aborted) throw new Error('Aborted');
+        const idx = nextIdx++;
+        if (idx >= chunks.length) return;
+        const { start, end } = chunks[idx];
+        let written = 0;
+        const expected = end - start + 1;
+
+        for (let attempt = 0; attempt < 5; attempt++) {
+          if (signal?.aborted) throw new Error('Aborted');
+          try {
+            const rangeStart = start + written;
+            const res = await fetch(url, {
+              headers: {
+                'User-Agent': ANDROID_VR_UA,
+                Range: `bytes=${rangeStart}-${end}`,
+              },
+              signal,
+            });
+            if (!res.ok || !res.body) throw new Error(`HTTP ${res.status}`);
+            const reader = res.body.getReader();
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              if (!value || !value.byteLength) continue;
+              const buf = Buffer.from(value.buffer, value.byteOffset, value.byteLength);
+              await fh.write(buf, 0, buf.length, start + written);
+              written += buf.length;
+              onBytes(buf.length);
+            }
+            if (written >= expected) break;
+            throw new Error(`Incomplete range (${written}/${expected})`);
+          } catch (err) {
+            if (signal?.aborted || attempt === 4) throw err;
+            await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+          }
+        }
+      }
+    });
+    await Promise.all(workers);
+    return totalSize;
+  } finally {
+    await fh.close().catch(() => {});
+  }
+}
+
 async function _handleSabrDownload(req, res) {
   const chunks = [];
   for await (const chunk of req) chunks.push(chunk);
@@ -498,10 +639,12 @@ async function _handleSabrDownload(req, res) {
   let sabr = null;
   let aborted = false;
   let progressTimer = null;
+  const abortCtrl = new AbortController();
 
-  req.on('close', () => {
+  res.on('close', () => {
     if (!res.writableEnded) {
       aborted = true;
+      abortCtrl.abort();
       if (progressTimer) clearInterval(progressTimer);
       if (sabr) {
         try { sabr.abort(); } catch (_) {}
@@ -511,6 +654,86 @@ async function _handleSabrDownload(req, res) {
 
   try {
     sendLine({ type: 'phase', phase: 'starting' });
+
+    // Fast path: direct multi-connection parallel HTTP range download via ANDROID_VR
+    const videoId = extractYouTubeVideoId(url);
+    if (videoId) {
+      try {
+        const directFormats = await _fetchDirectAndroidVrFormats(videoId, abortCtrl.signal);
+        if (aborted) return;
+        if (directFormats) {
+          const dAudio = _pickAudioFormat(directFormats, format, mode);
+          const dVideo = mode === 'video' ? _pickVideoFormat(directFormats, quality, format) : undefined;
+          const hasAll = Boolean(dAudio?.url) && (mode !== 'video' || Boolean(dVideo?.url));
+          if (hasAll) {
+            const expectedVideoBytes = mode === 'video' ? Number(dVideo?.contentLength || 0) : 0;
+            const expectedAudioBytes = Number(dAudio?.contentLength || 0);
+            const totalExpected = expectedVideoBytes + expectedAudioBytes;
+            let downloadedBytes = 0;
+            let lastBytes = 0;
+            let lastTick = Date.now();
+
+            progressTimer = setInterval(() => {
+              if (aborted) return;
+              const now = Date.now();
+              const dt = Math.max(0.1, (now - lastTick) / 1000);
+              const speedBps = (downloadedBytes - lastBytes) / dt;
+              lastBytes = downloadedBytes;
+              lastTick = now;
+              const pct = totalExpected > 0 ? Math.min(99, Math.round((downloadedBytes / totalExpected) * 100)) : 10;
+              sendLine({
+                type: 'progress',
+                downloaded_bytes: downloadedBytes,
+                total_bytes: totalExpected,
+                speed_bps: Math.max(0, speedBps),
+                pct,
+              });
+            }, 250);
+
+            try {
+              const dlTasks = [
+                _downloadUrlParallel(dAudio.url, audio_path, expectedAudioBytes, {
+                  concurrency: 4,
+                  onBytes: (n) => { downloadedBytes += n; },
+                  signal: abortCtrl.signal,
+                }),
+              ];
+              if (mode === 'video' && dVideo) {
+                dlTasks.push(
+                  _downloadUrlParallel(dVideo.url, video_path, expectedVideoBytes, {
+                    concurrency: 8,
+                    onBytes: (n) => { downloadedBytes += n; },
+                    signal: abortCtrl.signal,
+                  })
+                );
+              }
+              await Promise.all(dlTasks);
+            } finally {
+              if (progressTimer) {
+                clearInterval(progressTimer);
+                progressTimer = null;
+              }
+            }
+
+            if (aborted) return;
+            sendLine({
+              type: 'done',
+              downloaded_bytes: downloadedBytes,
+              total_bytes: totalExpected || downloadedBytes,
+              video_mime: dVideo?.mimeType || '',
+              audio_mime: dAudio?.mimeType || '',
+              video_height: dVideo?.height || 0,
+            });
+            res.end();
+            return;
+          }
+        }
+      } catch (directErr) {
+        if (aborted) return;
+        console.warn('[sabr_downloader] Direct parallel download failed, falling back to SABR:', directErr?.message || directErr);
+      }
+    }
+
     const ctx = await extractYouTubeSabrContext(url);
     if (aborted) return;
     if (!ctx.ok) {
@@ -538,6 +761,8 @@ async function _handleSabrDownload(req, res) {
         clientInfo: attemptCtx.clientInfo,
         poToken: attemptCtx.poTokenB64,
         formats: attemptCtx.adaptiveFormats,
+        videoHighWaterMark: 64 * 1024 * 1024,
+        audioHighWaterMark: 16 * 1024 * 1024,
         callbacks: {
           onMintPoToken: async () => {
             const fresh = await extractYouTubeSabrContext(url, { forceRefresh: true });
@@ -680,6 +905,7 @@ function getSabrBridgeUrl() {
 
 module.exports = {
   extractYouTubeVideoId,
+  extractYouTubeFastInfo,
   extractYouTubeSabrContext,
   startSabrBridgeServer,
   getSabrBridgeUrl,
