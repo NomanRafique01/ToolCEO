@@ -470,30 +470,49 @@ const ANDROID_VR_UA =
   'com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip';
 
 async function _fetchAndroidVrPlayer(videoId, signal) {
-  const res = await fetch('https://www.youtube.com/youtubei/v1/player', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'User-Agent': ANDROID_VR_UA,
-    },
-    body: JSON.stringify({
-      videoId,
-      context: {
-        client: {
-          clientName: 'ANDROID_VR',
-          clientVersion: '1.60.19',
-          androidSdkVersion: 32,
-          hl: 'en',
-          gl: 'US',
-        },
+  const body = JSON.stringify({
+    videoId,
+    context: {
+      client: {
+        clientName: 'ANDROID_VR',
+        clientVersion: '1.60.19',
+        androidSdkVersion: 32,
+        hl: 'en',
+        gl: 'US',
       },
-    }),
-    signal,
+    },
   });
-  if (!res.ok) return null;
-  const data = await res.json().catch(() => null);
-  if (!data || data.playabilityStatus?.status !== 'OK') return null;
-  return data;
+
+  // YouTube occasionally resets the TLS connection before returning a player
+  // response. Retry short-lived network failures without making the UI wait
+  // indefinitely; the caller still owns the overall extraction timeout.
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    if (signal?.aborted) return null;
+    try {
+      const res = await fetch('https://www.youtube.com/youtubei/v1/player', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': ANDROID_VR_UA,
+        },
+        body,
+        signal,
+      });
+      if (res.ok) {
+        const data = await res.json().catch(() => null);
+        if (data?.playabilityStatus?.status === 'OK') return data;
+        return null;
+      }
+      if (res.status < 500 && res.status !== 429) return null;
+    } catch (err) {
+      if (signal?.aborted) return null;
+    }
+
+    if (attempt < 2) {
+      await new Promise((resolve) => setTimeout(resolve, 250 * (attempt + 1)));
+    }
+  }
+  return null;
 }
 
 async function _fetchDirectAndroidVrFormats(videoId, signal) {
