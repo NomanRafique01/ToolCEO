@@ -244,3 +244,29 @@ export function getToolCount() {
   if (!_initDone) initSearchEngine();
   return _toolIndex.length;
 }
+
+/**
+ * Return the live tool totals used by dashboard counters.
+ * Keeping this derived from the search index prevents category cards from
+ * drifting when a tool is added, removed, or moved between families.
+ */
+export function getToolCounts() {
+  if (!_initDone) initSearchEngine();
+
+  const counts = {
+    document: 0,
+    image: 0,
+    audio: 0,
+    ebook: 0,
+    archive: 0,
+    custom: 0,
+  };
+
+  for (const tool of _toolIndex) {
+    if (Object.prototype.hasOwnProperty.call(counts, tool.family)) {
+      counts[tool.family] += 1;
+    }
+  }
+
+  return { ...counts, total: _toolIndex.length };
+}

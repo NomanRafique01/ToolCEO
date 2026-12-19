@@ -15,7 +15,7 @@ import { initFavourites }           from './favourites.js';
 import { initHistoryTracker }       from './historyTracker.js';
 import { initRecentWidget }         from './recentWidget.js';
 import { initHeaderSearch }         from './headerSearch.js';
-import { initSearchEngine }         from './searchEngine.js';
+import { initSearchEngine, getToolCounts } from './searchEngine.js';
 import { initUpdates }              from './updates.js';
 import { handleSliceCutterFilePicked } from '../tools/custom/slice_cutter/slice_cutter.js';
 
@@ -49,6 +49,25 @@ function _suppressMediaKeyFocus(e) {
   }
 }
 
+function _syncDashboardToolCounts() {
+  const counts = getToolCounts();
+  const categoryCounts = {
+    Documents: counts.document,
+    Images: counts.image,
+    Audio: counts.audio,
+    Ebooks: counts.ebook,
+    Archives: counts.archive,
+    'Custom Tools': counts.custom,
+    'All Tools': counts.total,
+  };
+
+  for (const [category, count] of Object.entries(categoryCounts)) {
+    const card = document.querySelector(`.tool-card[data-nav="${category}"]`);
+    const countEl = card?.querySelector('.tool-count');
+    if (countEl) countEl.textContent = `${count} tools`;
+  }
+}
+
 window.addEventListener('keydown', _suppressMediaKeyFocus, true);
 window.addEventListener('keyup', _suppressMediaKeyFocus, true);
 
@@ -56,7 +75,10 @@ document.addEventListener('DOMContentLoaded', () => {
   const { activateNav, navigateToTool, navigateToModule } = initNavigation();
   // Pre-warm the offline Fuse.js search index immediately so it is ready
   // before the user types anything. This is fast (<5 ms) and non-blocking.
-  try { initSearchEngine(); } catch (_) {}
+  try {
+    initSearchEngine();
+    _syncDashboardToolCounts();
+  } catch (_) {}
   initHeaderSearch({ activateNav, navigateToTool });
   initDropZone();
   initQuickConvert();
