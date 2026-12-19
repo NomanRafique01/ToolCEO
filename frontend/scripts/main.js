@@ -19,6 +19,39 @@ import { initSearchEngine }         from './searchEngine.js';
 import { initUpdates }              from './updates.js';
 import { handleSliceCutterFilePicked } from '../tools/custom/slice_cutter/slice_cutter.js';
 
+const _HARDWARE_MEDIA_KEYS = new Set([
+  'AudioVolumeUp',
+  'AudioVolumeDown',
+  'AudioVolumeMute',
+  'MediaPlayPause',
+  'MediaStop',
+  'MediaTrackNext',
+  'MediaTrackPrevious',
+]);
+let _mediaKeyTimer = null;
+
+function _suppressMediaKeyFocus(e) {
+  if (!_HARDWARE_MEDIA_KEYS.has(e.key)) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  document.documentElement.classList.add('tceo-media-key');
+  if (_mediaKeyTimer) clearTimeout(_mediaKeyTimer);
+  _mediaKeyTimer = setTimeout(() => {
+    document.documentElement.classList.remove('tceo-media-key');
+    _mediaKeyTimer = null;
+  }, 600);
+  const active = document.activeElement;
+  if (active && active !== document.body && typeof active.blur === 'function') {
+    const tag = active.tagName;
+    if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'SELECT' && !active.isContentEditable) {
+      active.blur();
+    }
+  }
+}
+
+window.addEventListener('keydown', _suppressMediaKeyFocus, true);
+window.addEventListener('keyup', _suppressMediaKeyFocus, true);
+
 document.addEventListener('DOMContentLoaded', () => {
   const { activateNav, navigateToTool, navigateToModule } = initNavigation();
   // Pre-warm the offline Fuse.js search index immediately so it is ready
