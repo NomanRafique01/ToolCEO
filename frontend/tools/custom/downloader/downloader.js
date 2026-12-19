@@ -1142,7 +1142,10 @@ async function _startMediaDownload({ url, mode, quality, format, bitrate, output
     if (state === 'running' || state === 'pending') {
       const dlBytes = Number(data.downloaded_bytes || 0);
       const phase = String(data.phase || '');
-      const hasStarted = dlBytes > 0 || phase === 'processing' || pct > 5;
+      // The backend marks the transfer as downloading before the first chunk
+      // arrives. Use that phase as the transition signal so the connecting
+      // ring cannot remain visible while the real download is already active.
+      const hasStarted = dlBytes > 0 || phase === 'downloading' || phase === 'processing' || pct > 5;
       if (!progUI && !hasStarted) {
         showScanProgress(zone, color, state === 'running' ? 'Connecting to stream…' : 'Starting download…', tool.id);
         return;
