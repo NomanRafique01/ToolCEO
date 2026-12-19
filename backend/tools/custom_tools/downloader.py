@@ -12,6 +12,7 @@ Endpoints:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import mimetypes
 import os
@@ -34,7 +35,6 @@ from platform_tools import find_aria2, find_ffmpeg, find_ytdlp, get_subprocess_k
 
 router = APIRouter(prefix="/custom/downloader", tags=["Custom Tools"])
 
-_VIDEO_HEIGHTS = (2160, 1440, 1080, 720, 480, 360)
 _VIDEO_CONTAINERS = {"mp4", "mkv", "webm"}
 _AUDIO_FORMATS = {"mp3", "m4a", "flac", "wav", "opus", "aac", "ogg"}
 _AUDIO_BITRATES = {"320", "256", "192", "128"}
@@ -49,12 +49,14 @@ class ProbeRequest(BaseModel):
     url: str
     cookies_browser: Optional[str] = None
     cookies_file: Optional[str] = None
+    po_token: Optional[str] = None
+    visitor_data: Optional[str] = None
 
 
 class StartDownloadRequest(BaseModel):
     url: str
     mode: str = "video"          # "video" | "audio"
-    quality: str = "best"        # "best" | "2160" | "1440" | "1080" | "720" | "480" | "360"
+    quality: str = "best"        # "best" or a numeric source height such as "4320"
     format: str = "mp4"          # video container or audio format
     bitrate: str = "320"         # audio bitrate kbps
     output_dir: Optional[str] = None
@@ -88,6 +90,28 @@ def _format_duration(seconds: float | int | None) -> str:
     if h > 0:
         return f"{h}:{m:02d}:{s:02d}"
     return f"{m}:{s:02d}"
+
+
+def _available_video_heights(formats: list[dict]) -> list[str]:
+    """Return every distinct playable video height reported by yt-dlp.
+
+    YouTube does not have a finite quality ladder. New codecs and devices can
+    expose heights such as 240p, 4320p, or other source-specific values, so the
+    UI must be driven by the formats returned for this video rather than a
+    hard-coded list of tiers.
+    """
+    heights: set[int] = set()
+    for fmt in formats or []:
+        if not isinstance(fmt, dict):
+            continue
+        try:
+            height = int(float(fmt.get("height") or 0))
+        except (TypeError, ValueError):
+            continue
+        vcodec = str(fmt.get("vcodec") or "").strip().lower()
+        if height > 0 and vcodec != "none":
+            heights.add(height)
+    return [str(height) for height in sorted(heights, reverse=True)]
 
 
 def _normalize_browser(browser: Optional[str]) -> Optional[str]:
@@ -125,6 +149,8 @@ def _run_probe_cmd(
     url: str,
     browser: Optional[str] = None,
     cookies_file: Optional[str] = None,
+    po_token: Optional[str] = None,
+    visitor_data: Optional[str] = None,
 ) -> subprocess.CompletedProcess:
     cmd = [
         ytdlp,
@@ -138,6 +164,11 @@ def _run_probe_cmd(
         cmd.extend(["--cookies", cookies_file])
     elif browser:
         cmd.extend(["--cookies-from-browser", browser])
+    if po_token:
+        yt_args = [f"po_token=web.gvs+{po_token}"]
+        if visitor_data:
+            yt_args.append(f"visitor_data={visitor_data}")
+        cmd.extend(["--extractor-args", "youtube:" + ";".join(yt_args)])
     cmd.append(url)
     return subprocess.run(
         cmd,
@@ -209,7 +240,9 @@ async def probe_media_info(req: ProbeRequest):
     cookies_file = _valid_cookies_file(req.cookies_file)
 
     try:
-        proc = _run_probe_cmd(ytdlp, url, browser, cookies_file)
+        proc = await asyncio.to_thread(
+            _run_probe_cmd, ytdlp, url, browser, cookies_file, req.po_token, req.visitor_data
+        )
     except subprocess.TimeoutExpired:
         raise HTTPException(status_code=504, detail="Link detection timed out. Please try again.")
     except Exception as exc:
@@ -234,17 +267,7 @@ async def probe_media_info(req: ProbeRequest):
         raise HTTPException(status_code=500, detail=f"Invalid metadata response: {exc}")
 
     formats = info.get("formats") or []
-    found_heights: set[int] = set()
-    for f in formats:
-        h = f.get("height")
-        vcodec = f.get("vcodec")
-        if isinstance(h, (int, float)) and h > 0 and vcodec and vcodec != "none":
-            for tier in _VIDEO_HEIGHTS:
-                if h >= tier * 0.9:
-                    found_heights.add(tier)
-                    break
-
-    available_qualities = [str(h) for h in _VIDEO_HEIGHTS if h in found_heights]
+    available_qualities = _available_video_heights(formats)
     title = info.get("title") or "Downloaded Media"
     duration = info.get("duration") or 0
 
@@ -258,7 +281,7 @@ async def probe_media_info(req: ProbeRequest):
         "duration_str": _format_duration(duration),
         "extractor": info.get("extractor_key") or info.get("extractor") or "Web",
         "uploader": info.get("uploader") or info.get("channel") or "",
-        "video_qualities": available_qualities or ["720", "480", "360"],
+        "video_qualities": available_qualities,
         "audio_formats": ["mp3", "m4a", "flac", "wav", "opus", "aac", "ogg"],
     })
 
@@ -684,7 +707,11 @@ async def start_download(req: StartDownloadRequest):
 
     job = job_store.create_job()
     job_store.set_job_metadata(job.id, destination_dir=str(dest_dir))
-    if req.po_token and find_ytdlp():
+    # Use yt-dlp whenever the module is available. A guest/browser capture can
+    # contain only the currently selected stream, while yt-dlp can resolve the
+    # exact height requested by the user. _run_download_job already falls back
+    # to direct streams if its extraction fails.
+    if find_ytdlp():
         job_executor.submit(
             _run_download_job,
             job.id,
