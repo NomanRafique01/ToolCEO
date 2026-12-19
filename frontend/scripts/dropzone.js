@@ -187,7 +187,6 @@ import { handleSvgPdfFilePicked, removeSvgPdfPanel } from '../tools/images/svg_c
 
 // ── Custom Tools ──
 import { handleSliceCutterFilePicked, removeSliceCutterPanel } from '../tools/custom/slice_cutter/slice_cutter.js';
-import { openDownloaderUI, removeDownloaderPanel, showDownloaderDoneCard } from '../tools/custom/downloader/downloader.js';
 
 // ── eBook conversion tools — all share one base, each file is a thin wrapper ──
 import { handleEbook_pdf_epub_FilePicked, removeEbook_pdf_epub_Panel } from '../tools/ebooks/pdf/pdf_epub.js';
@@ -612,7 +611,7 @@ function _updateDropZone(tool) {
   // Hide "From Phone" button for Long Screen Shot tool (desktop-only tool)
   const phoneButton = document.getElementById('dz-phone-btn');
   if (phoneButton) {
-    if (tool && (tool.id === 'long-screen-shot' || tool.id === 'audio-record' || tool.id === 'downloader')) {
+    if (tool && (tool.id === 'long-screen-shot' || tool.id === 'audio-record')) {
       phoneButton.style.display = 'none';
     } else {
       phoneButton.style.display = '';
@@ -694,7 +693,6 @@ function _updateDropZone(tool) {
     removeSvgPngPanel(); removeSvgJpgPanel(); removeSvgWebpPanel(); removeSvgPdfPanel();
     // Clean up Slice Cutter panel
     removeSliceCutterPanel();
-  if (typeof removeDownloaderPanel === 'function') removeDownloaderPanel();
 
     const mainEl = zone.querySelector('.drop-main-text');
     const subEl = zone.querySelector('.drop-browse');
@@ -799,7 +797,6 @@ function _updateDropZone(tool) {
   removeSvgPngPanel(); removeSvgJpgPanel(); removeSvgWebpPanel(); removeSvgPdfPanel();
   // Clean up Slice Cutter panel when switching tools
   removeSliceCutterPanel();
-  if (typeof removeDownloaderPanel === 'function') removeDownloaderPanel();
 
   zone.style.setProperty('--dz-color', color);
   zone.style.setProperty('--dz-bg', bg);
@@ -807,13 +804,13 @@ function _updateDropZone(tool) {
   zone.classList.toggle('drop-zone--audio-tool', tool?.id === 'audio-record' || tool?.id?.startsWith('audio-'));
 
   if (heroTitleEl) {
-    heroTitleEl.textContent = (tool.id === 'long-screen-shot' || tool.id === 'audio-record' || tool.id === 'downloader') ? label : `${label} Selected`;
+    heroTitleEl.textContent = (tool.id === 'long-screen-shot' || tool.id === 'audio-record') ? label : `${label} Selected`;
     heroTitleEl.style.color = color;
   }
   if (heroSubEl) {
     const readyText = tool.id === 'long-screen-shot'
       ? 'Ready to capture your screen'
-      : (tool.id === 'audio-record' ? 'Ready to record audio' : (tool.id === 'downloader' ? 'Paste a link to download video or audio' : 'Ready to process your file'));
+      : (tool.id === 'audio-record' ? 'Ready to record audio' : 'Ready to process your file');
     heroSubEl.innerHTML = `
       <span class="hero-selected-row">
         <span class="hero-selected-dot" style="background:${color}"></span>
@@ -839,8 +836,6 @@ function _updateDropZone(tool) {
 
   if (tool.id === 'audio-record') {
     openAudioRecorderStudio();
-  } else if (tool.id === 'downloader') {
-    if (pasteButton) pasteButton.style.display = 'none';
   } else if (tool.id === 'long-screen-shot') {
     if (mainEl) mainEl.textContent = 'Start Long Screen Shot';
     if (subEl) subEl.textContent = 'Capture once, then click Scroll or Auto to stitch seamlessly';
@@ -875,9 +870,6 @@ function _updateDropZone(tool) {
   if (tool.id === 'image_compressor' && !bgJob) {
     initImageCompressorUI();
   }
-  if (tool.id === 'downloader' && !bgJob) {
-    openDownloaderUI(zone, tool);
-  }
   if (bgJob) {
     if (bgJob.state === 'running' || bgJob.state === 'pending' || bgJob.state === 'submitting') {
       _showProgress(zone, bgJob.progress || 10, color, 'Processing…', tool.id);
@@ -885,15 +877,6 @@ function _updateDropZone(tool) {
     }
     if (bgJob.state === 'done') {
       // Archive extract tool: show the "Extraction Complete" confirmation card.
-      if (tool.id === 'downloader') {
-        const onReset = () => {
-          clearBgJob(bgJob.jobId || bgJob.clientId, true);
-          const t = getActiveTool();
-          if (t && t.id === 'downloader') openDownloaderUI(zone, t);
-        };
-        showDownloaderDoneCard(zone, bgJob.filename, bgJob.destinationDir, color, onReset, tool.id);
-        return;
-      }
       if (isArchiveExtractTool(tool.id) && bgJob.destinationDir) {
         restoreArchiveExtractDone(zone, bgJob, color, tool);
         return;
@@ -1499,7 +1482,6 @@ function _removeAllPanels() {
   }
   if (typeof removeSliceCutterPanel === 'function') {
     removeSliceCutterPanel();
-  if (typeof removeDownloaderPanel === 'function') removeDownloaderPanel();
   }
   const dz = document.getElementById('drop-zone');
   if (dz) {
@@ -2065,7 +2047,7 @@ async function _submitFile(files, { fromPhone = false } = {}) {
 
 async function _handlePasteFromClipboard() {
   const tool = getActiveTool();
-  if (tool?.id === 'long-screen-shot' || tool?.id === 'audio-record' || tool?.id === 'downloader') return;
+  if (tool?.id === 'long-screen-shot' || tool?.id === 'audio-record') return;
   if (!tool) {
     showNoToolWarning();
     return;
@@ -2335,7 +2317,7 @@ export function initDropZone() {
     const tool = getActiveTool();
     if (!tool) return;
     if (_blockDesktopUploadWhilePhonePaired()) return;
-    if (tool.id === 'long-screen-shot' || tool.id === 'audio-record' || tool.id === 'downloader') return;
+    if (tool.id === 'long-screen-shot' || tool.id === 'audio-record') return;
 
     if (e.clipboardData && e.clipboardData.files && e.clipboardData.files.length > 0) {
       e.preventDefault();
@@ -2400,7 +2382,7 @@ export function initDropZone() {
 
   dropZone.addEventListener('click', (e) => {
     if (e.target === fileInput) return;
-    if (getActiveTool()?.id === 'long-screen-shot' || getActiveTool()?.id === 'audio-record' || getActiveTool()?.id === 'downloader') return;
+    if (getActiveTool()?.id === 'long-screen-shot' || getActiveTool()?.id === 'audio-record') return;
     // Don't open file picker when clicking interactive elements from any tool panel
     if (e.target.closest(
       '.dz-phone-panel, .dz-phone-live-badge, .dz-download-wrap, .dz-error-wrap, .dz-pdf-thumb-remove, ' +
@@ -2596,7 +2578,7 @@ export function initDropZone() {
 
   // ── Drag over ─────────────────────────────────────────────────────────────
   dropZone.addEventListener('dragover', (e) => {
-    if (getActiveTool()?.id === 'long-screen-shot' || getActiveTool()?.id === 'audio-record' || getActiveTool()?.id === 'downloader') {
+    if (getActiveTool()?.id === 'long-screen-shot' || getActiveTool()?.id === 'audio-record') {
       e.preventDefault();
       e.dataTransfer.dropEffect = 'none';
       return;
@@ -2619,7 +2601,7 @@ export function initDropZone() {
   dropZone.addEventListener('drop', (e) => {
     e.preventDefault();
     dropZone.classList.remove('drag-active');
-    if (getActiveTool()?.id === 'long-screen-shot' || getActiveTool()?.id === 'audio-record' || getActiveTool()?.id === 'downloader') return;
+    if (getActiveTool()?.id === 'long-screen-shot' || getActiveTool()?.id === 'audio-record') return;
     if (!getActiveTool()) {
       if (_tryOpenMultiPdfQuickMerge(e.dataTransfer?.files)) return;
       showNoToolWarning();

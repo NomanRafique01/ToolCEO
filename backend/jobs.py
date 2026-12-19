@@ -38,15 +38,6 @@ class Job:
     updated_at: float = field(default_factory=time.monotonic)
     cancel_event: threading.Event = field(default_factory=threading.Event, repr=False)
     cancelled: bool = False
-    resume_event: threading.Event = field(default_factory=threading.Event, repr=False)
-    paused: bool = False
-    downloaded_bytes: int = 0
-    total_bytes: int = 0
-    speed_bps: float = 0.0
-    phase: str = ""
-
-    def __post_init__(self) -> None:
-        self.resume_event.set()
 
 
 _store: dict[str, Job] = {}
@@ -76,9 +67,7 @@ def _progress_monitor() -> None:
         now = time.monotonic()
         with _lock:
             for job in _store.values():
-                if job.state != "running" or job.cancelled or job.paused:
-                    continue
-                if job.phase in ("starting", "downloading", "paused"):
+                if job.state != "running" or job.cancelled:
                     continue
                 if job.progress <= 0 or job.progress >= 94:
                     continue
@@ -116,11 +105,6 @@ def get_job_snapshot(job_id: str, *, include_result: bool = False) -> Optional[d
             "destination_dir": job.destination_dir,
             "error": job.error,
             "cancelled": job.cancelled,
-            "paused": job.paused,
-            "downloaded_bytes": job.downloaded_bytes,
-            "total_bytes": job.total_bytes,
-            "speed_bps": job.speed_bps,
-            "phase": job.phase,
         }
         if include_result:
             snapshot["result"] = job.result
@@ -138,10 +122,6 @@ def set_job_metadata(job_id: str, **metadata: Any) -> None:
         "original_size",
         "compressed_size",
         "saved_percent",
-        "downloaded_bytes",
-        "total_bytes",
-        "speed_bps",
-        "phase",
     }
     with _lock:
         job = _store.get(job_id)
@@ -199,44 +179,11 @@ def set_cancelled(job_id: str) -> None:
             job.updated_at = time.monotonic()
 
 
-def is_paused(job_id: str) -> bool:
-    with _lock:
-        job = _store.get(job_id)
-        return bool(job and job.paused)
-
-
-def pause_job(job_id: str) -> bool:
-    with _lock:
-        job = _store.get(job_id)
-        if not job or job.state in ("done", "error") or job.cancelled:
-            return False
-        job.paused = True
-        job.phase = "paused"
-        job.speed_bps = 0.0
-        job.resume_event.clear()
-        job.updated_at = time.monotonic()
-        return True
-
-
-def resume_job(job_id: str) -> bool:
-    with _lock:
-        job = _store.get(job_id)
-        if not job or job.state in ("done", "error") or job.cancelled:
-            return False
-        job.paused = False
-        job.phase = "downloading"
-        job.resume_event.set()
-        job.updated_at = time.monotonic()
-        return True
-
-
 def cancel_job(job_id: str) -> bool:
     with _lock:
         job = _store.get(job_id)
         if not job or job.state in ("done", "error"):
             return False
-        job.paused = False
-        job.resume_event.set()
         job.cancel_event.set()
         job.updated_at = time.monotonic()
         return True

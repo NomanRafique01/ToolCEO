@@ -204,9 +204,6 @@ export const TOOL_MODULE_MAP = {
   'wma'  : 'media',
   'm4a'  : 'media',
   'opus' : 'media',
-
-  // ── Downloader Module (yt-dlp + aria2c) ───────────────────────────────────
-  'downloader': 'downloader',
 };
 
 // ─── MODULE DEFINITIONS (tool-count and display name) ─────────────────────────

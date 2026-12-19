@@ -550,13 +550,11 @@ export function notifyToolExecutionError(rawMessage, toolId) {
   const toolLabel = (activeTool && (!toolId || activeTool.id === toolId) ? activeTool.label : null)
     || job?.tool?.label
     || 'Tool';
-  const detail = _formatExecutionErrorDetail(rawMessage);
-  const authRequired = /youtube rejected|requires browser sign-in|cookie database is currently locked/i.test(detail);
 
   pushNotification({
     type: 'error',
-    message: authRequired ? 'YouTube sign-in required' : `${toolLabel} execution error`,
-    detail,
+    message: `${toolLabel} execution error`,
+    detail: _formatExecutionErrorDetail(rawMessage),
   });
 }
 

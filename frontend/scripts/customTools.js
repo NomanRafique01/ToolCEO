@@ -7,7 +7,6 @@ import { setBreadcrumb } from './navigation.js';
 import { setActiveTool } from './toolstate.js';
 import { isFavourite } from './favourites.js';
 import { smoothScrollTo } from './smoothScroll.js';
-import { getLockedModuleId } from './modulelock.js';
 
 let _navigateToModule = null;
 let _lastActivateNav = null;
@@ -53,24 +52,7 @@ export const LONG_SCREEN_SHOT_TOOL = {
   captureMode: 'desktop',
 };
 
-export const DOWNLOADER_TOOL = {
-  id: 'downloader',
-  label: 'Downloader',
-  family: 'custom',
-  color: '#38BDF8',
-  bg: 'rgba(56, 189, 248, 0.15)',
-  mainText: 'Paste a video or audio link',
-  subText: 'YouTube, Instagram, TikTok & 1,000+ sites',
-  tag: 'Custom',
-  icon: `<svg width="26" height="26" viewBox="0 0 16 16" fill="none">
-    <path d="M8 2v8M5 7.5 8 10.5l3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
-    <path d="M2.5 11.5v1.5a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-  </svg>`,
-  desc: 'Download videos & audio at full speed from any site',
-  ext: null,
-};
-
-const CUSTOM_TOOLS = [SLICE_CUTTER_TOOL, LONG_SCREEN_SHOT_TOOL, DOWNLOADER_TOOL];
+const CUSTOM_TOOLS = [SLICE_CUTTER_TOOL, LONG_SCREEN_SHOT_TOOL];
 
 export function getAllCustomTools() {
   return CUSTOM_TOOLS;
@@ -79,11 +61,8 @@ export function getAllCustomTools() {
 function _cardHTML(tool) {
   const fav = isFavourite(tool.id);
   const starTitle = fav ? 'Remove from Favourites' : 'Add to Favourites';
-  const lockedMod = getLockedModuleId(tool.id);
-  const lockClass = lockedMod ? ' fmt-card--locked' : '';
-  const lockAttr = lockedMod ? ` data-locked-module="${lockedMod}"` : '';
   return `
-    <div class="fmt-card${lockClass}" data-id="${tool.id}" data-family="${tool.family}"${lockAttr}
+    <div class="fmt-card" data-id="${tool.id}" data-family="${tool.family}"
          style="--fmt-color:${tool.color};--fmt-bg:${tool.bg}"
          tabindex="0" role="button" aria-label="${tool.label} — ${tool.desc}">
       <div class="fmt-card-top">
@@ -131,12 +110,6 @@ export function renderCustomTools(container, activateNav) {
     if (!tool) return;
 
     const activate = () => {
-      if (card.classList.contains('fmt-card--locked')) {
-        if (typeof _navigateToModule === 'function') {
-          _navigateToModule(card.dataset.lockedModule || 'downloader', tool.label);
-        }
-        return;
-      }
       container.querySelectorAll('.fmt-card').forEach((item) => item.classList.remove('selected'));
       card.classList.add('selected');
       setActiveTool(tool);

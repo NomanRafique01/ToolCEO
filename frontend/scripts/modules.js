@@ -143,26 +143,6 @@ const MODULES = [
     ],
     desc: 'Audio/video transcoding with FFmpeg and full 7-Zip archive management.',
   },
-  {
-    id: 'downloader',
-    name: 'Downloader Module',
-    engine: 'yt-dlp + aria2',
-    size: '~25 MB',
-    color: '#38BDF8',
-    bg: 'rgba(56, 189, 248, 0.15)',
-    downloadUrl: 'https://github.com/NomanRafique01/ToolCEO_Modules/releases/download/v1.0.0/downloader-module.zip',
-    icon: `<svg width="28" height="28" viewBox="0 0 16 16" fill="none">
-      <path d="M8 2v8M5 7.5 8 10.5l3-3" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
-      <path d="M2.5 11.5v1.5a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-1.5" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
-    </svg>`,
-    unlocks: [
-      'YouTube, Instagram, TikTok & 1,000+ sites',
-      'Multi-connection fast video & audio fetching',
-      'Selectable video quality (4K, 1080p, 720p, Best)',
-      'Audio extraction (MP3, M4A, FLAC, WAV, OPUS)',
-    ],
-    desc: 'High-speed multi-connection media downloader powered by yt-dlp and aria2c.',
-  },
 ];
 
 // In-memory status map { office: 'installed'|'downloaded'|'not_downloaded', ... }

@@ -89,7 +89,6 @@ from tools.audio.router import router as audio_router
 from routers.mobile_upload import router as mobile_upload_router
 from tools.custom_tools.router import router as custom_tools_router
 from tools.custom_tools.slice_cutter import router as slice_cutter_router
-from tools.custom_tools.downloader import router as downloader_router
 
 app = FastAPI(title="ToolCEO Backend")
 
@@ -209,7 +208,5 @@ app.include_router(mobile_upload_router)
 app.include_router(custom_tools_router, prefix="/api")
 # Slice Cutter — session-based image crop tool
 app.include_router(slice_cutter_router, prefix="/api")
-# Downloader — high-speed media downloader
-app.include_router(downloader_router, prefix="/api")
 
 
