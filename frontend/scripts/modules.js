@@ -148,8 +148,8 @@ const MODULES = [
     name: 'Downloader Module',
     engine: 'yt-dlp + aria2',
     size: '~25 MB',
-    color: '#A78BFA',
-    bg: 'rgba(167,139,250,0.15)',
+    color: '#38BDF8',
+    bg: 'rgba(56, 189, 248, 0.15)',
     downloadUrl: 'https://github.com/NomanRafique01/ToolCEO_Modules/releases/download/v1.0.0/downloader-module.zip',
     icon: `<svg width="28" height="28" viewBox="0 0 16 16" fill="none">
       <path d="M8 2v8M5 7.5 8 10.5l3-3" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
