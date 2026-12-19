@@ -923,8 +923,9 @@ async function _startMediaDownload({ url, mode, quality, format, bitrate, output
   const earlyFilename = `${filename}.${format}`;
 
   removeDownloaderPanel();
-  const progUI = _mountLinearProgress(zone, earlyFilename, color, tool.id);
+  showScanProgress(zone, color, 'Starting download…', tool.id);
 
+  let progUI = null;
   let currentJobId = null;
   let currentSse = null;
   let isPaused = false;
@@ -932,6 +933,7 @@ async function _startMediaDownload({ url, mode, quality, format, bitrate, output
 
   const setPauseButtonState = (paused) => {
     isPaused = paused;
+    if (!progUI) return;
     progUI.card.classList.toggle('is-paused', paused);
     if (!progUI.pauseBtn) return;
     progUI.pauseBtn.classList.toggle('dlr-prog-btn--resume', paused);
@@ -958,9 +960,10 @@ async function _startMediaDownload({ url, mode, quality, format, bitrate, output
     destinationDir: outputDir || '',
   });
 
-  progUI.stopBtn?.addEventListener('click', () => {
+  const stopDownload = (reopenUI = true) => {
     if (isStopped) return;
     isStopped = true;
+    document.removeEventListener('progress-cancelled', onScanCancel);
     if (currentSse) {
       try { currentSse.close(); } catch { /* ignore */ }
     }
@@ -970,6 +973,7 @@ async function _startMediaDownload({ url, mode, quality, format, bitrate, output
     } else {
       clearBgJob(clientJobKey, true);
     }
+    if (!reopenUI) return;
     const activeTool = getActiveTool();
     if (activeTool?.id === 'downloader') {
       openDownloaderUI(zone, activeTool);
@@ -977,25 +981,38 @@ async function _startMediaDownload({ url, mode, quality, format, bitrate, output
       removeDownloaderPanel();
       resetZoneContent(zone);
     }
-  });
+  };
 
-  progUI.pauseBtn?.addEventListener('click', async () => {
-    if (!currentJobId || isStopped) return;
-    progUI.pauseBtn.disabled = true;
-    try {
-      const endpoint = isPaused ? 'resume' : 'pause';
-      const res = await fetch(`${BACKEND}/api/custom/downloader/${endpoint}/${currentJobId}`, { method: 'POST' });
-      const json = await res.json().catch(() => null);
-      if (res.ok && json) {
-        const pausedNow = Boolean(json.paused);
-        setPauseButtonState(pausedNow);
-        if (progUI.phaseEl) progUI.phaseEl.textContent = pausedNow ? 'Paused' : 'Downloading';
-        if (progUI.speedEl) progUI.speedEl.textContent = pausedNow ? 'Paused' : 'Resuming…';
+  const onScanCancel = (e) => {
+    if (e.detail?.toolId && e.detail.toolId !== tool.id) return;
+    stopDownload(true);
+  };
+  document.addEventListener('progress-cancelled', onScanCancel);
+
+  const ensureLinearProgressMounted = () => {
+    if (progUI) return progUI;
+    document.removeEventListener('progress-cancelled', onScanCancel);
+    progUI = _mountLinearProgress(zone, earlyFilename, color, tool.id);
+    progUI.stopBtn?.addEventListener('click', () => stopDownload(true));
+    progUI.pauseBtn?.addEventListener('click', async () => {
+      if (!currentJobId || isStopped) return;
+      progUI.pauseBtn.disabled = true;
+      try {
+        const endpoint = isPaused ? 'resume' : 'pause';
+        const res = await fetch(`${BACKEND}/api/custom/downloader/${endpoint}/${currentJobId}`, { method: 'POST' });
+        const json = await res.json().catch(() => null);
+        if (res.ok && json) {
+          const pausedNow = Boolean(json.paused);
+          setPauseButtonState(pausedNow);
+          if (progUI.phaseEl) progUI.phaseEl.textContent = pausedNow ? 'Paused' : 'Downloading';
+          if (progUI.speedEl) progUI.speedEl.textContent = pausedNow ? 'Paused' : 'Resuming…';
+        }
+      } catch { /* ignore */ } finally {
+        if (progUI?.pauseBtn) progUI.pauseBtn.disabled = false;
       }
-    } catch { /* ignore */ } finally {
-      if (progUI.pauseBtn) progUI.pauseBtn.disabled = false;
-    }
-  });
+    });
+    return progUI;
+  };
 
   let jobId;
   let resolvedDir = outputDir || '';
@@ -1031,6 +1048,7 @@ async function _startMediaDownload({ url, mode, quality, format, bitrate, output
     resolvedDir = json.output_dir || resolvedDir;
   } catch (err) {
     if (isStopped) return;
+    document.removeEventListener('progress-cancelled', onScanCancel);
     removeDownloaderPanel();
     showError(zone, `Download failed: ${err.message}`, tool.id);
     clearBgJob(clientJobKey);
@@ -1058,10 +1076,11 @@ async function _startMediaDownload({ url, mode, quality, format, bitrate, output
   });
 
   const updateLinearUI = (pct, data = {}) => {
+    const ui = ensureLinearProgressMounted();
     const clamped = Math.max(5, Math.min(100, pct));
-    if (progUI.fillEl) progUI.fillEl.style.width = `${clamped}%`;
-    if (progUI.pctEl) progUI.pctEl.textContent = `${clamped}%`;
-    if (progUI.trackEl) progUI.trackEl.setAttribute('aria-valuenow', String(clamped));
+    if (ui.fillEl) ui.fillEl.style.width = `${clamped}%`;
+    if (ui.pctEl) ui.pctEl.textContent = `${clamped}%`;
+    if (ui.trackEl) ui.trackEl.setAttribute('aria-valuenow', String(clamped));
 
     const dlBytes = Number(data.downloaded_bytes || 0);
     const totBytes = Number(data.total_bytes || 0);
@@ -1074,30 +1093,30 @@ async function _startMediaDownload({ url, mode, quality, format, bitrate, output
     }
 
     const isConnecting = !pausedNow && (!phase || phase === 'starting') && dlBytes <= 0 && clamped <= 5;
-    progUI.card.classList.toggle('is-connecting', isConnecting);
+    ui.card.classList.toggle('is-connecting', isConnecting);
 
-    if (progUI.phaseEl) {
-      if (pausedNow) progUI.phaseEl.textContent = 'Paused';
-      else if (phase === 'processing') progUI.phaseEl.textContent = 'Finalizing';
-      else if (phase === 'done') progUI.phaseEl.textContent = 'Done';
-      else if (isConnecting) progUI.phaseEl.textContent = 'Connecting';
-      else progUI.phaseEl.textContent = 'Downloading';
+    if (ui.phaseEl) {
+      if (pausedNow) ui.phaseEl.textContent = 'Paused';
+      else if (phase === 'processing') ui.phaseEl.textContent = 'Finalizing';
+      else if (phase === 'done') ui.phaseEl.textContent = 'Done';
+      else if (isConnecting) ui.phaseEl.textContent = 'Connecting';
+      else ui.phaseEl.textContent = 'Downloading';
     }
 
-    if (progUI.mbEl) {
+    if (ui.mbEl) {
       if (dlBytes > 0 && totBytes > 0) {
-        progUI.mbEl.textContent = `${_formatMB(dlBytes)} / ${_formatMB(totBytes)}`;
+        ui.mbEl.textContent = `${_formatMB(dlBytes)} / ${_formatMB(totBytes)}`;
       } else if (dlBytes > 0) {
-        progUI.mbEl.textContent = _formatMB(dlBytes);
+        ui.mbEl.textContent = _formatMB(dlBytes);
       } else if (totBytes > 0) {
-        progUI.mbEl.textContent = `0.0 MB / ${_formatMB(totBytes)}`;
+        ui.mbEl.textContent = `0.0 MB / ${_formatMB(totBytes)}`;
       }
     }
 
-    if (progUI.speedEl) {
-      if (pausedNow) progUI.speedEl.textContent = 'Paused';
-      else if (phase === 'processing') progUI.speedEl.textContent = 'Merging audio & video…';
-      else if (speedBps > 0) progUI.speedEl.textContent = _formatSpeed(speedBps);
+    if (ui.speedEl) {
+      if (pausedNow) ui.speedEl.textContent = 'Paused';
+      else if (phase === 'processing') ui.speedEl.textContent = 'Merging audio & video…';
+      else if (speedBps > 0) ui.speedEl.textContent = _formatSpeed(speedBps);
     }
   };
 
@@ -1121,14 +1140,21 @@ async function _startMediaDownload({ url, mode, quality, format, bitrate, output
     }
 
     if (state === 'running' || state === 'pending') {
+      const dlBytes = Number(data.downloaded_bytes || 0);
+      const phase = String(data.phase || '');
+      const hasStarted = dlBytes > 0 || phase === 'processing' || pct > 5;
+      if (!progUI && !hasStarted) {
+        showScanProgress(zone, color, state === 'running' ? 'Connecting to stream…' : 'Starting download…', tool.id);
+        return;
+      }
       updateLinearUI(Math.max(5, Math.min(98, pct)), data);
       return;
     }
 
+    document.removeEventListener('progress-cancelled', onScanCancel);
     sse.close();
 
     if (state === 'done') {
-      updateLinearUI(100, { ...data, phase: 'done', paused: false });
       const finalName = data.filename || earlyFilename;
       const finalDir = data.destination_dir || resolvedDir;
       const onReset = () => {
@@ -1138,9 +1164,14 @@ async function _startMediaDownload({ url, mode, quality, format, bitrate, output
           openDownloaderUI(zone, activeTool);
         }
       };
-      setTimeout(() => {
+      if (progUI) {
+        updateLinearUI(100, { ...data, phase: 'done', paused: false });
+        setTimeout(() => {
+          showDownloaderDoneCard(zone, finalName, finalDir, color, onReset, tool.id);
+        }, 220);
+      } else {
         showDownloaderDoneCard(zone, finalName, finalDir, color, onReset, tool.id);
-      }, 220);
+      }
       return;
     }
 
@@ -1152,6 +1183,7 @@ async function _startMediaDownload({ url, mode, quality, format, bitrate, output
 
   sse.onerror = () => {
     if (isStopped) return;
+    document.removeEventListener('progress-cancelled', onScanCancel);
     sse.close();
     const bg = getBgJob(jobId);
     if (bg && bg.jobId === jobId && bg.state !== 'done') {

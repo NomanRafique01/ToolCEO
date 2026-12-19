@@ -17,6 +17,7 @@ const CACHE_TTL_MS = 15 * 60 * 1000;
 
 const _contextCache = new Map();
 const _inflightExtractions = new Map();
+let _activeExtractionCount = 0;
 let _googlevideoPromise = null;
 let _bridgeServer = null;
 let _bridgePort = 0;
@@ -51,6 +52,23 @@ function extractYouTubeVideoId(rawUrl) {
 }
 
 function _makeSessionFetch(ses) {
+  if (typeof ses.fetch === 'function') {
+    return async (input, init = {}) => {
+      const url =
+        typeof input === 'string'
+          ? input
+          : input instanceof URL
+            ? input.toString()
+            : input.url;
+      const headers = new Headers(init.headers || {});
+      headers.delete('accept-encoding');
+      headers.set('User-Agent', CHROME_UA);
+      headers.set('Origin', 'https://www.youtube.com');
+      headers.set('Referer', 'https://www.youtube.com/');
+      return ses.fetch(url, { ...init, headers });
+    };
+  }
+
   return async (input, init = {}) => {
     const url =
       typeof input === 'string'
@@ -75,9 +93,17 @@ function _makeSessionFetch(ses) {
       req.setHeader('Origin', 'https://www.youtube.com');
       req.setHeader('Referer', 'https://www.youtube.com/');
 
+      let streamController = null;
+      let settled = false;
+
       const abortHandler = () => {
+        settled = true;
         try { req.abort(); } catch (_) {}
-        reject(new Error('Aborted'));
+        if (streamController) {
+          try { streamController.error(new Error('Aborted')); } catch (_) {}
+        } else {
+          reject(new Error('Aborted'));
+        }
       };
       if (init.signal) {
         if (init.signal.aborted) {
@@ -88,27 +114,50 @@ function _makeSessionFetch(ses) {
       }
 
       req.on('response', (res) => {
-        const chunks = [];
-        res.on('data', (c) => chunks.push(c));
-        res.on('end', () => {
-          if (init.signal) init.signal.removeEventListener('abort', abortHandler);
-          const buf = Buffer.concat(chunks);
-          const outHeaders = new Headers();
-          for (const [k, v] of Object.entries(res.headers)) {
-            if (Array.isArray(v)) outHeaders.set(k, v.join(', '));
-            else if (v !== undefined) outHeaders.set(k, String(v));
-          }
-          resolve(new Response(buf, { status: res.statusCode, headers: outHeaders }));
+        const outHeaders = new Headers();
+        for (const [k, v] of Object.entries(res.headers)) {
+          if (Array.isArray(v)) outHeaders.set(k, v.join(', '));
+          else if (v !== undefined) outHeaders.set(k, String(v));
+        }
+
+        const stream = new ReadableStream({
+          start(controller) {
+            streamController = controller;
+            res.on('data', (chunk) => {
+              if (settled) return;
+              try {
+                controller.enqueue(new Uint8Array(chunk));
+              } catch (_) {}
+            });
+            res.on('end', () => {
+              if (settled) return;
+              settled = true;
+              if (init.signal) init.signal.removeEventListener('abort', abortHandler);
+              try { controller.close(); } catch (_) {}
+            });
+            res.on('error', (err) => {
+              if (settled) return;
+              settled = true;
+              if (init.signal) init.signal.removeEventListener('abort', abortHandler);
+              try { controller.error(err); } catch (_) {}
+            });
+          },
+          cancel() {
+            settled = true;
+            if (init.signal) init.signal.removeEventListener('abort', abortHandler);
+            try { req.abort(); } catch (_) {}
+          },
         });
-        res.on('error', (err) => {
-          if (init.signal) init.signal.removeEventListener('abort', abortHandler);
-          reject(err);
-        });
+
+        resolve(new Response(stream, { status: res.statusCode, headers: outHeaders }));
       });
 
       req.on('error', (err) => {
         if (init.signal) init.signal.removeEventListener('abort', abortHandler);
-        reject(err);
+        if (!settled) {
+          settled = true;
+          reject(err);
+        }
       });
 
       if (init.body) {
@@ -161,6 +210,7 @@ async function _doExtractYouTubeSabrContext(videoId, rawUrl) {
     }
   };
 
+  _activeExtractionCount += 1;
   ses.webRequest.onBeforeRequest(
     { urls: ['*://*.googlevideo.com/videoplayback*'] },
     onBeforeRequest
@@ -291,9 +341,12 @@ async function _doExtractYouTubeSabrContext(videoId, rawUrl) {
   } catch (err) {
     return { ok: false, error: err?.message || 'Guest extraction failed.' };
   } finally {
-    try {
-      ses.webRequest.onBeforeRequest({ urls: ['*://*.googlevideo.com/videoplayback*'] }, null);
-    } catch (_) {}
+    _activeExtractionCount = Math.max(0, _activeExtractionCount - 1);
+    if (_activeExtractionCount === 0) {
+      try {
+        ses.webRequest.onBeforeRequest({ urls: ['*://*.googlevideo.com/videoplayback*'] }, null);
+      } catch (_) {}
+    }
     if (!win.isDestroyed()) win.destroy();
   }
 }
@@ -469,90 +522,121 @@ async function _handleSabrDownload(req, res) {
     const { SabrStream } = await _loadGooglevideo();
     const ses = session.fromPartition(GUEST_PARTITION);
 
-    const pickedAudio = _pickAudioFormat(ctx.adaptiveFormats, format, mode);
-    const pickedVideo = mode === 'video' ? _pickVideoFormat(ctx.adaptiveFormats, quality, format) : undefined;
+    const runAttempt = async (attemptCtx) => {
+      const pickedAudio = _pickAudioFormat(attemptCtx.adaptiveFormats, format, mode);
+      const pickedVideo = mode === 'video' ? _pickVideoFormat(attemptCtx.adaptiveFormats, quality, format) : undefined;
 
-    if (!pickedAudio || (mode === 'video' && !pickedVideo)) {
-      sendLine({ type: 'error', error: 'Requested quality format is not available for this video.' });
-      res.end();
-      return;
-    }
+      if (!pickedAudio || (mode === 'video' && !pickedVideo)) {
+        throw new Error('Requested quality format is not available for this video.');
+      }
 
-    sabr = new SabrStream({
-      videoId: ctx.videoId,
-      fetchFunction: _makeSessionFetch(ses),
-      serverAbrStreamingUrl: ctx.sabrUrl,
-      videoPlaybackUstreamerConfig: ctx.videoPlaybackUstreamerConfig,
-      clientInfo: ctx.clientInfo,
-      poToken: ctx.poTokenB64,
-      formats: ctx.adaptiveFormats,
-      callbacks: {
-        onReloadPlayerResponse: async () => {
-          const fresh = await extractYouTubeSabrContext(url, { forceRefresh: true });
-          if (!fresh.ok) throw new Error(fresh.error || 'Reload failed');
-          return {
-            serverAbrStreamingUrl: fresh.sabrUrl,
-            videoPlaybackUstreamerConfig: fresh.videoPlaybackUstreamerConfig,
-          };
+      sabr = new SabrStream({
+        videoId: attemptCtx.videoId,
+        fetchFunction: _makeSessionFetch(ses),
+        serverAbrStreamingUrl: attemptCtx.sabrUrl,
+        videoPlaybackUstreamerConfig: attemptCtx.videoPlaybackUstreamerConfig,
+        clientInfo: attemptCtx.clientInfo,
+        poToken: attemptCtx.poTokenB64,
+        formats: attemptCtx.adaptiveFormats,
+        callbacks: {
+          onMintPoToken: async () => {
+            const fresh = await extractYouTubeSabrContext(url, { forceRefresh: true });
+            if (!fresh.ok || !fresh.poTokenB64) {
+              throw new Error(fresh.error || 'PO token refresh failed');
+            }
+            return fresh.poTokenB64;
+          },
+          onReloadPlayerResponse: async () => {
+            const fresh = await extractYouTubeSabrContext(url, { forceRefresh: true });
+            if (!fresh.ok) throw new Error(fresh.error || 'Reload failed');
+            return {
+              serverAbrStreamingUrl: fresh.sabrUrl,
+              videoPlaybackUstreamerConfig: fresh.videoPlaybackUstreamerConfig,
+            };
+          },
         },
-      },
-    });
-
-    let streamError = null;
-    sabr.on('error', (err) => {
-      streamError = err;
-    });
-
-    const { videoStream, audioStream, selectedFormats } = await sabr.start({
-      videoFormat: pickedVideo,
-      audioFormat: pickedAudio,
-      enabledTrackTypes: mode === 'audio' ? 1 : 0, // 1=AUDIO_ONLY, 0=VIDEO_AND_AUDIO
-      maxRetries: 5,
-      isPostLiveDvr: false,
-    });
-
-    const expectedVideoBytes = mode === 'video' ? Number(selectedFormats.videoFormat?.contentLength || 0) : 0;
-    const expectedAudioBytes = Number(selectedFormats.audioFormat?.contentLength || 0);
-    const totalExpected = expectedVideoBytes + expectedAudioBytes;
-
-    let downloadedBytes = 0;
-    let lastBytes = 0;
-    let lastTick = Date.now();
-
-    progressTimer = setInterval(() => {
-      if (aborted) return;
-      const now = Date.now();
-      const dt = Math.max(0.1, (now - lastTick) / 1000);
-      const speedBps = (downloadedBytes - lastBytes) / dt;
-      lastBytes = downloadedBytes;
-      lastTick = now;
-      const pct = totalExpected > 0 ? Math.min(99, Math.round((downloadedBytes / totalExpected) * 100)) : 10;
-      sendLine({
-        type: 'progress',
-        downloaded_bytes: downloadedBytes,
-        total_bytes: totalExpected,
-        speed_bps: Math.max(0, speedBps),
-        pct,
       });
-    }, 250);
 
-    const tasks = [
-      _pipeReadableToFile(audioStream, audio_path, (n) => { downloadedBytes += n; }),
-    ];
-    if (mode === 'video' && videoStream) {
-      tasks.push(_pipeReadableToFile(videoStream, video_path, (n) => { downloadedBytes += n; }));
-    } else if (videoStream) {
-      try { await videoStream.cancel(); } catch (_) {}
+      let streamError = null;
+      sabr.on('error', (err) => {
+        streamError = err;
+        console.error('[sabr_downloader] SabrStream error:', err?.message || err);
+      });
+
+      const { videoStream, audioStream, selectedFormats } = await sabr.start({
+        videoFormat: pickedVideo,
+        audioFormat: pickedAudio,
+        enabledTrackTypes: mode === 'audio' ? 1 : 0, // 1=AUDIO_ONLY, 0=VIDEO_AND_AUDIO
+        maxRetries: 5,
+        stallDetectionMs: 45_000,
+        isPostLiveDvr: false,
+      });
+
+      const expectedVideoBytes = mode === 'video' ? Number(selectedFormats.videoFormat?.contentLength || 0) : 0;
+      const expectedAudioBytes = Number(selectedFormats.audioFormat?.contentLength || 0);
+      const totalExpected = expectedVideoBytes + expectedAudioBytes;
+
+      let downloadedBytes = 0;
+      let lastBytes = 0;
+      let lastTick = Date.now();
+
+      progressTimer = setInterval(() => {
+        if (aborted) return;
+        const now = Date.now();
+        const dt = Math.max(0.1, (now - lastTick) / 1000);
+        const speedBps = (downloadedBytes - lastBytes) / dt;
+        lastBytes = downloadedBytes;
+        lastTick = now;
+        const pct = totalExpected > 0 ? Math.min(99, Math.round((downloadedBytes / totalExpected) * 100)) : 10;
+        sendLine({
+          type: 'progress',
+          downloaded_bytes: downloadedBytes,
+          total_bytes: totalExpected,
+          speed_bps: Math.max(0, speedBps),
+          pct,
+        });
+      }, 250);
+
+      try {
+        const tasks = [
+          _pipeReadableToFile(audioStream, audio_path, (n) => { downloadedBytes += n; }),
+        ];
+        if (mode === 'video' && videoStream) {
+          tasks.push(_pipeReadableToFile(videoStream, video_path, (n) => { downloadedBytes += n; }));
+        } else if (videoStream) {
+          try { await videoStream.cancel(); } catch (_) {}
+        }
+
+        await Promise.all(tasks);
+      } finally {
+        if (progressTimer) {
+          clearInterval(progressTimer);
+          progressTimer = null;
+        }
+      }
+
+      if (aborted) return null;
+      if (streamError && downloadedBytes === 0) {
+        throw streamError;
+      }
+
+      return { downloadedBytes, totalExpected, selectedFormats };
+    };
+
+    let result;
+    try {
+      result = await runAttempt(ctx);
+    } catch (firstErr) {
+      if (aborted) return;
+      console.warn('[sabr_downloader] First attempt failed, refreshing context:', firstErr?.message || firstErr);
+      const freshCtx = await extractYouTubeSabrContext(url, { forceRefresh: true });
+      if (aborted) return;
+      if (!freshCtx.ok) throw firstErr;
+      result = await runAttempt(freshCtx);
     }
 
-    await Promise.all(tasks);
-    clearInterval(progressTimer);
-    progressTimer = null;
-
-    if (aborted) return;
-    if (streamError && downloadedBytes === 0) {
-      throw streamError;
-    }
+    if (!result || aborted) return;
+    const { downloadedBytes, totalExpected, selectedFormats } = result;
 
     sendLine({
       type: 'done',
