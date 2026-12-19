@@ -318,6 +318,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   selectDirectory:          (options) => ipcRenderer.invoke('select-directory-dialog', options),
   guestExtractMetadata:     (url)     => ipcRenderer.invoke('downloader:guest-metadata', url),
   guestExtractMedia:        (url)     => ipcRenderer.invoke('downloader:guest-extract', url),
+  getSabrBridgeUrl:         ()        => ipcRenderer.invoke('downloader:sabr-bridge-url'),
 
   // ── Long Screen Shot status events ──────────────────────────────────────────
   onLongScreenshotStatus: (cb) => {

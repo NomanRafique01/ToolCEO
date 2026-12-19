@@ -23,6 +23,11 @@ const fs        = require('fs');
 const os        = require('os');
 const https     = require('https');
 const http      = require('http');
+const {
+  extractYouTubeSabrContext,
+  startSabrBridgeServer,
+  getSabrBridgeUrl,
+} = require('./sabr_downloader');
 const crypto    = require('crypto');
 const AdmZip    = require('adm-zip');
 const { autoUpdater } = require('electron-updater');
@@ -4166,6 +4171,12 @@ if (!app.isPackaged) {
 
 app.whenReady().then(async () => {
   try { require('qrcode'); } catch (_) {}
+  startSabrBridgeServer().catch((err) => {
+    console.warn('[Downloader] Failed to start SABR bridge server:', err?.message || err);
+  });
+  ipcMain.handle('downloader:sabr-bridge-url', async () => {
+    return getSabrBridgeUrl() || await startSabrBridgeServer().catch(() => '');
+  });
   ipcMain.handle('get-network-ips', () => _getPhoneTransferNetworkInterfaces());
   ipcMain.handle('phone-transfer:is-installed', () => isPhoneTransferInstalled());
   ipcMain.handle('phone-transfer:check-gateway', (_event, sessionId) => ensurePhoneTransferGateway(sessionId));
@@ -4650,6 +4661,23 @@ app.whenReady().then(async () => {
   });
 
   ipcMain.handle('downloader:guest-extract', async (_event, targetUrl) => {
+    const sabrCtx = await extractYouTubeSabrContext(targetUrl).catch(() => null);
+    if (sabrCtx?.ok) {
+      const bridgeUrl = getSabrBridgeUrl() || await startSabrBridgeServer().catch(() => '');
+      return {
+        ok: true,
+        url: sabrCtx.url,
+        title: sabrCtx.title,
+        thumbnail: sabrCtx.thumbnail,
+        duration: sabrCtx.duration,
+        uploader: sabrCtx.uploader,
+        extractor: 'YouTube',
+        video_qualities: sabrCtx.video_qualities,
+        audio_formats: sabrCtx.audio_formats,
+        sabr_ready: true,
+        sabr_bridge_url: bridgeUrl,
+      };
+    }
     const videoId = _extractYouTubeVideoId(targetUrl);
     if (!videoId) return { ok: false, error: 'Unsupported URL for guest extraction.' };
 

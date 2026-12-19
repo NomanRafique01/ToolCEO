@@ -13,12 +13,14 @@ Endpoints:
 from __future__ import annotations
 
 import asyncio
+import importlib.util
 import json
 import mimetypes
 import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -41,8 +43,30 @@ _AUDIO_BITRATES = {"320", "256", "192", "128"}
 _COOKIE_BROWSERS = {"chrome", "edge", "firefox", "brave", "opera", "vivaldi", "chromium"}
 _AUTO_COOKIE_BROWSERS = ("firefox", "edge", "chrome", "brave", "opera")
 _last_working_browser: Optional[str] = None
-_PROG_RE = re.compile(r"TOOLCEO_PROG:\s*([0-9]+(?:\.[0-9]+)?)%")
+_PROG_RE = re.compile(r"TOOLCEO_PROG:\s*([^\r\n]+)")
 _STD_PROG_RE = re.compile(r"\[download\]\s+([0-9]+(?:\.[0-9]+)?)%")
+_ARIA2_PROG_RE = re.compile(
+    r"\[#\w+\s+([0-9.]+)([KMGT]?i?B)/([0-9.]+)([KMGT]?i?B)\(([0-9]+)%\).*?DL:([0-9.]+)([KMGT]?i?B)",
+    re.IGNORECASE,
+)
+
+
+def _unit_to_bytes(num_str: str, unit: str) -> int:
+    try:
+        val = float(num_str)
+    except (TypeError, ValueError):
+        return 0
+    u = (unit or "").upper()
+    mult = 1
+    if u.startswith("K"):
+        mult = 1024
+    elif u.startswith("M"):
+        mult = 1024 ** 2
+    elif u.startswith("G"):
+        mult = 1024 ** 3
+    elif u.startswith("T"):
+        mult = 1024 ** 4
+    return int(val * mult)
 
 
 class ProbeRequest(BaseModel):
@@ -66,6 +90,7 @@ class StartDownloadRequest(BaseModel):
     po_token: Optional[str] = None
     visitor_data: Optional[str] = None
     direct_streams: Optional[dict] = None
+    sabr_bridge_url: Optional[str] = None
 
 
 def _default_downloads_dir() -> Path:
@@ -121,7 +146,21 @@ def _normalize_browser(browser: Optional[str]) -> Optional[str]:
 
 def _needs_auth_fallback(raw: str) -> bool:
     lower = (raw or "").lower()
-    return any(tok in lower for tok in ("sign in to confirm", "login required", "cookies", "private", "403", "429"))
+    return any(
+        tok in lower
+        for tok in (
+            "sign in to confirm",
+            "confirm you",
+            "not a bot",
+            "login required",
+            "cookie",
+            "dpapi",
+            "database",
+            "private",
+            "403",
+            "429",
+        )
+    )
 
 
 def _friendly_ytdlp_error(raw: str, has_cookies: bool) -> str:
@@ -144,6 +183,13 @@ def _valid_cookies_file(cookies_file: Optional[str]) -> Optional[str]:
     return None
 
 
+def _ytdlp_base_cmd(ytdlp: str) -> list[str]:
+    """Use the venv yt_dlp module when available so plugins like bgutil-pot load."""
+    if importlib.util.find_spec("yt_dlp") is not None:
+        return [sys.executable, "-m", "yt_dlp"]
+    return [ytdlp]
+
+
 def _run_probe_cmd(
     ytdlp: str,
     url: str,
@@ -153,7 +199,7 @@ def _run_probe_cmd(
     visitor_data: Optional[str] = None,
 ) -> subprocess.CompletedProcess:
     cmd = [
-        ytdlp,
+        *_ytdlp_base_cmd(ytdlp),
         "--dump-single-json",
         "--no-playlist",
         "--no-warnings",
@@ -286,6 +332,124 @@ async def probe_media_info(req: ProbeRequest):
     })
 
 
+def _parse_int(val: str) -> int:
+    try:
+        v = val.strip()
+        if not v or v.upper() in ("NA", "NONE"):
+            return 0
+        return max(0, int(float(v)))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _parse_float(val: str) -> float:
+    try:
+        v = val.strip()
+        if not v or v.upper() in ("NA", "NONE"):
+            return 0.0
+        return max(0.0, float(v))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _build_ytdlp_cmd(
+    ytdlp: str,
+    url: str,
+    mode: str,
+    quality: str,
+    out_format: str,
+    bitrate: str,
+    out_tmpl: str,
+    ffmpeg: Optional[str],
+    aria2: Optional[str],
+    cookies_file: Optional[str],
+    cookies_browser: Optional[str],
+    po_token: Optional[str],
+    visitor_data: Optional[str],
+    player_client: Optional[str] = None,
+) -> list[str]:
+    cmd = [
+        *_ytdlp_base_cmd(ytdlp),
+        "--no-playlist",
+        "--no-warnings",
+        "--newline",
+        "--continue",
+        "--progress",
+        "--progress-template",
+        "download:TOOLCEO_PROG:%(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s",
+        "--concurrent-fragments", "16",
+        "--retries", "5",
+        "--fragment-retries", "5",
+        "-o", out_tmpl,
+    ]
+
+    if ffmpeg:
+        cmd.extend(["--ffmpeg-location", str(Path(ffmpeg).parent)])
+
+    if shutil.which("node"):
+        cmd.extend(["--js-runtimes", "node"])
+
+    if aria2:
+        cmd.extend([
+            "--downloader", aria2,
+            "--downloader-args", "aria2c:-x 8 -s 8 -k 1M --summary-interval=1 --console-log-level=notice",
+        ])
+
+    if cookies_file:
+        cmd.extend(["--cookies", cookies_file])
+    elif cookies_browser:
+        cmd.extend(["--cookies-from-browser", cookies_browser])
+
+    yt_args: list[str] = []
+    if player_client:
+        yt_args.append(f"player_client={player_client}")
+    elif po_token:
+        yt_args.append("player_client=web")
+    if po_token:
+        yt_args.append(f"po_token=web.gvs+{po_token}")
+        if visitor_data:
+            yt_args.append(f"visitor_data={visitor_data}")
+    if yt_args:
+        cmd.extend(["--extractor-args", "youtube:" + ";".join(yt_args)])
+
+    if mode == "audio":
+        audio_fmt = out_format if out_format in _AUDIO_FORMATS else "mp3"
+        q_kbps = bitrate if bitrate in _AUDIO_BITRATES else "320"
+        cmd.extend([
+            "-f", "bestaudio/best",
+            "-x",
+            "--audio-format", audio_fmt,
+            "--audio-quality", f"{q_kbps}K",
+        ])
+    else:
+        container = out_format if out_format in _VIDEO_CONTAINERS else "mp4"
+        if quality != "best" and quality.isdigit():
+            h = int(quality)
+            if container == "mp4":
+                fmt_expr = (
+                    f"bestvideo[height<={h}][vcodec^=avc1]+bestaudio[acodec^=mp4a]/"
+                    f"bestvideo[height<={h}][ext=mp4]+bestaudio[ext=m4a]/"
+                    f"bestvideo[height<={h}]+bestaudio/best[height<={h}]/best"
+                )
+            else:
+                fmt_expr = f"bestvideo[height<={h}]+bestaudio/best[height<={h}]/best"
+        else:
+            if container == "mp4":
+                fmt_expr = (
+                    "bestvideo[vcodec^=avc1]+bestaudio[acodec^=mp4a]/"
+                    "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best"
+                )
+            else:
+                fmt_expr = "bestvideo+bestaudio/best"
+        cmd.extend([
+            "-f", fmt_expr,
+            "--merge-output-format", container,
+        ])
+
+    cmd.append(url)
+    return cmd
+
+
 def _run_download_job(
     job_id: str,
     url: str,
@@ -301,6 +465,7 @@ def _run_download_job(
     visitor_data: Optional[str] = None,
     direct_streams: Optional[dict] = None,
 ) -> None:
+    global _last_working_browser
     ytdlp = find_ytdlp()
     if not ytdlp:
         job_store.set_error(job_id, "Downloader Module is not installed.")
@@ -308,136 +473,187 @@ def _run_download_job(
 
     aria2 = find_aria2()
     ffmpeg = find_ffmpeg()
-
     tmp_dir = Path(tempfile.mkdtemp(prefix="toolceo_dl_"))
-    proc: subprocess.Popen | None = None
 
     try:
+        job_store.set_job_metadata(job_id, phase="starting", speed_bps=0.0)
         job_store.set_progress(job_id, 5)
         output_dir.mkdir(parents=True, exist_ok=True)
         out_tmpl = str(tmp_dir / "media.%(ext)s")
 
-        cmd = [
-            ytdlp,
-            "--no-playlist",
-            "--no-warnings",
-            "--newline",
-            "--progress",
-            "--progress-template", "download:TOOLCEO_PROG:%(progress._percent_str)s",
-            "--concurrent-fragments", "16",
-            "--retries", "5",
-            "--fragment-retries", "5",
-            "-o", out_tmpl,
-        ]
+        is_youtube = bool(re.search(r"(?:youtube\.com|youtu\.be)/", url, re.IGNORECASE))
+        effective_aria2 = None if is_youtube else aria2
 
-        if ffmpeg:
-            cmd.extend(["--ffmpeg-location", str(Path(ffmpeg).parent)])
+        # Build ordered auth & downloader strategies:
+        # For YouTube, native yt-dlp (--concurrent-fragments 16) avoids aria2c 403s
+        # and streams exact TOOLCEO_PROG byte/speed metrics.
+        strategies: list[tuple[Optional[str], Optional[str], Optional[str], Optional[str]]] = []
+        if cookies_file or cookies_browser:
+            strategies.append((cookies_file, cookies_browser, effective_aria2, None))
+            if effective_aria2:
+                strategies.append((cookies_file, cookies_browser, None, None))
+        strategies.append((None, None, effective_aria2, None))
+        if is_youtube:
+            strategies.append((None, None, None, "tv,web_safari"))
+        if effective_aria2:
+            strategies.append((None, None, None, None))
+        if _last_working_browser and _last_working_browser != cookies_browser:
+            strategies.append((None, _last_working_browser, None, None))
 
-        if cookies_file:
-            cmd.extend(["--cookies", cookies_file])
-        elif cookies_browser:
-            cmd.extend(["--cookies-from-browser", cookies_browser])
-
-        if po_token:
-            yt_args = [f"po_token=web.gvs+{po_token}"]
-            if visitor_data:
-                yt_args.append(f"visitor_data={visitor_data}")
-            cmd.extend(["--extractor-args", "youtube:" + ";".join(yt_args)])
-
-        if aria2:
-            cmd.extend([
-                "--downloader", aria2,
-                "--downloader-args", "aria2c:-x 16 -s 16 -k 1M --summary-interval=0",
-            ])
-
-        if mode == "audio":
-            audio_fmt = out_format if out_format in _AUDIO_FORMATS else "mp3"
-            q_kbps = bitrate if bitrate in _AUDIO_BITRATES else "320"
-            cmd.extend([
-                "-f", "bestaudio/best",
-                "-x",
-                "--audio-format", audio_fmt,
-                "--audio-quality", f"{q_kbps}K",
-            ])
-        else:
-            container = out_format if out_format in _VIDEO_CONTAINERS else "mp4"
-            if quality != "best" and quality.isdigit():
-                h = int(quality)
-                if container == "mp4":
-                    fmt_expr = (
-                        f"bestvideo[height<={h}][ext=mp4]+bestaudio[ext=m4a]/"
-                        f"bestvideo[height<={h}]+bestaudio/best[height<={h}]/best"
-                    )
-                else:
-                    fmt_expr = f"bestvideo[height<={h}]+bestaudio/best[height<={h}]/best"
-            else:
-                if container == "mp4":
-                    fmt_expr = "bestvideo[ext=mp4]+bestaudio[ext=m4a]/bestvideo+bestaudio/best"
-                else:
-                    fmt_expr = "bestvideo+bestaudio/best"
-            cmd.extend([
-                "-f", fmt_expr,
-                "--merge-output-format", container,
-            ])
-
-        cmd.append(url)
-
-        proc = subprocess.Popen(
-            cmd,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-            bufsize=1,
-            **get_subprocess_kwargs(),
-        )
-
-        # Watch cancel_event in background so cancellation kills subprocess immediately
-        stop_watch = threading.Event()
-
-        def _watch_cancel() -> None:
-            while not stop_watch.is_set():
-                if job_store.is_cancelled(job_id):
-                    _kill_process_tree(proc)
-                    return
-                stop_watch.wait(0.25)
-
-        watcher = threading.Thread(target=_watch_cancel, daemon=True)
-        watcher.start()
-
+        strat_idx = 0
         last_err_line = ""
         last_pct = 5
-        if proc.stdout is not None:
-            for raw_line in proc.stdout:
+        succeeded = False
+
+        while strat_idx < len(strategies):
+            job = job_store.get_job(job_id)
+            if not job or job_store.is_cancelled(job_id):
+                job_store.set_cancelled(job_id)
+                return
+
+            if job_store.is_paused(job_id):
+                job.resume_event.wait()
                 if job_store.is_cancelled(job_id):
-                    break
-                line = raw_line.strip()
-                if not line:
-                    continue
-                m = _PROG_RE.search(line) or _STD_PROG_RE.search(line)
-                if m:
-                    try:
-                        pct = int(float(m.group(1)))
-                        mapped = max(last_pct, min(92, 5 + int(pct * 0.87)))
-                        if mapped > last_pct:
-                            last_pct = mapped
-                            job_store.set_progress(job_id, mapped)
-                    except ValueError:
-                        pass
-                elif "[Merger]" in line or "[ExtractAudio]" in line or "[Fixup" in line:
-                    job_store.set_progress(job_id, 94)
-                elif "ERROR:" in line:
-                    last_err_line = re.sub(r"^ERROR:\s*", "", line)
+                    job_store.set_cancelled(job_id)
+                    return
+                continue
 
-        rc = proc.wait()
-        stop_watch.set()
+            c_file, c_browser, use_aria2, p_client = strategies[strat_idx]
+            cmd = _build_ytdlp_cmd(
+                ytdlp, url, mode, quality, out_format, bitrate, out_tmpl,
+                ffmpeg, use_aria2, c_file, c_browser, po_token, visitor_data,
+                player_client=p_client,
+            )
 
-        if job_store.is_cancelled(job_id):
-            job_store.set_cancelled(job_id)
-            return
+            proc = subprocess.Popen(
+                cmd,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                bufsize=1,
+                **get_subprocess_kwargs(),
+            )
 
-        if rc != 0:
+            stop_watch = threading.Event()
+            paused_this_run = False
+
+            def _watch_state() -> None:
+                nonlocal paused_this_run
+                while not stop_watch.is_set():
+                    if job_store.is_cancelled(job_id):
+                        _kill_process_tree(proc)
+                        return
+                    if job_store.is_paused(job_id):
+                        paused_this_run = True
+                        _kill_process_tree(proc)
+                        return
+                    stop_watch.wait(0.2)
+
+            watcher = threading.Thread(target=_watch_state, daemon=True)
+            watcher.start()
+
+            run_err_line = ""
+            if proc.stdout is not None:
+                for raw_line in proc.stdout:
+                    if job_store.is_cancelled(job_id) or job_store.is_paused(job_id):
+                        break
+                    line = raw_line.strip()
+                    if not line:
+                        continue
+                    m = _PROG_RE.search(line)
+                    if m:
+                        parts = m.group(1).split("|")
+                        pct_str = parts[0].replace("%", "").strip()
+                        dl_bytes = _parse_int(parts[1]) if len(parts) > 1 else 0
+                        tot_bytes = _parse_int(parts[2]) if len(parts) > 2 else 0
+                        if tot_bytes <= 0 and len(parts) > 3:
+                            tot_bytes = _parse_int(parts[3])
+                        speed_bps = _parse_float(parts[4]) if len(parts) > 4 else 0.0
+                        job_store.set_job_metadata(
+                            job_id,
+                            downloaded_bytes=dl_bytes,
+                            total_bytes=tot_bytes,
+                            speed_bps=speed_bps,
+                            phase="downloading",
+                        )
+                        try:
+                            pct = int(float(pct_str))
+                            mapped = max(last_pct, min(92, 5 + int(pct * 0.87)))
+                            if mapped > last_pct:
+                                last_pct = mapped
+                                job_store.set_progress(job_id, mapped)
+                        except ValueError:
+                            pass
+                    else:
+                        am = _ARIA2_PROG_RE.search(line)
+                        if am:
+                            dl_b = _unit_to_bytes(am.group(1), am.group(2))
+                            tot_b = _unit_to_bytes(am.group(3), am.group(4))
+                            pct_val = int(am.group(5))
+                            spd_b = float(_unit_to_bytes(am.group(6), am.group(7)))
+                            job_store.set_job_metadata(
+                                job_id,
+                                downloaded_bytes=dl_b,
+                                total_bytes=tot_b,
+                                speed_bps=spd_b,
+                                phase="downloading",
+                            )
+                            mapped = max(last_pct, min(92, 5 + int(pct_val * 0.87)))
+                            if mapped > last_pct:
+                                last_pct = mapped
+                                job_store.set_progress(job_id, mapped)
+                        else:
+                            sm = _STD_PROG_RE.search(line)
+                            if sm:
+                                try:
+                                    pct = int(float(sm.group(1)))
+                                    mapped = max(last_pct, min(92, 5 + int(pct * 0.87)))
+                                    if mapped > last_pct:
+                                        last_pct = mapped
+                                        job_store.set_progress(job_id, mapped)
+                                except ValueError:
+                                    pass
+                            elif line.startswith("[download] Destination:"):
+                                job_store.set_job_metadata(job_id, phase="downloading")
+                            elif "[Merger]" in line or "[ExtractAudio]" in line or "[Fixup" in line:
+                                job_store.set_job_metadata(job_id, phase="processing", speed_bps=0.0)
+                                job_store.set_progress(job_id, 94)
+                            elif "ERROR:" in line:
+                                run_err_line = re.sub(r"^ERROR:\s*", "", line)
+
+            rc = proc.wait()
+            stop_watch.set()
+            watcher.join(timeout=1)
+
+            if job_store.is_cancelled(job_id):
+                job_store.set_cancelled(job_id)
+                return
+
+            if paused_this_run or job_store.is_paused(job_id):
+                # Wait until resumed, then re-run same strategy with --continue
+                job.resume_event.wait()
+                if job_store.is_cancelled(job_id):
+                    job_store.set_cancelled(job_id)
+                    return
+                continue
+
+            if rc == 0:
+                if c_browser:
+                    _last_working_browser = c_browser
+                succeeded = True
+                break
+
+            if run_err_line:
+                last_err_line = run_err_line
+
+            # Try next strategy on auth/bot/403 errors or if initial cookie file failed
+            strat_idx += 1
+            if not _needs_auth_fallback(last_err_line) and strat_idx > 1:
+                break
+
+        if not succeeded:
             if direct_streams and (direct_streams.get("video") or direct_streams.get("audio")):
                 shutil.rmtree(tmp_dir, ignore_errors=True)
                 _run_direct_streams_job(
@@ -507,8 +723,8 @@ def _download_direct_url(
             "-s", conns,
             "-k", "1M",
             "--allow-overwrite=true",
-            "--summary-interval=0",
-            "--console-log-level=error",
+            "--summary-interval=1",
+            "--console-log-level=notice",
             "--header=User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
             "--header=Referer: https://www.youtube.com/",
             "--header=Origin: https://www.youtube.com",
@@ -524,13 +740,44 @@ def _download_direct_url(
             text=True,
             encoding="utf-8",
             errors="replace",
+            bufsize=1,
             **get_subprocess_kwargs(),
         )
-        while proc.poll() is None:
-            if job_store.is_cancelled(job_id):
-                _kill_process_tree(proc)
-                raise RuntimeError("Operation cancelled.")
-            time.sleep(0.25)
+        stop_watch = threading.Event()
+
+        def _watch_aria2() -> None:
+            while not stop_watch.is_set():
+                if job_store.is_cancelled(job_id):
+                    _kill_process_tree(proc)
+                    return
+                stop_watch.wait(0.2)
+
+        watcher = threading.Thread(target=_watch_aria2, daemon=True)
+        watcher.start()
+        if proc.stdout is not None:
+            for raw_line in proc.stdout:
+                if job_store.is_cancelled(job_id):
+                    break
+                am = _ARIA2_PROG_RE.search(raw_line)
+                if am:
+                    dl_b = _unit_to_bytes(am.group(1), am.group(2))
+                    tot_b = _unit_to_bytes(am.group(3), am.group(4))
+                    pct_val = int(am.group(5))
+                    spd_b = float(_unit_to_bytes(am.group(6), am.group(7)))
+                    job_store.set_job_metadata(
+                        job_id,
+                        downloaded_bytes=dl_b,
+                        total_bytes=tot_b,
+                        speed_bps=spd_b,
+                        phase="downloading",
+                    )
+                    mapped = pct_start + int((pct_val / 100.0) * (pct_end - pct_start))
+                    job_store.set_progress(job_id, min(pct_end, mapped))
+        proc.wait()
+        stop_watch.set()
+        watcher.join(timeout=1)
+        if job_store.is_cancelled(job_id):
+            raise RuntimeError("Operation cancelled.")
         if proc.returncode == 0 and dest_file.exists() and dest_file.stat().st_size > 0:
             job_store.set_progress(job_id, pct_end)
             return
@@ -549,14 +796,33 @@ def _download_direct_url(
     with urllib.request.urlopen(req, timeout=30) as resp, open(dest_file, "wb") as fh:
         total = int(resp.headers.get("Content-Length") or 0)
         read_bytes = 0
+        last_t = time.monotonic()
+        last_b = 0
+        job_store.set_job_metadata(job_id, phase="downloading", total_bytes=total)
         while True:
             if job_store.is_cancelled(job_id):
                 raise RuntimeError("Operation cancelled.")
+            job = job_store.get_job(job_id)
+            if job and job_store.is_paused(job_id):
+                job.resume_event.wait()
+                last_t = time.monotonic()
+                last_b = read_bytes
+                continue
             chunk = resp.read(256 * 1024)
             if not chunk:
                 break
             fh.write(chunk)
             read_bytes += len(chunk)
+            now = time.monotonic()
+            dt = now - last_t
+            spd = ((read_bytes - last_b) / dt) if dt >= 0.25 else 0.0
+            if dt >= 0.25:
+                last_t = now
+                last_b = read_bytes
+            meta_kwargs = {"downloaded_bytes": read_bytes, "total_bytes": total, "phase": "downloading"}
+            if spd > 0:
+                meta_kwargs["speed_bps"] = spd
+            job_store.set_job_metadata(job_id, **meta_kwargs)
             if total > 0:
                 pct = pct_start + int((read_bytes / total) * (pct_end - pct_start))
                 job_store.set_progress(job_id, min(pct_end, pct))
@@ -686,9 +952,270 @@ def _run_direct_streams_job(
         shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
+def _mux_or_convert_sabr(
+    ffmpeg: Optional[str],
+    mode: str,
+    out_format: str,
+    bitrate: str,
+    raw_video: Path,
+    raw_audio: Path,
+    video_mime: str,
+    audio_mime: str,
+    output_dir: Path,
+    stem: str,
+) -> Path:
+    if mode == "audio":
+        audio_fmt = out_format if out_format in _AUDIO_FORMATS else "mp3"
+        q_kbps = bitrate if bitrate in _AUDIO_BITRATES else "320"
+        final_path = _unique_dest_path(output_dir, stem, audio_fmt)
+        if ffmpeg:
+            ff_cmd = [ffmpeg, "-y", "-i", str(raw_audio), "-vn"]
+            if audio_fmt in {"mp3", "aac", "ogg", "opus"}:
+                ff_cmd.extend(["-b:a", f"{q_kbps}k"])
+            ff_cmd.append(str(final_path))
+            proc = subprocess.run(ff_cmd, capture_output=True, text=True, **get_subprocess_kwargs())
+            if proc.returncode != 0 or not final_path.exists():
+                raise RuntimeError("FFmpeg audio conversion failed.")
+        else:
+            shutil.move(str(raw_audio), str(final_path))
+        return final_path
+
+    container = out_format if out_format in _VIDEO_CONTAINERS else "mp4"
+    final_path = _unique_dest_path(output_dir, stem, container)
+    if not ffmpeg:
+        shutil.move(str(raw_video), str(final_path))
+        return final_path
+
+    vm = (video_mime or "").lower()
+    am = (audio_mime or "").lower()
+    can_stream_copy = (
+        container == "mkv"
+        or (container == "mp4" and "mp4" in vm and "mp4" in am)
+        or (container == "webm" and "webm" in vm and "webm" in am)
+    )
+    if can_stream_copy:
+        ff_cmd = [
+            ffmpeg, "-y",
+            "-i", str(raw_video),
+            "-i", str(raw_audio),
+            "-c", "copy",
+            "-movflags", "+faststart",
+            str(final_path),
+        ]
+        proc = subprocess.run(ff_cmd, capture_output=True, text=True, **get_subprocess_kwargs())
+        if proc.returncode == 0 and final_path.exists():
+            return final_path
+
+    ff_cmd2 = [ffmpeg, "-y", "-i", str(raw_video), "-i", str(raw_audio)]
+    if container == "mp4":
+        ff_cmd2.extend([
+            "-c:v", "copy" if "mp4" in vm else "libx264",
+            *([] if "mp4" in vm else ["-preset", "veryfast", "-crf", "20"]),
+            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart",
+        ])
+    ff_cmd2.append(str(final_path))
+    proc2 = subprocess.run(ff_cmd2, capture_output=True, text=True, **get_subprocess_kwargs())
+    if proc2.returncode != 0 or not final_path.exists():
+        raise RuntimeError("FFmpeg muxing failed.")
+    return final_path
+
+
+def _run_sabr_bridge_job(
+    job_id: str,
+    sabr_bridge_url: str,
+    url: str,
+    mode: str,
+    quality: str,
+    out_format: str,
+    bitrate: str,
+    output_dir: Path,
+    stem: str,
+    cookies_browser: Optional[str] = None,
+    cookies_file: Optional[str] = None,
+    po_token: Optional[str] = None,
+    visitor_data: Optional[str] = None,
+    direct_streams: Optional[dict] = None,
+) -> None:
+    import urllib.request
+
+    ffmpeg = find_ffmpeg()
+    tmp_dir = Path(tempfile.mkdtemp(prefix="toolceo_sabr_"))
+    try:
+        job_store.set_job_metadata(job_id, phase="starting", speed_bps=0.0)
+        job_store.set_progress(job_id, 5)
+        output_dir.mkdir(parents=True, exist_ok=True)
+
+        raw_video = tmp_dir / "video_raw.bin"
+        raw_audio = tmp_dir / "audio_raw.bin"
+
+        while True:
+            if job_store.is_cancelled(job_id):
+                job_store.set_cancelled(job_id)
+                return
+
+            job = job_store.get_job(job_id)
+            if job and job_store.is_paused(job_id):
+                job.resume_event.wait()
+                if job_store.is_cancelled(job_id):
+                    job_store.set_cancelled(job_id)
+                    return
+                continue
+
+            payload = json.dumps({
+                "url": url,
+                "mode": mode,
+                "quality": quality,
+                "format": out_format,
+                "video_path": str(raw_video),
+                "audio_path": str(raw_audio),
+            }).encode("utf-8")
+
+            req = urllib.request.Request(
+                f"{sabr_bridge_url.rstrip('/')}/sabr/download",
+                data=payload,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+
+            resp = urllib.request.urlopen(req, timeout=300)
+            stop_watch = threading.Event()
+            paused_this_run = False
+
+            def _watch_sabr() -> None:
+                nonlocal paused_this_run
+                while not stop_watch.is_set():
+                    if job_store.is_cancelled(job_id):
+                        try:
+                            resp.close()
+                        except Exception:
+                            pass
+                        return
+                    if job_store.is_paused(job_id):
+                        paused_this_run = True
+                        try:
+                            resp.close()
+                        except Exception:
+                            pass
+                        return
+                    stop_watch.wait(0.2)
+
+            watcher = threading.Thread(target=_watch_sabr, daemon=True)
+            watcher.start()
+
+            done_msg = None
+            err_msg = None
+            last_pct = 5
+            try:
+                for raw_line in resp:
+                    if job_store.is_cancelled(job_id) or job_store.is_paused(job_id):
+                        break
+                    line = raw_line.decode("utf-8", errors="replace").strip()
+                    if not line:
+                        continue
+                    try:
+                        evt = json.loads(line)
+                    except Exception:
+                        continue
+                    etype = evt.get("type")
+                    if etype == "progress":
+                        dl_b = int(evt.get("downloaded_bytes") or 0)
+                        tot_b = int(evt.get("total_bytes") or 0)
+                        spd_b = float(evt.get("speed_bps") or 0.0)
+                        pct_val = int(evt.get("pct") or 0)
+                        job_store.set_job_metadata(
+                            job_id,
+                            downloaded_bytes=dl_b,
+                            total_bytes=tot_b,
+                            speed_bps=spd_b,
+                            phase="downloading",
+                        )
+                        mapped = max(last_pct, min(88, 5 + int(pct_val * 0.83)))
+                        if mapped > last_pct:
+                            last_pct = mapped
+                            job_store.set_progress(job_id, mapped)
+                    elif etype == "done":
+                        done_msg = evt
+                        break
+                    elif etype == "error":
+                        err_msg = evt.get("error") or "YouTube stream download failed."
+                        break
+            finally:
+                stop_watch.set()
+                try:
+                    resp.close()
+                except Exception:
+                    pass
+                watcher.join(timeout=1)
+
+            if job_store.is_cancelled(job_id):
+                job_store.set_cancelled(job_id)
+                return
+
+            if paused_this_run or job_store.is_paused(job_id):
+                if job:
+                    job.resume_event.wait()
+                if job_store.is_cancelled(job_id):
+                    job_store.set_cancelled(job_id)
+                    return
+                continue
+
+            if done_msg:
+                job_store.set_job_metadata(job_id, phase="processing", speed_bps=0.0)
+                job_store.set_progress(job_id, 92)
+                final_path = _mux_or_convert_sabr(
+                    ffmpeg,
+                    mode,
+                    out_format,
+                    bitrate,
+                    raw_video,
+                    raw_audio,
+                    done_msg.get("video_mime") or "",
+                    done_msg.get("audio_mime") or "",
+                    output_dir,
+                    stem,
+                )
+                mime, _ = mimetypes.guess_type(str(final_path))
+                job_store.set_job_metadata(job_id, destination_dir=str(final_path.parent))
+                job_store.set_done(
+                    job_id,
+                    result=b"",
+                    filename=final_path.name,
+                    media_type=mime or "application/octet-stream",
+                )
+                return
+
+            # SABR bridge failed; fall back to yt-dlp if available
+            if find_ytdlp():
+                shutil.rmtree(tmp_dir, ignore_errors=True)
+                _run_download_job(
+                    job_id, url, mode, quality, out_format, bitrate,
+                    output_dir, stem, cookies_browser, cookies_file,
+                    po_token, visitor_data, direct_streams,
+                )
+                return
+            job_store.set_error(job_id, err_msg or "YouTube download failed.")
+            return
+    except Exception as exc:
+        if job_store.is_cancelled(job_id):
+            job_store.set_cancelled(job_id)
+            return
+        if find_ytdlp():
+            shutil.rmtree(tmp_dir, ignore_errors=True)
+            _run_download_job(
+                job_id, url, mode, quality, out_format, bitrate,
+                output_dir, stem, cookies_browser, cookies_file,
+                po_token, visitor_data, direct_streams,
+            )
+            return
+        job_store.set_error(job_id, f"Download error: {exc}")
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
 @router.post("/start", summary="Start background video/audio download")
 async def start_download(req: StartDownloadRequest):
-    if not find_ytdlp() and not req.direct_streams:
+    is_youtube = bool(re.search(r"(?:youtube\.com|youtu\.be)/", req.url or "", re.IGNORECASE))
+    if not find_ytdlp() and not req.direct_streams and not (is_youtube and req.sabr_bridge_url):
         raise HTTPException(
             status_code=503,
             detail="Downloader Module is not installed. Please install it from Modules.",
@@ -707,11 +1234,25 @@ async def start_download(req: StartDownloadRequest):
 
     job = job_store.create_job()
     job_store.set_job_metadata(job.id, destination_dir=str(dest_dir))
-    # Use yt-dlp whenever the module is available. A guest/browser capture can
-    # contain only the currently selected stream, while yt-dlp can resolve the
-    # exact height requested by the user. _run_download_job already falls back
-    # to direct streams if its extraction fails.
-    if find_ytdlp():
+    if is_youtube and req.sabr_bridge_url and not cookies_file:
+        job_executor.submit(
+            _run_sabr_bridge_job,
+            job.id,
+            req.sabr_bridge_url,
+            url,
+            mode,
+            quality,
+            out_format,
+            bitrate,
+            dest_dir,
+            stem,
+            browser,
+            cookies_file,
+            req.po_token,
+            req.visitor_data,
+            req.direct_streams,
+        )
+    elif find_ytdlp():
         job_executor.submit(
             _run_download_job,
             job.id,
@@ -755,3 +1296,15 @@ async def start_download(req: StartDownloadRequest):
             cookies_file,
         )
     return JSONResponse({"job_id": job.id, "output_dir": str(dest_dir)}, status_code=202)
+
+
+@router.post("/pause/{job_id}", summary="Pause an active download job")
+async def pause_download(job_id: str):
+    ok = job_store.pause_job(job_id)
+    return JSONResponse({"ok": ok, "paused": job_store.is_paused(job_id)})
+
+
+@router.post("/resume/{job_id}", summary="Resume a paused download job")
+async def resume_download(job_id: str):
+    ok = job_store.resume_job(job_id)
+    return JSONResponse({"ok": ok, "paused": job_store.is_paused(job_id)})

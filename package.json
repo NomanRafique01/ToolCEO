@@ -113,6 +113,7 @@
     "better-sqlite3": "^13.0.3",
     "electron-updater": "^6.8.11",
     "fuse.js": "^7.5.0",
+    "googlevideo": "^5.2.0",
     "qrcode": "^1.5.4"
   },
   "devDependencies": {
