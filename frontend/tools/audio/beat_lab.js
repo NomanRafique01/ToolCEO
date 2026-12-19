@@ -948,7 +948,7 @@ function _showBeatLabPanel(file, color) {
           <path d="M4 6h16M4 18h16"/>
         </svg>
         <span class="eb-header-text">
-          <strong>${_blExt.toUpperCase()}</strong> &middot; <span id="bl-duration-label">${fmtTime(_duration)}</span> &middot; ${fmtBytes(file.size)}
+          <strong>${_blExt.toUpperCase()}</strong>
         </span>
       </span>
       <div class="bl-header-right">
