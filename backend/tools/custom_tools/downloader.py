@@ -170,7 +170,7 @@ def _friendly_ytdlp_error(raw: str, has_cookies: bool) -> str:
     if "could not copy" in lower and "cookie database" in lower:
         return "This site requires browser sign-in, and your browser's cookie database is currently locked. Close your browser (or sign in using Firefox) and try again."
     if "sign in to confirm" in lower or "login required" in lower or "cookies" in lower:
-        return "This site requires an active browser sign-in. Sign in to the site in Firefox (or close Chrome/Edge so cookies can be read) and try again."
+        return "YouTube rejected this anonymous request. Sign in to YouTube in Firefox, Chrome, or Edge and retry; ToolCEO will use that signed-in browser session automatically."
     return msg or "Could not detect media from this link."
 
 
@@ -206,10 +206,10 @@ def _run_probe_cmd(
         "--skip-download",
         "--socket-timeout", "12",
     ]
-    if cookies_file:
-        cmd.extend(["--cookies", cookies_file])
-    elif browser:
+    if browser:
         cmd.extend(["--cookies-from-browser", browser])
+    elif cookies_file:
+        cmd.extend(["--cookies", cookies_file])
     if po_token:
         yt_args = [f"po_token=web.gvs+{po_token}"]
         if visitor_data:
@@ -274,6 +274,8 @@ async def get_default_dir():
 
 @router.post("/info", summary="Probe video/audio metadata and available qualities")
 async def probe_media_info(req: ProbeRequest):
+    global _last_working_browser
+
     ytdlp = find_ytdlp()
     if not ytdlp:
         raise HTTPException(
@@ -285,23 +287,61 @@ async def probe_media_info(req: ProbeRequest):
     browser = _normalize_browser(req.cookies_browser)
     cookies_file = _valid_cookies_file(req.cookies_file)
 
-    try:
-        proc = await asyncio.to_thread(
-            _run_probe_cmd, ytdlp, url, browser, cookies_file, req.po_token, req.visitor_data
-        )
-    except subprocess.TimeoutExpired:
-        raise HTTPException(status_code=504, detail="Link detection timed out. Please try again.")
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=f"Could not launch yt-dlp: {exc}")
+    # Try the caller-provided cookies first. If YouTube rejects the anonymous
+    # or guest-cookie request, try installed browser sessions in sequence. The
+    # browser fallback is only reached after an auth/bot response, so ordinary
+    # public links keep the fast path and do not touch browser cookies.
+    probe_strategies: list[tuple[Optional[str], Optional[str]]] = [(browser, cookies_file)]
+    if not browser:
+        seen: set[str] = set()
+        for candidate in (_last_working_browser, *_AUTO_COOKIE_BROWSERS):
+            normalized = _normalize_browser(candidate)
+            if normalized and normalized not in seen:
+                seen.add(normalized)
+                probe_strategies.append((normalized, None))
 
-    if proc.returncode != 0:
+    proc = None
+    raw_err = ""
+    for strategy_idx, (strategy_browser, strategy_file) in enumerate(probe_strategies):
+        try:
+            proc = await asyncio.to_thread(
+                _run_probe_cmd,
+                ytdlp,
+                url,
+                strategy_browser,
+                strategy_file,
+                req.po_token if not strategy_browser else None,
+                req.visitor_data if not strategy_browser else None,
+            )
+        except subprocess.TimeoutExpired:
+            if strategy_idx == 0:
+                raise HTTPException(status_code=504, detail="Link detection timed out. Please try again.")
+            continue
+        except Exception as exc:
+            if strategy_idx == 0:
+                raise HTTPException(status_code=500, detail=f"Could not launch yt-dlp: {exc}")
+            continue
+
+        if proc.returncode == 0:
+            browser = strategy_browser
+            cookies_file = strategy_file
+            if browser:
+                _last_working_browser = browser
+            break
+
         err_lines = [ln.strip() for ln in (proc.stderr or "").splitlines() if ln.strip()]
         raw_err = err_lines[-1] if err_lines else ""
+        if not _needs_auth_fallback(raw_err):
+            break
+    else:
+        proc = None
+
+    if proc is None or proc.returncode != 0:
         if _needs_auth_fallback(raw_err):
             return JSONResponse(
                 status_code=401,
                 content={
-                    "detail": "Sign-in check triggered.",
+                    "detail": _friendly_ytdlp_error(raw_err, bool(browser or cookies_file)),
                     "auth_required": True,
                 },
             )
@@ -329,6 +369,7 @@ async def probe_media_info(req: ProbeRequest):
         "uploader": info.get("uploader") or info.get("channel") or "",
         "video_qualities": available_qualities,
         "audio_formats": ["mp3", "m4a", "flac", "wav", "opus", "aac", "ogg"],
+        "cookies_browser": browser or None,
     })
 
 
@@ -396,10 +437,10 @@ def _build_ytdlp_cmd(
             "--downloader-args", "aria2c:-x 16 -s 16 -k 1M --summary-interval=1 --console-log-level=notice",
         ])
 
-    if cookies_file:
-        cmd.extend(["--cookies", cookies_file])
-    elif cookies_browser:
+    if cookies_browser:
         cmd.extend(["--cookies-from-browser", cookies_browser])
+    elif cookies_file:
+        cmd.extend(["--cookies", cookies_file])
 
     yt_args: list[str] = []
     if player_client:
@@ -498,7 +539,14 @@ def _run_download_job(
             strategies.append((None, None, None, "tv,web_safari"))
         if effective_aria2:
             strategies.append((None, None, None, None))
-        if _last_working_browser and _last_working_browser != cookies_browser:
+        if not cookies_browser:
+            seen_browsers: set[str] = set()
+            for candidate in (_last_working_browser, *_AUTO_COOKIE_BROWSERS):
+                normalized = _normalize_browser(candidate)
+                if normalized and normalized not in seen_browsers:
+                    seen_browsers.add(normalized)
+                    strategies.append((None, normalized, None, None))
+        elif _last_working_browser and _last_working_browser != cookies_browser:
             strategies.append((None, _last_working_browser, None, None))
 
         strat_idx = 0
@@ -522,7 +570,9 @@ def _run_download_job(
             c_file, c_browser, use_aria2, p_client = strategies[strat_idx]
             cmd = _build_ytdlp_cmd(
                 ytdlp, url, mode, quality, out_format, bitrate, out_tmpl,
-                ffmpeg, use_aria2, c_file, c_browser, po_token, visitor_data,
+                ffmpeg, use_aria2, c_file, c_browser,
+                po_token if not c_browser else None,
+                visitor_data if not c_browser else None,
                 player_client=p_client,
             )
 

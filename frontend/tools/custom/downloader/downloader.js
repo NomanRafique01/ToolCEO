@@ -576,6 +576,7 @@ export function openDownloaderUI(zone, tool) {
         bitrate,
         outputDir: currentDir,
         filename,
+        cookiesBrowser: info.cookies_browser || null,
         cookiesFile: info.cookies_file || null,
         poToken: info.po_token || null,
         visitorData: info.visitor_data || null,
@@ -615,6 +616,7 @@ export function openDownloaderUI(zone, tool) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           url: link,
+          cookies_browser: guestInfo?.cookies_browser || null,
           cookies_file: guestInfo?.cookies_file || null,
           po_token: guestInfo?.po_token || null,
           visitor_data: guestInfo?.visitor_data || null,
@@ -645,6 +647,7 @@ export function openDownloaderUI(zone, tool) {
 
     const shouldSelectHighest = !info.video_qualities?.length || !_selectedQuality;
     info.video_qualities = qualities;
+    if (sourceInfo?.cookies_browser) info.cookies_browser = sourceInfo.cookies_browser;
     info.quality_error = '';
     info.stream_ready = true;
     if (shouldSelectHighest && _mode === 'video') _selectedQuality = qualities[0];
@@ -918,7 +921,7 @@ export function openDownloaderUI(zone, tool) {
   setTimeout(() => urlInput.focus(), 40);
 }
 
-async function _startMediaDownload({ url, mode, quality, format, bitrate, outputDir, filename, cookiesFile, poToken, visitorData, directStreams, sabrBridgeUrl, tool, zone }) {
+async function _startMediaDownload({ url, mode, quality, format, bitrate, outputDir, filename, cookiesBrowser, cookiesFile, poToken, visitorData, directStreams, sabrBridgeUrl, tool, zone }) {
   const color = tool.color || '#38BDF8';
   const earlyFilename = `${filename}.${format}`;
 
@@ -1037,6 +1040,7 @@ async function _startMediaDownload({ url, mode, quality, format, bitrate, output
         bitrate,
         output_dir: outputDir || null,
         filename,
+        cookies_browser: cookiesBrowser || null,
         cookies_file: cookiesFile || null,
         po_token: poToken || null,
         visitor_data: visitorData || null,
