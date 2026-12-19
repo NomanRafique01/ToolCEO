@@ -17,18 +17,12 @@
 
 'use strict';
 
-const { app, BrowserWindow, clipboard, ipcMain, desktopCapturer, dialog, nativeImage, net, Notification, powerSaveBlocker, shell, screen, session } = require('electron');
+const { app, BrowserWindow, clipboard, ipcMain, desktopCapturer, dialog, nativeImage, net, Notification, powerSaveBlocker, shell, screen } = require('electron');
 const path      = require('path');
 const fs        = require('fs');
 const os        = require('os');
 const https     = require('https');
 const http      = require('http');
-const {
-  extractYouTubeFastInfo,
-  extractYouTubeSabrContext,
-  startSabrBridgeServer,
-  getSabrBridgeUrl,
-} = require('./sabr_downloader');
 const crypto    = require('crypto');
 const AdmZip    = require('adm-zip');
 const { autoUpdater } = require('electron-updater');
@@ -3206,7 +3200,6 @@ const MODULE_DISPLAY_NAMES = {
   document: 'Document Module',
   ebook: 'eBook Module',
   media: 'Media Module',
-  downloader: 'Downloader Module',
 };
 
 function _getModuleDisplayName(moduleId) {
@@ -3261,13 +3254,6 @@ const MODULE_ENGINE_EXES = {
     IS_WIN ? '7z.exe' : '7z',
     IS_WIN ? 'ffmpeg.exe' : 'ffmpeg',
   ],
-  downloader: [
-    path.join('yt-dlp', IS_WIN ? 'yt-dlp.exe' : 'yt-dlp'),
-    path.join('downloader', 'yt-dlp', IS_WIN ? 'yt-dlp.exe' : 'yt-dlp'),
-    path.join('aria2', IS_WIN ? 'aria2c.exe' : 'aria2c'),
-    path.join('downloader', 'aria2', IS_WIN ? 'aria2c.exe' : 'aria2c'),
-    IS_WIN ? 'yt-dlp.exe' : 'yt-dlp',
-  ],
 };
 
 /**
@@ -3314,7 +3300,6 @@ function _isModuleInstalled(moduleId) {
     document: IS_WIN ? 'pandoc.exe' : 'pandoc',
     ebook: IS_WIN ? 'ebook-convert.exe' : 'ebook-convert',
     media: IS_WIN ? '7z.exe' : '7z',
-    downloader: IS_WIN ? 'yt-dlp.exe' : 'yt-dlp',
   };
   const targetBin = primaryBinaries[moduleId];
   if (targetBin) {
@@ -3485,8 +3470,8 @@ function _resetDevelopmentModules() {
   const paths = [
     _getModulesStorageDir(),
     ...moduleDirs.map((dir) => path.join(enginesDir, dir)),
-    ...['office', 'document', 'ebook', 'media', 'downloader'].map((dir) => path.join(enginesDir, dir)),
-    ...['office', 'ocr', 'document', 'ebook', 'media', 'downloader'].map((id) => path.join(enginesDir, `${id}-module.zip`)),
+    ...['office', 'document', 'ebook', 'media'].map((dir) => path.join(enginesDir, dir)),
+    ...['office', 'ocr', 'document', 'ebook', 'media'].map((id) => path.join(enginesDir, `${id}-module.zip`)),
   ];
 
   for (const target of paths) {
@@ -3579,7 +3564,6 @@ async function _extractZip(zipPath, enginesDir, moduleId, onProgress = () => {},
     document: ['pandoc'],
     ebook: ['calibre'],
     media: ['7zip', 'ffmpeg'],
-    downloader: ['yt-dlp', 'aria2'],
   };
 
   const expectedEngines = MODULE_ENGINE_MAP[moduleId] || [];
@@ -4172,12 +4156,6 @@ if (!app.isPackaged) {
 
 app.whenReady().then(async () => {
   try { require('qrcode'); } catch (_) {}
-  startSabrBridgeServer().catch((err) => {
-    console.warn('[Downloader] Failed to start SABR bridge server:', err?.message || err);
-  });
-  ipcMain.handle('downloader:sabr-bridge-url', async () => {
-    return getSabrBridgeUrl() || await startSabrBridgeServer().catch(() => '');
-  });
   ipcMain.handle('get-network-ips', () => _getPhoneTransferNetworkInterfaces());
   ipcMain.handle('phone-transfer:is-installed', () => isPhoneTransferInstalled());
   ipcMain.handle('phone-transfer:check-gateway', (_event, sessionId) => ensurePhoneTransferGateway(sessionId));
@@ -4583,476 +4561,6 @@ app.whenReady().then(async () => {
     return filePath;
   });
 
-  // ── IPC: Silent Guest Media Extractor (Zero Login / Zero Account) ─────────
-  const GUEST_PARTITION = 'persist:toolceo_guest';
-  const _getGuestCookiesPath = () => path.join(app.getPath('userData'), 'downloader-guest-cookies.txt');
-
-  const _exportGuestCookiesFile = async () => {
-    const ses = session.fromPartition(GUEST_PARTITION);
-    const cookies = await ses.cookies.get({});
-    if (!cookies || cookies.length === 0) return null;
-    const lines = ['# Netscape HTTP Cookie File'];
-    for (const c of cookies) {
-      const domain = c.domain || '';
-      const includeSubdomains = domain.startsWith('.') ? 'TRUE' : 'FALSE';
-      const pathStr = c.path || '/';
-      const secure = c.secure ? 'TRUE' : 'FALSE';
-      const expiry = c.expirationDate ? String(Math.floor(c.expirationDate)) : '0';
-      if (!c.name) continue;
-      lines.push([domain, includeSubdomains, pathStr, secure, expiry, c.name, c.value || ''].join('\t'));
-    }
-    if (lines.length <= 1) return null;
-    const outPath = _getGuestCookiesPath();
-    await fs.promises.writeFile(outPath, lines.join('\n') + '\n', 'utf8');
-    return outPath;
-  };
-
-  const _extractYouTubeVideoId = (rawUrl) => {
-    try {
-      const u = new URL(String(rawUrl));
-      const host = u.hostname.toLowerCase();
-      if (host.includes('youtu.be')) {
-        return u.pathname.replace(/^\/+/, '').split('/')[0] || null;
-      }
-      if (host.includes('youtube.com')) {
-        if (u.searchParams.get('v')) return u.searchParams.get('v');
-        const m = u.pathname.match(/\/(?:shorts|live|embed)\/([^/?#]+)/);
-        if (m) return m[1];
-      }
-    } catch (_) {}
-    return null;
-  };
-
-  // Lightweight metadata path for instant search results. Stream extraction is
-  // intentionally kept separate because loading the player can take several
-  // seconds on YouTube, while oEmbed is enough to render the result card.
-  ipcMain.handle('downloader:guest-metadata', async (_event, targetUrl) => {
-    const videoId = _extractYouTubeVideoId(targetUrl);
-    if (!videoId) return { ok: false, error: 'Unsupported URL for guest extraction.' };
-
-    let oembed = null;
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 1200);
-    try {
-      const response = await fetch(
-        `https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${encodeURIComponent(videoId)}&format=json`,
-        { signal: controller.signal }
-      );
-      if (response.ok) oembed = await response.json();
-    } catch (_) {
-      // The thumbnail fallback below still gives the user an instant result.
-    } finally {
-      clearTimeout(timeout);
-    }
-
-    return {
-      ok: true,
-      url: String(targetUrl),
-      title: oembed?.title || 'YouTube Video',
-      thumbnail: oembed?.thumbnail_url || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
-      duration: 0,
-      uploader: oembed?.author_name || '',
-      extractor: 'YouTube',
-      // Metadata is not a format inventory. Keep the quality control in its
-      // skeleton state until the player or yt-dlp returns real formats.
-      stream_ready: false,
-      video_qualities: [],
-      audio_formats: ['mp3', 'm4a', 'flac', 'wav', 'opus', 'aac', 'ogg'],
-    };
-  });
-
-  ipcMain.handle('downloader:guest-extract', async (_event, targetUrl) => {
-    const fastInfo = await extractYouTubeFastInfo(targetUrl).catch(() => null);
-    if (fastInfo?.ok && fastInfo.video_qualities?.length) {
-      const bridgeUrl = getSabrBridgeUrl() || await startSabrBridgeServer().catch(() => '');
-      return {
-        ...fastInfo,
-        sabr_ready: true,
-        sabr_bridge_url: bridgeUrl,
-      };
-    }
-    const sabrCtx = await extractYouTubeSabrContext(targetUrl).catch(() => null);
-    if (sabrCtx?.ok) {
-      const bridgeUrl = getSabrBridgeUrl() || await startSabrBridgeServer().catch(() => '');
-      return {
-        ok: true,
-        url: sabrCtx.url,
-        title: sabrCtx.title,
-        thumbnail: sabrCtx.thumbnail,
-        duration: sabrCtx.duration,
-        uploader: sabrCtx.uploader,
-        extractor: 'YouTube',
-        video_qualities: sabrCtx.video_qualities,
-        audio_formats: sabrCtx.audio_formats,
-        sabr_ready: true,
-        sabr_bridge_url: bridgeUrl,
-      };
-    }
-    const videoId = _extractYouTubeVideoId(targetUrl);
-    if (!videoId) return { ok: false, error: 'Unsupported URL for guest extraction.' };
-
-    const ses = session.fromPartition(GUEST_PARTITION);
-    const chromeUA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
-    const capturedStreams = new Map();
-    let capturedPot = '';
-    let capturedVisitorData = '';
-
-    // Bypass YouTube cookie consent interstitials silently
-    try {
-      await ses.cookies.set({
-        url: 'https://www.youtube.com',
-        name: 'SOCS',
-        value: 'CAESEwgDEgk0ODE3Nzk3MjQaAmVuIAEaBgiA_LyaBg',
-        domain: '.youtube.com',
-        path: '/',
-        secure: true,
-        httpOnly: false,
-      });
-    } catch (_) {}
-
-    const ITAG_HEIGHT = {
-      272: 4320, 571: 4320,
-      313: 2160, 315: 2160, 401: 2160, 337: 2160,
-      271: 1440, 308: 1440, 400: 1440, 336: 1440,
-      137: 1080, 248: 1080, 299: 1080, 303: 1080, 399: 1080, 335: 1080,
-      136: 720,  247: 720,  298: 720,  302: 720,  398: 720,  22: 720,
-      135: 480,  244: 480,  397: 480,
-      134: 360,  243: 360,  396: 360,  18: 360,
-    };
-
-    const onBeforeRequest = (details) => {
-      try {
-        const u = new URL(details.url);
-        if (u.hostname.includes('youtube.com') && u.pathname.includes('/youtubei/v1/player')) {
-          const raw = details.uploadData?.[0]?.bytes;
-          if (raw) {
-            const body = JSON.parse(Buffer.from(raw).toString('utf8'));
-            const pot = body?.serviceIntegrityDimensions?.poToken;
-            const vd = body?.context?.client?.visitorData;
-            if (pot && !capturedPot) capturedPot = pot;
-            if (vd && !capturedVisitorData) capturedVisitorData = vd;
-          }
-          return;
-        }
-        if (u.hostname.includes('googlevideo.com') && u.pathname.includes('videoplayback')) {
-          const pot = u.searchParams.get('pot');
-          if (pot && !capturedPot) capturedPot = pot;
-          const mime = (u.searchParams.get('mime') || '').toLowerCase();
-          const itag = u.searchParams.get('itag') || '';
-          const sparams = new Set((u.searchParams.get('sparams') || '').split(',').map((s) => s.trim()).filter(Boolean));
-          if (mime && itag) {
-            if (!sparams.has('range')) u.searchParams.delete('range');
-            if (!sparams.has('rn')) u.searchParams.delete('rn');
-            if (!sparams.has('rbuf')) u.searchParams.delete('rbuf');
-            if (!sparams.has('ump')) u.searchParams.delete('ump');
-            if (!sparams.has('srfvp')) u.searchParams.delete('srfvp');
-            capturedStreams.set(itag, {
-              itag: Number(itag) || 0,
-              mime,
-              url: u.toString(),
-              isVideo: mime.startsWith('video/'),
-              isAudio: mime.startsWith('audio/'),
-            });
-          }
-        }
-      } catch (_) {}
-    };
-
-    ses.webRequest.onBeforeRequest(
-      { urls: ['*://*.googlevideo.com/videoplayback*', '*://*.youtube.com/youtubei/v1/player*'] },
-      onBeforeRequest
-    );
-
-    const win = new BrowserWindow({
-      show: false,
-      width: 1280,
-      height: 720,
-      webPreferences: {
-        partition: GUEST_PARTITION,
-        nodeIntegration: false,
-        contextIsolation: true,
-        autoplayPolicy: 'no-user-gesture-required',
-      },
-    });
-    win.webContents.setAudioMuted(true);
-    win.webContents.setUserAgent(chromeUA);
-
-    try {
-      const oembedPromise = fetch(`https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=${videoId}&format=json`)
-        .then((r) => (r.ok ? r.json() : null))
-        .catch(() => null);
-
-      const readPlayerData = () => win.webContents.executeJavaScript(`
-        (() => {
-          const mp = document.getElementById('movie_player');
-          let pr = (mp && typeof mp.getPlayerResponse === 'function' ? mp.getPlayerResponse() : null)
-                || window.ytInitialPlayerResponse
-                || (window.ytplayer && window.ytplayer.config && window.ytplayer.config.args && window.ytplayer.config.args.raw_player_response);
-          if (!pr && window.ytcfg && typeof window.ytcfg.get === 'function') {
-            try {
-              const raw = window.ytcfg.get('PLAYER_VARS')?.embedded_player_response;
-              if (typeof raw === 'string') pr = JSON.parse(raw);
-            } catch (_) {}
-          }
-          if (!pr || !pr.videoDetails) return null;
-          const sd = pr.streamingData || {};
-          const thumbs = (pr.videoDetails.thumbnail && pr.videoDetails.thumbnail.thumbnails) || [];
-          const bestThumb = thumbs.length ? thumbs[thumbs.length - 1].url : '';
-          const mapFmt = (f) => {
-            const height = Number(f.height || 0) || Number(String(f.qualityLabel || '').match(/\\d{3,4}/)?.[0] || 0);
-            const mimeType = f.mimeType || '';
-            return {
-              itag: f.itag || 0,
-              mimeType,
-              height,
-              bitrate: f.bitrate || 0,
-              url: f.url || '',
-              hasAudio: Boolean(f.audioQuality || f.audioSampleRate),
-              hasVideo: Boolean(height || mimeType.startsWith('video/')),
-            };
-          };
-          return {
-            title: pr.videoDetails.title || 'YouTube Video',
-            duration: Number(pr.videoDetails.lengthSeconds || 0),
-            uploader: pr.videoDetails.author || '',
-            thumbnail: bestThumb,
-            formats: [
-              ...(sd.formats || []).map(mapFmt),
-              ...(sd.adaptiveFormats || []).map(mapFmt),
-            ],
-          };
-        })()
-      `).catch(() => null);
-
-      const mergePlayerData = (current, next) => {
-        if (!next) return current;
-        if (!current) return next;
-        const byItag = new Map();
-        for (const format of [...(current.formats || []), ...(next.formats || [])]) {
-          if (format?.itag) byItag.set(Number(format.itag), format);
-        }
-        return {
-          ...current,
-          ...next,
-          formats: [...byItag.values()],
-        };
-      };
-
-      const loadUrlFast = (target, timeoutMs = 9000) => new Promise((resolve) => {
-        let settled = false;
-        const finish = () => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(timer);
-          win.webContents.removeListener('dom-ready', finish);
-          win.webContents.removeListener('did-fail-load', finish);
-          resolve();
-        };
-        const timer = setTimeout(finish, timeoutMs);
-        win.webContents.once('dom-ready', finish);
-        win.webContents.once('did-fail-load', finish);
-        win.loadURL(target, { userAgent: chromeUA }).catch(finish);
-      });
-
-      // Fast path: load lightweight embed player first (~1-2s, no comments/sidebar/Polymer)
-      await loadUrlFast(`https://www.youtube.com/embed/${videoId}?autoplay=1&mute=1&hl=en`, 7000);
-
-      let playerData = null;
-      let qualityNudged = false;
-      let lastPlayerRead = 0;
-      const embedStart = Date.now();
-      const embedDeadline = embedStart + 5000;
-      while (Date.now() < embedDeadline) {
-        if (!playerData || Date.now() - lastPlayerRead >= 300) {
-          const freshPlayerData = await readPlayerData();
-          playerData = mergePlayerData(playerData, freshPlayerData);
-          lastPlayerRead = Date.now();
-        }
-        if (playerData && !qualityNudged) {
-          qualityNudged = true;
-          await win.webContents.executeJavaScript(`
-            (() => {
-              const mp = document.getElementById('movie_player');
-              if (mp && typeof mp.setPlaybackQualityRange === 'function') {
-                mp.setPlaybackQualityRange('hd1080', 'highres');
-              }
-              if (mp && typeof mp.setPlaybackQuality === 'function') {
-                mp.setPlaybackQuality('hd1080');
-              }
-              if (mp && typeof mp.playVideo === 'function') mp.playVideo();
-            })()
-          `).catch(() => {});
-        }
-        const hasVid = [...capturedStreams.values()].some((s) => s.isVideo);
-        const hasAud = [...capturedStreams.values()].some((s) => s.isAudio);
-        const hasEmbedFormats = (playerData?.formats || []).some((f) => f.hasVideo);
-        if (hasEmbedFormats && hasVid && hasAud && capturedPot) break;
-        if (!hasEmbedFormats && capturedStreams.size === 0 && Date.now() - embedStart >= 2200) break;
-        await new Promise((r) => setTimeout(r, 140));
-      }
-
-      const embedMaxHeight = Math.max(
-        0,
-        ...(playerData?.formats || [])
-          .filter((f) => f.hasVideo)
-          .map((f) => f.height || ITAG_HEIGHT[f.itag] || 0)
-      );
-
-      // The embed client can expose only 720p even when the video has higher
-      // tiers, or fail for videos with embedding disabled. Reload the watch
-      // page in that case and merge its formats with any already-captured data.
-      if ((capturedStreams.size === 0 && !capturedPot) || embedMaxHeight <= 720) {
-        const embedPlayerData = playerData;
-        let watchPlayerData = null;
-        let watchNudged = false;
-        await loadUrlFast(`https://www.youtube.com/watch?v=${videoId}&hl=en`, 10000);
-        const watchStart = Date.now();
-        const watchDeadline = watchStart + 6000;
-        while (Date.now() < watchDeadline) {
-          const freshPlayerData = await readPlayerData();
-          watchPlayerData = mergePlayerData(watchPlayerData, freshPlayerData);
-          if (watchPlayerData && !watchNudged) {
-            watchNudged = true;
-            await win.webContents.executeJavaScript(`
-              (() => {
-                const mp = document.getElementById('movie_player');
-                if (mp && typeof mp.setPlaybackQualityRange === 'function') {
-                  mp.setPlaybackQualityRange('hd1080', 'highres');
-                }
-                if (mp && typeof mp.playVideo === 'function') mp.playVideo();
-              })()
-            `).catch(() => {});
-          }
-          const hasVid = [...capturedStreams.values()].some((s) => s.isVideo);
-          const hasAud = [...capturedStreams.values()].some((s) => s.isAudio);
-          const hasWatchFormats = (watchPlayerData?.formats || []).some((f) => f.hasVideo);
-          if (hasWatchFormats && hasVid && hasAud && capturedPot) break;
-          if (hasWatchFormats && (capturedPot || (hasVid && hasAud)) && Date.now() - watchStart >= 1800) break;
-          await new Promise((r) => setTimeout(r, 150));
-        }
-        playerData = mergePlayerData(embedPlayerData, watchPlayerData);
-      }
-
-      if (!playerData) {
-        const oe = await oembedPromise;
-        if (oe) {
-          playerData = {
-            title: oe.title || 'YouTube Video',
-            duration: 0,
-            uploader: oe.author_name || '',
-            thumbnail: oe.thumbnail_url || `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`,
-            formats: [],
-          };
-        }
-      }
-
-      if (!playerData) {
-        return { ok: false, error: 'Could not load video metadata.' };
-      }
-
-      const fmtByItag = new Map();
-      for (const f of playerData.formats || []) {
-        if (f.itag) fmtByItag.set(Number(f.itag), f);
-      }
-
-      const videoStreams = [];
-      const audioStreams = [];
-
-      // Prefer live captured URLs (already contain solved sig + poToken)
-      for (const cap of capturedStreams.values()) {
-        const meta = fmtByItag.get(cap.itag) || {};
-        const height = meta.height || ITAG_HEIGHT[cap.itag] || 0;
-        if (cap.isVideo) {
-          videoStreams.push({
-            itag: cap.itag,
-            url: cap.url,
-            height,
-            mime: cap.mime,
-            bitrate: meta.bitrate || 0,
-          });
-        } else if (cap.isAudio) {
-          audioStreams.push({
-            itag: cap.itag,
-            url: cap.url,
-            mime: cap.mime,
-            bitrate: meta.bitrate || 0,
-          });
-        }
-      }
-
-      // Also include any direct unencrypted URLs from streamingData (adaptive + progressive)
-      for (const f of playerData.formats || []) {
-        if (!f.url) continue;
-        const mime = (f.mimeType || '').split(';')[0].trim().toLowerCase();
-        if (f.hasVideo && !videoStreams.some((v) => v.itag === f.itag)) {
-          videoStreams.push({
-            itag: f.itag,
-            url: f.url,
-            height: f.height || ITAG_HEIGHT[f.itag] || 0,
-            mime,
-            bitrate: f.bitrate || 0,
-            hasAudio: Boolean(f.hasAudio),
-          });
-        } else if (!f.hasVideo && f.hasAudio && !audioStreams.some((a) => a.itag === f.itag)) {
-          audioStreams.push({ itag: f.itag, url: f.url, mime, bitrate: f.bitrate || 0 });
-        }
-      }
-
-      // YouTube can expose more than the familiar 360/480/720/1080 ladder.
-      // Preserve every actual height returned by the player, including 240p,
-      // 4320p, and codec-specific/source-specific heights.
-      const foundHeights = new Set();
-      const addHeight = (h) => {
-        const height = Math.round(Number(h) || 0);
-        if (height > 0) foundHeights.add(height);
-      };
-      for (const f of playerData.formats || []) {
-        if (f.hasVideo) addHeight(f.height || ITAG_HEIGHT[f.itag] || 0);
-      }
-      for (const v of videoStreams) {
-        addHeight(v.height);
-      }
-      const availableQualities = [...foundHeights].sort((a, b) => b - a).map(String);
-      const cookiesFile = await _exportGuestCookiesFile().catch(() => null);
-
-      if (
-        videoStreams.length === 0 &&
-        audioStreams.length === 0 &&
-        availableQualities.length === 0 &&
-        !capturedPot &&
-        !cookiesFile
-      ) {
-        return { ok: false, error: 'No playable streams found for this video.' };
-      }
-
-      return {
-        ok: true,
-        url: String(targetUrl),
-        title: playerData.title,
-        thumbnail: playerData.thumbnail,
-        duration: playerData.duration,
-        uploader: playerData.uploader,
-        extractor: 'YouTube',
-        video_qualities: availableQualities,
-        audio_formats: ['mp3', 'm4a', 'flac', 'wav', 'opus', 'aac', 'ogg'],
-        po_token: capturedPot || '',
-        visitor_data: capturedVisitorData || '',
-        direct_streams: {
-          video: videoStreams.sort((a, b) => (b.height - a.height) || (b.bitrate - a.bitrate)),
-          audio: audioStreams.sort((a, b) => b.bitrate - a.bitrate),
-        },
-        cookies_file: cookiesFile,
-      };
-    } catch (err) {
-      return { ok: false, error: err?.message || 'Guest extraction failed.' };
-    } finally {
-      try {
-        ses.webRequest.onBeforeRequest({ urls: ['*://*.googlevideo.com/videoplayback*', '*://*.youtube.com/youtubei/v1/player*'] }, null);
-      } catch (_) {}
-      if (!win.isDestroyed()) win.destroy();
-    }
-  });
-
   // ── IPC: Select directory dialog (Windows, macOS, Linux) ─────────────────
   ipcMain.handle('select-directory-dialog', async (_event, options = {}) => {
     const downloadsDir = app.getPath('downloads');
@@ -5301,7 +4809,7 @@ app.whenReady().then(async () => {
       }
     } catch (_) {}
 
-    const allModuleIds = ['office', 'ocr', 'document', 'ebook', 'media', 'downloader'];
+    const allModuleIds = ['office', 'ocr', 'document', 'ebook', 'media'];
     const resolved = {};
     let needsSync = false;
 

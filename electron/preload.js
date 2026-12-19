@@ -315,10 +315,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
   openPath:            (filePath) => ipcRenderer.invoke('shell:openPath', filePath),
   openExternal:        (url)      => ipcRenderer.invoke('shell:openExternal', url),
   getFileIcon:         (filePath) => ipcRenderer.invoke('shell:getFileIcon', filePath),
-  selectDirectory:          (options) => ipcRenderer.invoke('select-directory-dialog', options),
-  guestExtractMetadata:     (url)     => ipcRenderer.invoke('downloader:guest-metadata', url),
-  guestExtractMedia:        (url)     => ipcRenderer.invoke('downloader:guest-extract', url),
-  getSabrBridgeUrl:         ()        => ipcRenderer.invoke('downloader:sabr-bridge-url'),
+  selectDirectory:     (options) => ipcRenderer.invoke('select-directory-dialog', options),
 
   // ── Long Screen Shot status events ──────────────────────────────────────────
   onLongScreenshotStatus: (cb) => {

@@ -32,15 +32,7 @@ async def stream_progress(job_id: str):
                 yield f"data: {data}\n\n"
                 return
 
-            payload = {
-                "state": job["state"],
-                "progress": job["progress"],
-                "paused": bool(job.get("paused")),
-                "downloaded_bytes": job.get("downloaded_bytes") or 0,
-                "total_bytes": job.get("total_bytes") or 0,
-                "speed_bps": job.get("speed_bps") or 0.0,
-                "phase": job.get("phase") or "",
-            }
+            payload = {"state": job["state"], "progress": job["progress"]}
             if job["state"] == "done":
                 payload["filename"]   = job["filename"]
                 payload["media_type"] = job["media_type"]
