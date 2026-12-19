@@ -24,6 +24,7 @@ const os        = require('os');
 const https     = require('https');
 const http      = require('http');
 const {
+  extractYouTubeFastInfo,
   extractYouTubeSabrContext,
   startSabrBridgeServer,
   getSabrBridgeUrl,
@@ -4661,6 +4662,15 @@ app.whenReady().then(async () => {
   });
 
   ipcMain.handle('downloader:guest-extract', async (_event, targetUrl) => {
+    const fastInfo = await extractYouTubeFastInfo(targetUrl).catch(() => null);
+    if (fastInfo?.ok && fastInfo.video_qualities?.length) {
+      const bridgeUrl = getSabrBridgeUrl() || await startSabrBridgeServer().catch(() => '');
+      return {
+        ...fastInfo,
+        sabr_ready: true,
+        sabr_bridge_url: bridgeUrl,
+      };
+    }
     const sabrCtx = await extractYouTubeSabrContext(targetUrl).catch(() => null);
     if (sabrCtx?.ok) {
       const bridgeUrl = getSabrBridgeUrl() || await startSabrBridgeServer().catch(() => '');
