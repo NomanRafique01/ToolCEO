@@ -114,7 +114,85 @@ export function removeDownloaderPanel() {
   const zone = document.getElementById('drop-zone');
   if (!zone) return;
   zone.classList.remove('drop-zone--downloader');
-  zone.querySelectorAll('.dlr-stage, .dlr-done-card').forEach((el) => el.remove());
+  zone.querySelectorAll('.dlr-stage, .dlr-done-card, .dlr-progress-card').forEach((el) => el.remove());
+}
+
+function _formatMB(bytes) {
+  const b = Number(bytes || 0);
+  if (!b || b <= 0) return '0.0 MB';
+  const mb = b / (1024 * 1024);
+  if (mb >= 1000) return `${(mb / 1024).toFixed(2)} GB`;
+  return `${mb.toFixed(1)} MB`;
+}
+
+function _formatSpeed(bps) {
+  const v = Number(bps || 0);
+  if (!v || v <= 0) return '0.0 MB/s';
+  const mbps = v / (1024 * 1024);
+  if (mbps >= 1) return `${mbps.toFixed(1)} MB/s`;
+  const kbps = v / 1024;
+  return `${Math.round(kbps)} KB/s`;
+}
+
+function _mountLinearProgress(zone, filename, color, toolId) {
+  resetZoneContent(zone);
+  zone.classList.add('drop-zone--downloader', 'dz-state-processing');
+  const card = document.createElement('div');
+  card.className = 'dlr-progress-card is-connecting';
+  card.dataset.toolId = toolId || 'downloader';
+  card.style.setProperty('--dlr-color', color || '#38BDF8');
+  card.innerHTML = `
+    <div class="dlr-prog-head">
+      <div class="dlr-prog-file-wrap">
+        <span class="dlr-prog-status-pill" id="dlr-prog-phase">
+          <span class="dlr-prog-connect-ring" aria-hidden="true"></span>
+          <span id="dlr-prog-phase-text">Connecting</span>
+        </span>
+        <div class="dlr-prog-filename" title="${escHtml(filename)}">${escHtml(filename)}</div>
+      </div>
+      <div class="dlr-prog-pct" id="dlr-prog-pct">5%</div>
+    </div>
+
+    <div class="dlr-prog-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="5" id="dlr-prog-track">
+      <div class="dlr-prog-fill" id="dlr-prog-fill" style="width:5%"></div>
+    </div>
+
+    <div class="dlr-prog-footer">
+      <div class="dlr-prog-stats">
+        <span class="dlr-prog-stat" id="dlr-prog-mb">0.0 MB</span>
+        <span class="dlr-prog-dot" aria-hidden="true">•</span>
+        <span class="dlr-prog-stat dlr-prog-speed" id="dlr-prog-speed">Preparing download…</span>
+      </div>
+      <div class="dlr-prog-controls">
+        <button type="button" class="dlr-prog-btn dlr-prog-btn--pause" id="dlr-pause-btn">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>
+          </svg>
+          <span>Pause</span>
+        </button>
+        <button type="button" class="dlr-prog-btn dlr-prog-btn--stop" id="dlr-stop-btn">
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <rect x="5" y="5" width="14" height="14" rx="2"/>
+          </svg>
+          <span>Stop</span>
+        </button>
+      </div>
+    </div>
+  `;
+  card.addEventListener('click', (e) => e.stopPropagation());
+  zone.appendChild(card);
+
+  return {
+    card,
+    phaseEl: card.querySelector('#dlr-prog-phase-text'),
+    pctEl: card.querySelector('#dlr-prog-pct'),
+    trackEl: card.querySelector('#dlr-prog-track'),
+    fillEl: card.querySelector('#dlr-prog-fill'),
+    mbEl: card.querySelector('#dlr-prog-mb'),
+    speedEl: card.querySelector('#dlr-prog-speed'),
+    pauseBtn: card.querySelector('#dlr-pause-btn'),
+    stopBtn: card.querySelector('#dlr-stop-btn'),
+  };
 }
 
 export function showDownloaderDoneCard(zone, filename, destinationDir, color, onReset, toolId) {
@@ -502,6 +580,7 @@ export function openDownloaderUI(zone, tool) {
         poToken: info.po_token || null,
         visitorData: info.visitor_data || null,
         directStreams: info.direct_streams || null,
+        sabrBridgeUrl: info.sabr_bridge_url || null,
         tool,
         zone,
       });
@@ -839,12 +918,34 @@ export function openDownloaderUI(zone, tool) {
   setTimeout(() => urlInput.focus(), 40);
 }
 
-async function _startMediaDownload({ url, mode, quality, format, bitrate, outputDir, filename, cookiesFile, poToken, visitorData, directStreams, tool, zone }) {
+async function _startMediaDownload({ url, mode, quality, format, bitrate, outputDir, filename, cookiesFile, poToken, visitorData, directStreams, sabrBridgeUrl, tool, zone }) {
   const color = tool.color || '#38BDF8';
   const earlyFilename = `${filename}.${format}`;
 
   removeDownloaderPanel();
-  showProgress(zone, 5, color, 'Downloading media…', tool.id);
+  const progUI = _mountLinearProgress(zone, earlyFilename, color, tool.id);
+
+  let currentJobId = null;
+  let currentSse = null;
+  let isPaused = false;
+  let isStopped = false;
+
+  const setPauseButtonState = (paused) => {
+    isPaused = paused;
+    progUI.card.classList.toggle('is-paused', paused);
+    if (!progUI.pauseBtn) return;
+    progUI.pauseBtn.classList.toggle('dlr-prog-btn--resume', paused);
+    progUI.pauseBtn.classList.toggle('dlr-prog-btn--pause', !paused);
+    progUI.pauseBtn.innerHTML = paused
+      ? `<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+           <polygon points="6 4 20 12 6 20 6 4"/>
+         </svg>
+         <span>Resume</span>`
+      : `<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+           <rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>
+         </svg>
+         <span>Pause</span>`;
+  };
 
   const clientJobKey = setBgJob({
     jobId: null,
@@ -857,9 +958,52 @@ async function _startMediaDownload({ url, mode, quality, format, bitrate, output
     destinationDir: outputDir || '',
   });
 
+  progUI.stopBtn?.addEventListener('click', () => {
+    if (isStopped) return;
+    isStopped = true;
+    if (currentSse) {
+      try { currentSse.close(); } catch { /* ignore */ }
+    }
+    if (currentJobId) {
+      fetch(`${BACKEND}/api/cancel/${currentJobId}`, { method: 'POST' }).catch(() => {});
+      clearBgJob(currentJobId, true);
+    } else {
+      clearBgJob(clientJobKey, true);
+    }
+    const activeTool = getActiveTool();
+    if (activeTool?.id === 'downloader') {
+      openDownloaderUI(zone, activeTool);
+    } else {
+      removeDownloaderPanel();
+      resetZoneContent(zone);
+    }
+  });
+
+  progUI.pauseBtn?.addEventListener('click', async () => {
+    if (!currentJobId || isStopped) return;
+    progUI.pauseBtn.disabled = true;
+    try {
+      const endpoint = isPaused ? 'resume' : 'pause';
+      const res = await fetch(`${BACKEND}/api/custom/downloader/${endpoint}/${currentJobId}`, { method: 'POST' });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json) {
+        const pausedNow = Boolean(json.paused);
+        setPauseButtonState(pausedNow);
+        if (progUI.phaseEl) progUI.phaseEl.textContent = pausedNow ? 'Paused' : 'Downloading';
+        if (progUI.speedEl) progUI.speedEl.textContent = pausedNow ? 'Paused' : 'Resuming…';
+      }
+    } catch { /* ignore */ } finally {
+      if (progUI.pauseBtn) progUI.pauseBtn.disabled = false;
+    }
+  });
+
   let jobId;
   let resolvedDir = outputDir || '';
   try {
+    let resolvedBridgeUrl = sabrBridgeUrl || null;
+    if (!resolvedBridgeUrl && /(?:youtube\.com|youtu\.be)\//i.test(url) && window.electronAPI?.getSabrBridgeUrl) {
+      resolvedBridgeUrl = await window.electronAPI.getSabrBridgeUrl().catch(() => null);
+    }
     const res = await fetch(`${BACKEND}/api/custom/downloader/start`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -875,6 +1019,7 @@ async function _startMediaDownload({ url, mode, quality, format, bitrate, output
         po_token: poToken || null,
         visitor_data: visitorData || null,
         direct_streams: directStreams || null,
+        sabr_bridge_url: resolvedBridgeUrl || null,
       }),
     });
     const json = await res.json();
@@ -882,19 +1027,23 @@ async function _startMediaDownload({ url, mode, quality, format, bitrate, output
       throw new Error(json.detail || `Server error ${res.status}`);
     }
     jobId = json.job_id;
+    currentJobId = jobId;
     resolvedDir = json.output_dir || resolvedDir;
   } catch (err) {
+    if (isStopped) return;
+    removeDownloaderPanel();
     showError(zone, `Download failed: ${err.message}`, tool.id);
     clearBgJob(clientJobKey);
     return;
   }
 
-  if (!getBgJob(clientJobKey)) {
+  if (isStopped || !getBgJob(clientJobKey)) {
     fetch(`${BACKEND}/api/cancel/${jobId}`, { method: 'POST' }).catch(() => {});
     return;
   }
 
   const sse = new EventSource(`${BACKEND}/api/progress/${jobId}`);
+  currentSse = sse;
   let lastPct = 5;
 
   setBgJob({
@@ -908,7 +1057,52 @@ async function _startMediaDownload({ url, mode, quality, format, bitrate, output
     destinationDir: resolvedDir,
   });
 
+  const updateLinearUI = (pct, data = {}) => {
+    const clamped = Math.max(5, Math.min(100, pct));
+    if (progUI.fillEl) progUI.fillEl.style.width = `${clamped}%`;
+    if (progUI.pctEl) progUI.pctEl.textContent = `${clamped}%`;
+    if (progUI.trackEl) progUI.trackEl.setAttribute('aria-valuenow', String(clamped));
+
+    const dlBytes = Number(data.downloaded_bytes || 0);
+    const totBytes = Number(data.total_bytes || 0);
+    const speedBps = Number(data.speed_bps || 0);
+    const pausedNow = Boolean(data.paused);
+    const phase = String(data.phase || '');
+
+    if (pausedNow !== isPaused) {
+      setPauseButtonState(pausedNow);
+    }
+
+    const isConnecting = !pausedNow && (!phase || phase === 'starting') && dlBytes <= 0 && clamped <= 5;
+    progUI.card.classList.toggle('is-connecting', isConnecting);
+
+    if (progUI.phaseEl) {
+      if (pausedNow) progUI.phaseEl.textContent = 'Paused';
+      else if (phase === 'processing') progUI.phaseEl.textContent = 'Finalizing';
+      else if (phase === 'done') progUI.phaseEl.textContent = 'Done';
+      else if (isConnecting) progUI.phaseEl.textContent = 'Connecting';
+      else progUI.phaseEl.textContent = 'Downloading';
+    }
+
+    if (progUI.mbEl) {
+      if (dlBytes > 0 && totBytes > 0) {
+        progUI.mbEl.textContent = `${_formatMB(dlBytes)} / ${_formatMB(totBytes)}`;
+      } else if (dlBytes > 0) {
+        progUI.mbEl.textContent = _formatMB(dlBytes);
+      } else if (totBytes > 0) {
+        progUI.mbEl.textContent = `0.0 MB / ${_formatMB(totBytes)}`;
+      }
+    }
+
+    if (progUI.speedEl) {
+      if (pausedNow) progUI.speedEl.textContent = 'Paused';
+      else if (phase === 'processing') progUI.speedEl.textContent = 'Merging audio & video…';
+      else if (speedBps > 0) progUI.speedEl.textContent = _formatSpeed(speedBps);
+    }
+  };
+
   sse.onmessage = (event) => {
+    if (isStopped) return;
     let data;
     try { data = JSON.parse(event.data); } catch { return; }
 
@@ -927,14 +1121,14 @@ async function _startMediaDownload({ url, mode, quality, format, bitrate, output
     }
 
     if (state === 'running' || state === 'pending') {
-      updateProgress(zone, Math.max(5, Math.min(98, pct)), color, tool.id);
+      updateLinearUI(Math.max(5, Math.min(98, pct)), data);
       return;
     }
 
     sse.close();
 
     if (state === 'done') {
-      updateProgress(zone, 100, color, tool.id);
+      updateLinearUI(100, { ...data, phase: 'done', paused: false });
       const finalName = data.filename || earlyFilename;
       const finalDir = data.destination_dir || resolvedDir;
       const onReset = () => {
@@ -946,22 +1140,25 @@ async function _startMediaDownload({ url, mode, quality, format, bitrate, output
       };
       setTimeout(() => {
         showDownloaderDoneCard(zone, finalName, finalDir, color, onReset, tool.id);
-      }, 200);
+      }, 220);
       return;
     }
 
     if (state === 'error') {
+      removeDownloaderPanel();
       showError(zone, error || 'Download failed. Please try again.', tool.id);
     }
   };
 
   sse.onerror = () => {
+    if (isStopped) return;
     sse.close();
     const bg = getBgJob(jobId);
     if (bg && bg.jobId === jobId && bg.state !== 'done') {
       bg.state = 'error';
       syncBgJobBar();
     }
+    removeDownloaderPanel();
     showError(zone, 'Lost connection to backend. Is the server running?', tool.id);
   };
 }
