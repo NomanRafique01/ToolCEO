@@ -378,8 +378,9 @@ def _build_ytdlp_cmd(
         "--progress-template",
         "download:TOOLCEO_PROG:%(progress._percent_str)s|%(progress.downloaded_bytes)s|%(progress.total_bytes)s|%(progress.total_bytes_estimate)s|%(progress.speed)s",
         "--concurrent-fragments", "16",
-        "--retries", "5",
-        "--fragment-retries", "5",
+        "--retries", "15",
+        "--fragment-retries", "15",
+        "--socket-timeout", "30",
         "-o", out_tmpl,
     ]
 
@@ -1127,7 +1128,7 @@ def _run_sabr_bridge_job(
                             downloaded_bytes=dl_b,
                             total_bytes=tot_b,
                             speed_bps=spd_b,
-                            phase="downloading",
+                            phase="downloading" if dl_b > 0 else "starting",
                         )
                         mapped = max(last_pct, min(88, 5 + int(pct_val * 0.83)))
                         if mapped > last_pct:
