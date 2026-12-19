@@ -47,7 +47,7 @@ def get_subprocess_kwargs() -> dict:
     """
     kwargs: dict = {}
     if IS_WIN:
-        kwargs["creationflags"] = _CREATE_NO_WINDOW | _DETACHED_PROCESS
+        kwargs["creationflags"] = _CREATE_NO_WINDOW
         kwargs["startupinfo"] = _build_startupinfo()
     return kwargs
 
@@ -59,8 +59,8 @@ def _apply_silent_flags(kwargs: dict) -> None:
     """
     # --- creationflags ---------------------------------------------------
     flags = kwargs.get("creationflags", 0)
-    flags &= ~_CREATE_NEW_CONSOLE        # strip conflicting flag
-    flags |= _CREATE_NO_WINDOW | _DETACHED_PROCESS
+    flags &= ~(_CREATE_NEW_CONSOLE | _DETACHED_PROCESS)
+    flags |= _CREATE_NO_WINDOW
     kwargs["creationflags"] = flags
 
     # --- startupinfo -----------------------------------------------------

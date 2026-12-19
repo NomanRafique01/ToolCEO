@@ -333,6 +333,8 @@
 
 /* ── Mode Toggle + Options ───────────────────────────────────── */
 .dlr-controls-grid {
+  position: relative;
+  z-index: 30;
   display: grid;
   grid-template-columns: auto 1fr 1fr;
   gap: 10px;
@@ -404,6 +406,12 @@
 .dlr-dropdown {
   position: relative;
   width: 100%;
+}
+
+.dlr-field:has(.dlr-dropdown.is-open),
+.dlr-dropdown.is-open {
+  position: relative;
+  z-index: 90;
 }
 
 .dlr-dropdown-trigger {
@@ -529,6 +537,8 @@
 
 /* ── Save Path + Filename + Download CTA ─────────────────────── */
 .dlr-save-row {
+  position: relative;
+  z-index: 10;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) auto;
   gap: 10px;
@@ -921,7 +931,219 @@
   .dlr-download-skel-ring,
   .dlr-download-skel-dots i,
   .dlr-reveal-item,
-  .dlr-download-btn--ready {
+  .dlr-download-btn--ready,
+  .dlr-prog-fill::after {
     animation: none;
   }
+}
+
+/* ── Linear Download Progress Card ───────────────────────────── */
+.dlr-progress-card {
+  width: 100%;
+  max-width: 640px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+  border-radius: 14px;
+  background: #061310;
+  border: 1px solid rgba(56, 189, 248, 0.25);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  text-align: left;
+  position: relative;
+  z-index: 2;
+  animation: dlrFadeIn 0.2s ease forwards;
+}
+
+.dlr-prog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.dlr-prog-file-wrap {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: 1;
+}
+
+.dlr-prog-status-pill {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.16);
+  color: var(--dlr-color, #38BDF8);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+}
+
+.dlr-prog-connect-ring {
+  display: none;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 2px solid rgba(56, 189, 248, 0.25);
+  border-top-color: var(--dlr-color, #38BDF8);
+  animation: dlrSpin 0.75s linear infinite;
+  flex-shrink: 0;
+}
+
+.dlr-progress-card.is-connecting .dlr-prog-connect-ring {
+  display: inline-block;
+}
+
+.dlr-progress-card.is-paused .dlr-prog-status-pill {
+  background: rgba(251, 191, 36, 0.14);
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.32);
+}
+
+.dlr-prog-filename {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #f8fafc;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dlr-prog-pct {
+  flex-shrink: 0;
+  font-size: 16px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--dlr-color, #38BDF8);
+}
+
+.dlr-prog-track {
+  position: relative;
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  overflow: hidden;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.dlr-prog-fill {
+  position: relative;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--dlr-color, #38BDF8) 78%, #0284c7), var(--dlr-color, #38BDF8));
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.35);
+  transition: width 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  overflow: hidden;
+}
+
+.dlr-prog-fill::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    110deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.28) 50%,
+    transparent 80%
+  );
+  background-size: 200% 100%;
+  animation: dlrSkeletonShimmer 1.3s linear infinite;
+}
+
+.dlr-progress-card.is-paused .dlr-prog-fill {
+  background: linear-gradient(90deg, #d97706, #fbbf24);
+  box-shadow: none;
+}
+
+.dlr-progress-card.is-paused .dlr-prog-fill::after {
+  animation: none;
+  opacity: 0;
+}
+
+.dlr-prog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.dlr-prog-stats {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #cbd5e1;
+}
+
+.dlr-prog-speed {
+  color: var(--dlr-color, #38BDF8);
+}
+
+.dlr-progress-card.is-paused .dlr-prog-speed {
+  color: #fbbf24;
+}
+
+.dlr-prog-dot {
+  color: #475569;
+}
+
+.dlr-prog-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.dlr-prog-btn {
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  color: #e2e8f0;
+  font-size: 12px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.dlr-prog-btn:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.dlr-prog-btn--pause:hover:not(:disabled) {
+  border-color: rgba(251, 191, 36, 0.5);
+  background: rgba(251, 191, 36, 0.14);
+  color: #fde68a;
+}
+
+.dlr-prog-btn--resume {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.16);
+  color: #bae6fd;
+}
+
+.dlr-prog-btn--resume:hover:not(:disabled) {
+  background: rgba(56, 189, 248, 0.25);
+  color: #ffffff;
+}
+
+.dlr-prog-btn--stop:hover:not(:disabled) {
+  border-color: rgba(248, 113, 113, 0.5);
+  background: rgba(239, 68, 68, 0.16);
+  color: #fecaca;
 }

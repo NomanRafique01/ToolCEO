@@ -147,3 +147,15 @@ html, body {
   color: var(--text-primary);
 }
 
+button:focus:not(:focus-visible),
+[role="button"]:focus:not(:focus-visible),
+a:focus:not(:focus-visible) {
+  outline: none;
+}
+
+html.tceo-media-key *,
+html.tceo-media-key *:focus,
+html.tceo-media-key *:focus-visible {
+  outline: none !important;
+}
+
