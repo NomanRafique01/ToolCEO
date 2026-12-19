@@ -7,6 +7,7 @@ import { setBreadcrumb } from './navigation.js';
 import { setActiveTool } from './toolstate.js';
 import { isFavourite } from './favourites.js';
 import { smoothScrollTo } from './smoothScroll.js';
+import { getLockedModuleId } from './modulelock.js';
 
 let _navigateToModule = null;
 let _lastActivateNav = null;
@@ -52,7 +53,23 @@ export const LONG_SCREEN_SHOT_TOOL = {
   captureMode: 'desktop',
 };
 
-const CUSTOM_TOOLS = [SLICE_CUTTER_TOOL, LONG_SCREEN_SHOT_TOOL];
+export const BEAT_LAB_TOOL = {
+  id: 'audio-beat-lab',
+  label: 'Beat Lab',
+  family: 'custom',
+  color: '#FB923C',
+  bg: 'rgba(251,146,60,0.15)',
+  mainText: 'Drop any audio file into Beat Lab',
+  subText: 'Slowed + reverb, pitch, EQ, 8D & DJ effects studio',
+  tag: 'Custom',
+  ext: '.mp3,.wav,.vwav,.flac,.aac,.ogg,.m4a,.opus,.wma',
+  icon: `<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <circle cx="8" cy="12" r="4"/><circle cx="16" cy="12" r="4"/><path d="M4 6h16M4 18h16"/>
+  </svg>`,
+  desc: 'Slowed + reverb, pitch, EQ, 8D & DJ effects studio',
+};
+
+const CUSTOM_TOOLS = [SLICE_CUTTER_TOOL, LONG_SCREEN_SHOT_TOOL, BEAT_LAB_TOOL];
 
 export function getAllCustomTools() {
   return CUSTOM_TOOLS;
@@ -61,8 +78,11 @@ export function getAllCustomTools() {
 function _cardHTML(tool) {
   const fav = isFavourite(tool.id);
   const starTitle = fav ? 'Remove from Favourites' : 'Add to Favourites';
+  const lockedMod = getLockedModuleId(tool.id);
+  const lockClass = lockedMod ? ' fmt-card--locked' : '';
+  const lockAttr = lockedMod ? ` data-locked-module="${lockedMod}"` : '';
   return `
-    <div class="fmt-card" data-id="${tool.id}" data-family="${tool.family}"
+    <div class="fmt-card${lockClass}" data-id="${tool.id}" data-family="${tool.family}"${lockAttr}
          style="--fmt-color:${tool.color};--fmt-bg:${tool.bg}"
          tabindex="0" role="button" aria-label="${tool.label} — ${tool.desc}">
       <div class="fmt-card-top">
@@ -110,6 +130,12 @@ export function renderCustomTools(container, activateNav) {
     if (!tool) return;
 
     const activate = () => {
+      if (card.classList.contains('fmt-card--locked')) {
+        if (typeof _navigateToModule === 'function') {
+          _navigateToModule(card.dataset.lockedModule, tool.label);
+        }
+        return;
+      }
       container.querySelectorAll('.fmt-card').forEach((item) => item.classList.remove('selected'));
       card.classList.add('selected');
       setActiveTool(tool);
