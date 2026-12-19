@@ -17,6 +17,7 @@ const AUDIO_FORMATS = ['mp3', 'm4a', 'flac', 'wav', 'opus', 'aac', 'ogg'];
 const AUDIO_BITRATES = ['320', '256', '192', '128'];
 const QUALITY_PROBE_TIMEOUT_MS = 18000;
 const FORMAT_DISCOVERY_TIMEOUT_MS = 35000;
+const DOWNLOAD_CARD_FALLBACK_MS = 1200;
 const PROBE_LABELS = [
   'Searching your video…',
   'Connecting to source…',
@@ -928,8 +929,16 @@ async function _startMediaDownload({ url, mode, quality, format, bitrate, output
   let progUI = null;
   let currentJobId = null;
   let currentSse = null;
+  let linearMountTimer = null;
   let isPaused = false;
   let isStopped = false;
+
+  const clearLinearMountTimer = () => {
+    if (linearMountTimer) {
+      clearTimeout(linearMountTimer);
+      linearMountTimer = null;
+    }
+  };
 
   const setPauseButtonState = (paused) => {
     isPaused = paused;
@@ -963,6 +972,7 @@ async function _startMediaDownload({ url, mode, quality, format, bitrate, output
   const stopDownload = (reopenUI = true) => {
     if (isStopped) return;
     isStopped = true;
+    clearLinearMountTimer();
     document.removeEventListener('progress-cancelled', onScanCancel);
     if (currentSse) {
       try { currentSse.close(); } catch { /* ignore */ }
@@ -991,6 +1001,7 @@ async function _startMediaDownload({ url, mode, quality, format, bitrate, output
 
   const ensureLinearProgressMounted = () => {
     if (progUI) return progUI;
+    clearLinearMountTimer();
     document.removeEventListener('progress-cancelled', onScanCancel);
     progUI = _mountLinearProgress(zone, earlyFilename, color, tool.id);
     progUI.stopBtn?.addEventListener('click', () => stopDownload(true));
@@ -1013,6 +1024,14 @@ async function _startMediaDownload({ url, mode, quality, format, bitrate, output
     });
     return progUI;
   };
+
+  // Never leave the user staring at the indeterminate ring while a slow
+  // backend handshake is in flight. The card starts in its own Connecting
+  // state and is populated with real progress as soon as events arrive.
+  linearMountTimer = setTimeout(() => {
+    linearMountTimer = null;
+    if (!isStopped && !progUI) ensureLinearProgressMounted();
+  }, DOWNLOAD_CARD_FALLBACK_MS);
 
   let jobId;
   let resolvedDir = outputDir || '';
@@ -1049,6 +1068,7 @@ async function _startMediaDownload({ url, mode, quality, format, bitrate, output
   } catch (err) {
     if (isStopped) return;
     document.removeEventListener('progress-cancelled', onScanCancel);
+    clearLinearMountTimer();
     removeDownloaderPanel();
     showError(zone, `Download failed: ${err.message}`, tool.id);
     clearBgJob(clientJobKey);
@@ -1074,6 +1094,10 @@ async function _startMediaDownload({ url, mode, quality, format, bitrate, output
     noSave: true,
     destinationDir: resolvedDir,
   });
+
+  // The API has accepted the job, so switch to the real download surface now
+  // instead of waiting for the first byte/progress packet from the stream.
+  ensureLinearProgressMounted();
 
   const updateLinearUI = (pct, data = {}) => {
     const ui = ensureLinearProgressMounted();
@@ -1155,6 +1179,7 @@ async function _startMediaDownload({ url, mode, quality, format, bitrate, output
     }
 
     document.removeEventListener('progress-cancelled', onScanCancel);
+    clearLinearMountTimer();
     sse.close();
 
     if (state === 'done') {
@@ -1187,6 +1212,7 @@ async function _startMediaDownload({ url, mode, quality, format, bitrate, output
   sse.onerror = () => {
     if (isStopped) return;
     document.removeEventListener('progress-cancelled', onScanCancel);
+    clearLinearMountTimer();
     sse.close();
     const bg = getBgJob(jobId);
     if (bg && bg.jobId === jobId && bg.state !== 'done') {
