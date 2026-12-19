@@ -39,11 +39,12 @@ function svgIcon(path, size = 16, stroke = 'currentColor') {
 
 // --- Format coverage data ----------------------------------------------------
 const FORMAT_COVERAGE = [
-  { label: 'Audio',     tools: 56, color: '#FB923C', pct: 25 },
-  { label: 'Documents', tools: 55, color: '#FF6B6B', pct: 24 },
-  { label: 'Archives',  tools: 48, color: '#84CC16', pct: 21 },
-  { label: 'eBooks',    tools: 42, color: '#FBBF24', pct: 18 },
-  { label: 'Images',    tools: 27, color: '#A78BFA', pct: 12 },
+  { label: 'Audio',        tools: 59, color: '#FB923C', pct: 25.2 },
+  { label: 'Documents',    tools: 55, color: '#FF6B6B', pct: 23.5 },
+  { label: 'Archives',     tools: 48, color: '#84CC16', pct: 20.5 },
+  { label: 'eBooks',       tools: 42, color: '#FBBF24', pct: 17.9 },
+  { label: 'Images',       tools: 27, color: '#A78BFA', pct: 11.5 },
+  { label: 'Custom Tools', tools: 3,  color: '#C49A6C', pct: 1.3 },
 ];
 
 // --- Key features ------------------------------------------------------------
@@ -79,9 +80,9 @@ const FEATURES = [
   {
     icon: svgIcon('<rect x="2" y="2" width="7" height="7" rx="1.5"/><rect x="15" y="2" width="7" height="7" rx="1.5"/><rect x="2" y="15" width="7" height="7" rx="1.5"/><rect x="15" y="15" width="7" height="7" rx="1.5"/>'),
     color: '#A78BFA', bg: 'rgba(167,139,250,0.12)',
-    name: '228+ Tools',
-    desc: 'Documents, Images, Audio, eBooks, and Archives in one unified offline workspace.',
-    detail: 'Covering 228 specialized tools across five major categories, ToolCEO unifies PDF management, image processing, audio conversion, eBook format conversion, and archive utilities within a single coherent desktop environment.',
+    name: '234 Tools',
+    desc: 'Documents, Images, Audio, eBooks, Archives, and Custom Tools in one unified offline workspace.',
+    detail: 'Covering 234 specialized tools across six categories, ToolCEO unifies PDF management, image processing, audio conversion, eBook format conversion, archive utilities, and custom workflows within a single coherent desktop environment.',
   },
   {
     icon: svgIcon('<circle cx="12" cy="12" r="3"/><path d="M19.1 5.9A9 9 0 1 0 21 12"/><polyline points="21 3 21 9 15 9"/>'),
@@ -172,7 +173,7 @@ export async function renderAbout(container) {
       <!-- --- STATS ---------------------------------------------------------- -->
       <div class="about-stats">
         <div class="about-stat">
-          <div class="about-stat-value">228+</div>
+          <div class="about-stat-value">234</div>
           <div class="about-stat-label">Total Tools</div>
         </div>
         <div class="about-stat">
@@ -180,7 +181,7 @@ export async function renderAbout(container) {
           <div class="about-stat-label">File Formats</div>
         </div>
         <div class="about-stat">
-          <div class="about-stat-value">5</div>
+          <div class="about-stat-value">6</div>
           <div class="about-stat-label">Categories</div>
         </div>
         <div class="about-stat">

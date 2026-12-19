@@ -8,7 +8,7 @@
 
 <p align="center">
   <strong>The all-in-one offline file conversion powerhouse for Windows.</strong><br/>
-  <sub>172 tools for documents, images, eBooks, and archives — every conversion runs 100% locally. No uploads, no accounts, no limits.</sub>
+  <sub>234 tools for documents, images, audio, eBooks, archives, and custom workflows — every conversion runs 100% locally. No uploads, no accounts, no limits.</sub>
 </p>
 
 <p align="center">
@@ -16,7 +16,7 @@
     <img src="https://img.shields.io/github/v/release/NomanRafique01/ToolCEO?style=flat-square&color=00f5d4" alt="Latest release"/>
   </a>
   <img src="https://img.shields.io/badge/platform-Windows%20x64-0078d4?style=flat-square&logo=windows&logoColor=white" alt="Platform: Windows x64"/>
-  <img src="https://img.shields.io/badge/tools-172%20offline-10b981?style=flat-square" alt="172 offline tools"/>
+  <img src="https://img.shields.io/badge/tools-234%20offline-10b981?style=flat-square" alt="234 offline tools"/>
   <img src="https://img.shields.io/badge/Electron-43-47848f?style=flat-square&logo=electron&logoColor=white" alt="Electron 43"/>
   <img src="https://img.shields.io/badge/FastAPI-backend-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI"/>
   <img src="https://img.shields.io/github/license/NomanRafique01/ToolCEO?style=flat-square" alt="MIT license"/>
@@ -28,7 +28,7 @@
     <img src="https://img.shields.io/badge/Download-Latest%20Version-00f5d4?style=for-the-badge&logo=windows&logoColor=white&labelColor=1a1a24" alt="Download latest version"/>
   </a>
   <a href="#tool-catalog">
-    <img src="https://img.shields.io/badge/Explore-172%20Tools-7209b7?style=for-the-badge&logo=toolbox&logoColor=white&labelColor=1a1a24" alt="Explore tools"/>
+    <img src="https://img.shields.io/badge/Explore-234%20Tools-7209b7?style=for-the-badge&logo=toolbox&logoColor=white&labelColor=1a1a24" alt="Explore tools"/>
   </a>
 </p>
 
@@ -74,7 +74,7 @@ Web converters force you to upload private documents to someone else's server, q
   </a>
 </p>
 
-The latest version is always available on the [releases page](https://github.com/NomanRafique01/ToolCEO/releases/latest). The Windows installer (`ToolCEO.Setup.*.exe`, ~206 MB) includes the full app with all 172 tools; optional conversion engines download on demand from inside the app.
+The latest version is always available on the [releases page](https://github.com/NomanRafique01/ToolCEO/releases/latest). The Windows installer (`ToolCEO.Setup.*.exe`, ~206 MB) includes the full app with all 234 tools; optional conversion engines download on demand from inside the app.
 
 ## Features
 
@@ -92,7 +92,7 @@ The latest version is always available on the [releases page](https://github.com
 - **Persistent state** — your selected files survive navigation between tools
 
 ### Organization
-- **Instant search** — find any of the 172 tools from the header search bar, filtered by category
+- **Instant search** — find any of the 234 tools from the header search bar, filtered by category
 - **Favourites** — star the tools you use most for one-click access
 - **Recent panel** — jump back into your last conversions
 - **Dark native UI** — a polished Electron shell with a dashboard organized by tool family
@@ -120,15 +120,17 @@ Pre-built packages are available for 64-bit Windows.
 
 ## Tool Catalog
 
-All 172 tools work offline out of the box. Tools that need a heavy engine are marked in-app and unlock automatically once the matching [module](#modular-engines) is installed.
+All 234 tools work offline out of the box. Tools that need a heavy engine are marked in-app and unlock automatically once the matching [module](#modular-engines) is installed.
 
 | Category | Tools | Breakdown |
 |---|:---:|---|
 | **Documents** | 55 | PDF Tools (8), PDF Conversions (7), Word (6), Excel (6), PowerPoint (6), Text (7), OpenDocument (7), CSV (8) |
 | **Images** | 27 | JPG (8), PNG (7), WebP (7), SVG (4), Smart Compressor (1) |
+| **Audio** | 59 | 56 cross-format conversions across 8 formats, plus 3 utility tools |
 | **eBooks** | 42 | PDF, EPUB, MOBI, AZW3, FB2, TXT, RTF — 6 tools each |
 | **Archives** | 48 | Create (10), Extract (12), ZIP / TAR / 7Z / TAR.GZ / RAR convert (4 each), Utilities (6) |
-| **Total available** | **172** | |
+| **Custom Tools** | 3 | Slice Cutter, Long Screen Shot, Beat Lab |
+| **Total available** | **234** | |
 
 ### Documents — 55 tools
 The complete PDF suite: merge, split, compress, rotate, watermark, encrypt, decrypt, OCR, metadata, page thumbnails, and reorder — plus two-way conversions between PDF, DOCX, XLSX, PowerPoint (PPTX), HTML, Markdown, plain text, OpenDocument (ODT/ODS/ODP), and CSV.
@@ -142,8 +144,13 @@ Six tools for each of the seven major reading formats — PDF, EPUB, MOBI, AZW3,
 ### Archives — 48 tools
 Create and extract ZIP, 7Z, TAR, TAR.GZ, and RAR archives; convert between archive formats; split and merge multi-part archives; and add password protection.
 
+### Audio — 59 tools
+Convert between eight audio formats in every direction, with Audio Trimmer, Audio Compressor, and Audio Recorder utility tools.
+
+### Custom Tools — 3 tools
+Slice Cutter, Long Screen Shot, and Beat Lab provide focused local utilities and creative workflows.
+
 ### Coming soon
-- **Audio** — MP3, WAV, FLAC, AAC, OGG, WMA, M4A, OPUS conversions
 - **Video** — transcoding between MP4, MKV, AVI, MOV, and more
 - **Data** — CSV, JSON, XML, YAML, SQL transformations
 
