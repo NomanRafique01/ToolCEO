@@ -44,6 +44,7 @@
       "installerLanguages": [
         "en_US"
       ],
+      "artifactName": "ToolCEO-Setup-${version}.exe",
       "oneClick": false,
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,

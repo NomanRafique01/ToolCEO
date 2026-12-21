@@ -44,42 +44,69 @@ export function isDownloadActive() {
 }
 
 /**
- * Drive the existing module download window (#mod-dl-panel) for mandatory
- * app update downloads, with the Cancel button hidden.
+ * Drive the compact header progress pill (#upd-mini-pill) for mandatory
+ * app update downloads, positioned beside #header-search-wrap.
  */
-export function showAppUpdateProgress({ version = '', percent = 0, transferred = 0, total = 0, connectionLost = false } = {}) {
-  const panel = document.getElementById('mod-dl-panel');
-  if (!panel) return;
-
+export function showAppUpdateProgress({ version = '', percent = 0, transferred = 0, total = 0, connectionLost = false, phase = 'downloading' } = {}) {
   _active = true;
-  _paused = false;
-  _currentPhase = 'downloading';
+  _paused = Boolean(connectionLost);
+  _currentPhase = phase === 'installing' ? 'installing' : 'downloading';
   _currentKind = 'app-update';
   _currentModuleId = 'app-update';
   _currentModuleName = version ? `ToolCEO v${version}` : 'ToolCEO Update';
 
-  if (!panel.classList.contains('mod-dl-panel--visible')) {
-    _showPanel(_currentModuleName, total > 0 ? _fmtMB(total) : '', 'downloading');
+  let pill = document.getElementById('upd-mini-pill');
+  if (!pill) {
+    const searchArea = document.querySelector('.topbar-search-area');
+    const searchWrap = document.getElementById('header-search-wrap');
+    const host = searchArea || document.body;
+
+    pill = document.createElement('div');
+    pill.id = 'upd-mini-pill';
+    pill.className = 'upd-mini-pill';
+    pill.innerHTML = `
+      <div class="upd-mini-left">
+        <span class="upd-mini-dot"></span>
+        <span class="upd-mini-label"></span>
+      </div>
+      <div class="upd-mini-track" aria-hidden="true">
+        <div class="upd-mini-fill"></div>
+      </div>
+      <span class="upd-mini-pct">0%</span>
+    `;
+
+    if (searchArea && searchWrap) {
+      searchArea.insertBefore(pill, searchWrap);
+    } else {
+      host.appendChild(pill);
+    }
   }
 
-  const titleEl = _el('mod-dl-title');
-  if (titleEl && titleEl.dataset.phase !== 'app-update') {
-    titleEl.dataset.phase = 'app-update';
-    titleEl.innerHTML = `Updating <strong>${_currentModuleName}</strong>`;
+  const isInstalling = _currentPhase === 'installing';
+  const cleanPercent = isInstalling ? 100 : Math.max(0, Math.min(100, Math.round(percent)));
+  const dot = pill.querySelector('.upd-mini-dot');
+  const label = pill.querySelector('.upd-mini-label');
+  const fill = pill.querySelector('.upd-mini-fill');
+  const pct = pill.querySelector('.upd-mini-pct');
+
+  pill.classList.toggle('is-paused', !isInstalling && Boolean(connectionLost));
+  if (dot) dot.classList.toggle('is-paused', !isInstalling && Boolean(connectionLost));
+  if (label) {
+    label.textContent = isInstalling
+      ? (version ? `Installing v${version}` : 'Installing')
+      : (version ? `v${version}` : 'Updating');
   }
+  if (fill) fill.style.transform = `scaleX(${cleanPercent / 100})`;
+  if (pct) pct.textContent = `${cleanPercent}%`;
 
-  const cancelBtn = document.getElementById('mod-dl-cancel-btn');
-  if (cancelBtn) cancelBtn.style.display = 'none';
-
-  // Never show red warning text inside the floating download bar
-  _hideStatusMsg();
-
-  _updateProgress({
-    percent,
-    receivedBytes: transferred,
-    totalBytes: total,
-    phase: 'downloading',
-  });
+  const sizeInfo = total > 0
+    ? `${_fmtMB(transferred)} / ${_fmtMB(total)}`
+    : (transferred > 0 ? _fmtMB(transferred) : '');
+  pill.title = isInstalling
+    ? `Installing ${_currentModuleName}…`
+    : (connectionLost
+      ? `Waiting for connection — ${_currentModuleName}${sizeInfo ? ` (${sizeInfo})` : ''}`
+      : `Updating ${_currentModuleName}${sizeInfo ? ` — ${sizeInfo}` : ''}`);
 }
 
 export function hideAppUpdateProgress() {
@@ -88,12 +115,8 @@ export function hideAppUpdateProgress() {
   _currentKind = null;
   _currentModuleId = null;
   _currentModuleName = null;
-  const titleEl = _el('mod-dl-title');
-  if (titleEl) delete titleEl.dataset.phase;
-  const cancelBtn = document.getElementById('mod-dl-cancel-btn');
-  if (cancelBtn) cancelBtn.style.display = '';
-  _hideStatusMsg();
-  _hidePanel();
+  const pill = document.getElementById('upd-mini-pill');
+  if (pill) pill.remove();
 }
 
 /** Returns the phase: 'downloading' | 'installing' | null */

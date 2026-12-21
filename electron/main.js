@@ -175,6 +175,10 @@ function _abortActiveUpdateRequest() {
   _activeUpdateRequest = null;
   if (!active) return;
   active.cancelled = true;
+  if (typeof active.abort === 'function') {
+    try { active.abort(); } catch (_) {}
+    return;
+  }
   try { active.res?.destroy(); } catch (_) {}
   try { active.req?.destroy(); } catch (_) {}
   try { active.writeStream?.end(); } catch (_) {}
@@ -193,6 +197,287 @@ function _verifyFileSha512(filePath, expectedBase64) {
   });
 }
 
+function _httpsGetWithFinalUrl(url, headers, redirectsLeft = 5) {
+  return new Promise((resolve, reject) => {
+    const req = https.get(url, { headers }, (res) => {
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location && redirectsLeft > 0) {
+        res.resume();
+        const nextUrl = new URL(res.headers.location, url).toString();
+        resolve(_httpsGetWithFinalUrl(nextUrl, headers, redirectsLeft - 1));
+        return;
+      }
+      resolve({ res, req, finalUrl: url });
+    });
+    req.on('error', reject);
+  });
+}
+
+async function _probeRangeSupport(url) {
+  const { res, req, finalUrl } = await _httpsGetWithFinalUrl(url, {
+    'User-Agent': 'ToolCEO/1.0',
+    Range: 'bytes=0-0',
+  });
+  res.resume();
+  if (res.statusCode === 206) {
+    const cr = String(res.headers['content-range'] || '');
+    const m = cr.match(/bytes\s+\d+-\d+\/(\d+)/i);
+    const totalSize = m ? parseInt(m[1], 10) : 0;
+    return { acceptRanges: totalSize > 0, totalSize, finalUrl };
+  }
+  req.destroy();
+  const len = parseInt(res.headers['content-length'] || '0', 10);
+  return { acceptRanges: false, totalSize: len, finalUrl };
+}
+
+async function _downloadParallelRangeFile({
+  finalUrl,
+  totalSize,
+  partPath,
+  metaPath,
+  concurrency = 6,
+  onBytesDelta,
+  isCancelled,
+  setAbort,
+}) {
+  const total = totalSize;
+  let ranges = null;
+
+  if (fs.existsSync(metaPath) && fs.existsSync(partPath)) {
+    try {
+      const saved = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+      if (saved && saved.total === total && Array.isArray(saved.ranges) && saved.ranges.length > 0) {
+        ranges = saved.ranges;
+      }
+    } catch (_) {}
+  }
+
+  if (!ranges) {
+    try { if (fs.existsSync(partPath)) fs.unlinkSync(partPath); } catch (_) {}
+    try { if (fs.existsSync(metaPath)) fs.unlinkSync(metaPath); } catch (_) {}
+    const chunkSize = Math.ceil(total / concurrency);
+    ranges = [];
+    for (let i = 0; i < concurrency; i++) {
+      const start = i * chunkSize;
+      if (start >= total) break;
+      const end = Math.min(total - 1, (i + 1) * chunkSize - 1);
+      ranges.push([start, end, 0]);
+    }
+  }
+
+  let received = ranges.reduce((acc, r) => acc + r[2], 0);
+  if (typeof onBytesDelta === 'function') {
+    onBytesDelta(0, received, total);
+  }
+
+  fs.closeSync(fs.openSync(partPath, 'a'));
+  const fh = await fs.promises.open(partPath, 'r+');
+
+  const activeRequests = new Set();
+  let aborted = false;
+  const abort = () => {
+    aborted = true;
+    for (const item of activeRequests) {
+      try { item.res?.destroy(); } catch (_) {}
+      try { item.req?.destroy(); } catch (_) {}
+    }
+    activeRequests.clear();
+  };
+  if (typeof setAbort === 'function') setAbort(abort);
+
+  const saveMeta = () => {
+    try {
+      fs.writeFileSync(metaPath, JSON.stringify({ total, ranges }), 'utf8');
+    } catch (_) {}
+  };
+  saveMeta();
+
+  let lastMetaSave = Date.now();
+  const runWorker = async (rangeEntry) => {
+    const [start, end] = rangeEntry;
+    const expectedLen = end - start + 1;
+    if (rangeEntry[2] >= expectedLen) return;
+
+    const reqStart = start + rangeEntry[2];
+    const { res, req } = await _httpsGetWithFinalUrl(finalUrl, {
+      'User-Agent': 'ToolCEO/1.0',
+      Range: `bytes=${reqStart}-${end}`,
+    });
+    const item = { req, res };
+    activeRequests.add(item);
+
+    if (aborted || (isCancelled && isCancelled())) {
+      res.destroy();
+      req.destroy();
+      activeRequests.delete(item);
+      throw new CancellationError();
+    }
+
+    if (res.statusCode !== 206 && res.statusCode !== 200) {
+      res.resume();
+      activeRequests.delete(item);
+      throw new Error(`HTTP ${res.statusCode}`);
+    }
+
+    await new Promise((resolve, reject) => {
+      let settled = false;
+      let streamEnded = false;
+      let writeChain = Promise.resolve();
+      const finish = (err) => {
+        if (settled) return;
+        settled = true;
+        activeRequests.delete(item);
+        res.removeAllListeners();
+        req.removeAllListeners();
+        if (err) reject(err);
+        else resolve();
+      };
+
+      res.on('data', (chunk) => {
+        if (aborted || (isCancelled && isCancelled())) {
+          finish(new CancellationError());
+          return;
+        }
+        res.pause();
+        const writePos = start + rangeEntry[2];
+        rangeEntry[2] += chunk.length;
+        received += chunk.length;
+        const now = Date.now();
+        if (now - lastMetaSave >= 500) {
+          lastMetaSave = now;
+          saveMeta();
+        }
+        if (typeof onBytesDelta === 'function') {
+          onBytesDelta(chunk.length, received, total);
+        }
+        writeChain = writeChain.then(async () => {
+          if (aborted || (isCancelled && isCancelled()) || settled) return;
+          await fh.write(chunk, 0, chunk.length, writePos);
+          if (!aborted && !(isCancelled && isCancelled()) && !settled) res.resume();
+        }).catch((err) => finish(err));
+      });
+
+      res.on('end', () => {
+        streamEnded = true;
+        writeChain.then(() => {
+          if (rangeEntry[2] < expectedLen) {
+            finish(new Error('ECONNRESET: chunk incomplete'));
+          } else {
+            finish(null);
+          }
+        }).catch((err) => finish(err));
+      });
+
+      res.on('close', () => {
+        if (!streamEnded && !aborted && !(isCancelled && isCancelled()) && !settled) {
+          finish(new Error('ECONNRESET: connection closed before chunk completed'));
+        }
+      });
+
+      res.on('error', (err) => finish((aborted || (isCancelled && isCancelled())) ? new CancellationError() : err));
+      req.on('error', (err) => finish((aborted || (isCancelled && isCancelled())) ? new CancellationError() : err));
+    });
+  };
+
+  try {
+    await Promise.all(ranges.map((r) => runWorker(r)));
+  } catch (err) {
+    abort();
+    saveMeta();
+    try { await fh.close(); } catch (_) {}
+    throw err;
+  }
+
+  await fh.close();
+  try { if (fs.existsSync(metaPath)) fs.unlinkSync(metaPath); } catch (_) {}
+}
+
+async function _downloadUpdateParallel(info, probe, partPath, metaPath, isResume) {
+  const total = probe.totalSize;
+  const active = { cancelled: false, abort: () => {} };
+  _activeUpdateRequest = active;
+
+  let lastEmitAt = 0;
+  let sampleTime = Date.now();
+  let sampleBytes = 0;
+  let bytesPerSecond = 0;
+  let initialized = false;
+
+  try {
+    await _downloadParallelRangeFile({
+      finalUrl: probe.finalUrl,
+      totalSize: total,
+      partPath,
+      metaPath,
+      concurrency: 6,
+      isCancelled: () => active.cancelled,
+      setAbort: (fn) => {
+        active.abort = () => {
+          active.cancelled = true;
+          fn();
+        };
+      },
+      onBytesDelta: (delta, received) => {
+        if (!initialized) {
+          initialized = true;
+          sampleBytes = received;
+          _lastTransferredBytes = received;
+          _lastTotalBytes = total;
+          _lastPercent = Math.min(99, (received / total) * 100);
+          if (!isResume) {
+            _sendUpdaterEvent({
+              status: 'downloading',
+              availableVersion: info.version,
+              percent: _lastPercent,
+              transferred: _lastTransferredBytes,
+              total: _lastTotalBytes,
+              bytesPerSecond: 0,
+              offline: false,
+              connectionLost: false,
+              error: null,
+            });
+          }
+          return;
+        }
+
+        _lastDownloadProgressAt = Date.now();
+        const wasWaitingOrPaused = _isUpdatePaused || _disconnectDetectedAt !== 0 || _updaterState.connectionLost || _updaterState.status === 'paused';
+        _isUpdatePaused = false;
+        _disconnectDetectedAt = 0;
+        if (wasWaitingOrPaused) lastEmitAt = 0;
+
+        const now = Date.now();
+        const dt = (now - sampleTime) / 1000;
+        if (dt >= 0.5) {
+          bytesPerSecond = Math.max(0, Math.round((received - sampleBytes) / dt));
+          sampleTime = now;
+          sampleBytes = received;
+        }
+
+        _lastTransferredBytes = Math.max(_lastTransferredBytes, received);
+        _lastTotalBytes = total;
+        _lastPercent = Math.min(99, (_lastTransferredBytes / total) * 100);
+
+        if (now - lastEmitAt >= 150) {
+          lastEmitAt = now;
+          _sendUpdaterEvent({
+            status: 'downloading',
+            availableVersion: info.version,
+            percent: _lastPercent,
+            transferred: _lastTransferredBytes,
+            total: _lastTotalBytes,
+            bytesPerSecond,
+            offline: false,
+            connectionLost: false,
+            error: null,
+          });
+        }
+      },
+    });
+  } finally {
+    if (_activeUpdateRequest === active) _activeUpdateRequest = null;
+  }
+}
+
 async function _downloadUpdateResumable(info, isResume = false) {
   const pendingDir = _getPendingUpdatesDir();
   fs.mkdirSync(pendingDir, { recursive: true });
@@ -200,7 +485,7 @@ async function _downloadUpdateResumable(info, isResume = false) {
   // Remove stale files from older update versions
   try {
     for (const entry of fs.readdirSync(pendingDir)) {
-      if (entry !== info.fileName && entry !== `${info.fileName}.part`) {
+      if (entry !== info.fileName && entry !== `${info.fileName}.part` && entry !== `${info.fileName}.part.meta.json`) {
         try { fs.rmSync(path.join(pendingDir, entry), { force: true }); } catch (_) {}
       }
     }
@@ -208,6 +493,7 @@ async function _downloadUpdateResumable(info, isResume = false) {
 
   const destPath = path.join(pendingDir, info.fileName);
   const partPath = `${destPath}.part`;
+  const metaPath = `${partPath}.meta.json`;
 
   if (fs.existsSync(destPath)) {
     const valid = info.sha512
@@ -215,6 +501,25 @@ async function _downloadUpdateResumable(info, isResume = false) {
       : (info.totalSize > 0 && fs.statSync(destPath).size === info.totalSize);
     if (valid) return destPath;
     try { fs.unlinkSync(destPath); } catch (_) {}
+  }
+
+  const hasLegacySinglePart = fs.existsSync(partPath) && !fs.existsSync(metaPath);
+  if (!hasLegacySinglePart) {
+    const probe = await _probeRangeSupport(info.downloadUrl).catch(() => null);
+    if (probe && probe.acceptRanges && probe.totalSize >= 2 * 1024 * 1024) {
+      await _downloadUpdateParallel(info, probe, partPath, metaPath, isResume);
+      if (info.sha512) {
+        const valid = await _verifyFileSha512(partPath, info.sha512);
+        if (!valid) {
+          try { fs.unlinkSync(partPath); } catch (_) {}
+          const err = new Error('Downloaded update failed SHA-512 verification.');
+          err.code = 'ERR_CHECKSUM_MISMATCH';
+          throw err;
+        }
+      }
+      fs.renameSync(partPath, destPath);
+      return destPath;
+    }
   }
 
   let existingBytes = fs.existsSync(partPath) ? fs.statSync(partPath).size : 0;
@@ -470,6 +775,32 @@ function _startUpdateMonitor() {
   }, UPDATE_RECONNECT_POLL_MS);
 }
 
+function _getInstalledAppExePath() {
+  const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+  const perUserExe = path.join(localAppData, 'Programs', 'ToolCEO', 'ToolCEO.exe');
+  if (fs.existsSync(perUserExe)) return perUserExe;
+  const programFiles = process.env.ProgramFiles || 'C:\\Program Files';
+  const perMachineExe = path.join(programFiles, 'ToolCEO', 'ToolCEO.exe');
+  if (fs.existsSync(perMachineExe)) return perMachineExe;
+  return null;
+}
+
+function _runSilentInstaller(installerPath) {
+  return new Promise((resolve) => {
+    try {
+      const child = spawn(installerPath, ['/S'], {
+        detached: false,
+        stdio: 'ignore',
+        windowsHide: true,
+      });
+      child.on('close', (code) => resolve({ ok: code === 0, code }));
+      child.on('error', (err) => resolve({ ok: false, error: err.message }));
+    } catch (err) {
+      resolve({ ok: false, error: err.message });
+    }
+  });
+}
+
 async function _startAppUpdateDownload(isResume = false) {
   if (!app.isPackaged && !fs.existsSync(path.join(__dirname, '..', 'dev-app-update.yml'))) {
     return { ok: false, error: 'Updates can only be downloaded in packaged builds.' };
@@ -552,6 +883,48 @@ async function _startAppUpdateDownload(isResume = false) {
       _lastTransferredBytes = 0;
       _lastTotalBytes = 0;
       _lastPercent = 0;
+
+      if (!app.isPackaged && IS_WIN) {
+        _writeUpdaterCache({
+          availableVersion: ver,
+          downloadedVersion: ver,
+          downloadedFile,
+          installed: false,
+        });
+        _sendUpdaterEvent({
+          status: 'installing',
+          availableVersion: ver,
+          percent: 100,
+          transferred: total,
+          total,
+          bytesPerSecond: 0,
+          offline: false,
+          connectionLost: false,
+          error: null,
+        });
+        const installRes = await _runSilentInstaller(downloadedFile);
+        if (installRes.ok) {
+          _writeUpdaterCache({
+            availableVersion: ver,
+            downloadedVersion: ver,
+            downloadedFile,
+            installed: true,
+          });
+          _sendUpdaterEvent({
+            status: 'installed',
+            availableVersion: ver,
+            percent: 100,
+            transferred: total,
+            total,
+            bytesPerSecond: 0,
+            offline: false,
+            connectionLost: false,
+            error: null,
+          });
+          return { ok: true };
+        }
+      }
+
       _writeUpdaterCache({
         availableVersion: ver,
         downloadedVersion: ver,
@@ -2152,6 +2525,7 @@ function stopBackend() {
         execFileSync('taskkill', ['/pid', String(backendProcess.pid), '/f', '/t'], {
           stdio: 'ignore',
           windowsHide: true,
+          timeout: 1500,
         });
       } else {
         backendProcess.kill('SIGTERM');
@@ -4855,6 +5229,189 @@ app.whenReady().then(async () => {
     return _getBuildInfo();
   });
 
+  async function _runModuleDownload(isResume = false) {
+    const { moduleId, downloadUrl, tempPath: partPath, finalPath: finalZipPath, pausedAt } = _activeDownload;
+    const metaPath = `${partPath}.meta.json`;
+
+    let _lastProgressSend = 0;
+    const sendProgress = (payload) => {
+      const now = Date.now();
+      if (now - _lastProgressSend >= 150) {
+        _lastProgressSend = now;
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('module-download-progress', payload);
+        }
+      }
+    };
+
+    try {
+      const hasLegacySinglePart = isResume && fs.existsSync(partPath) && !fs.existsSync(metaPath);
+      const probe = !hasLegacySinglePart ? await _probeRangeSupport(downloadUrl).catch(() => null) : null;
+
+      if (probe && probe.acceptRanges && probe.totalSize >= 2 * 1024 * 1024) {
+        if (isResume) {
+          _notify('Connection restored', 'Resuming download…');
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('module-download-error', { moduleId, reason: 'resuming' });
+          }
+        }
+        _activeDownload.total = probe.totalSize;
+        await _downloadParallelRangeFile({
+          finalUrl: probe.finalUrl,
+          totalSize: probe.totalSize,
+          partPath,
+          metaPath,
+          concurrency: 6,
+          isCancelled: () => !_activeDownload || _activeDownload.cancelled,
+          setAbort: (fn) => {
+            if (_activeDownload) _activeDownload.abort = fn;
+          },
+          onBytesDelta: (_delta, received, total) => {
+            if (!_activeDownload) return;
+            _activeDownload.received = received;
+            _activeDownload.total = total;
+            const { speedBps, etaSeconds } = _calcSpeed(
+              _activeDownload.speedSamples,
+              received,
+              total
+            );
+            const percent = total > 0 ? Math.min(99, Math.floor((received / total) * 100)) : 0;
+            sendProgress({
+              moduleId,
+              receivedBytes: received,
+              totalBytes: total,
+              speedBps,
+              etaSeconds,
+              percent,
+              phase: 'downloading',
+            });
+          },
+        });
+      } else {
+        const reqHeaders = isResume && pausedAt > 0
+          ? { 'User-Agent': 'ToolCEO/1.0', Range: `bytes=${pausedAt}-` }
+          : { 'User-Agent': 'ToolCEO/1.0' };
+        const { res, req } = await _httpsGetFollow(downloadUrl, reqHeaders);
+        if (res.statusCode >= 400) {
+          res.resume();
+          throw new Error(`HTTP ${res.statusCode}`);
+        }
+        if (isResume) {
+          _notify('Connection restored', 'Resuming download…');
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('module-download-error', { moduleId, reason: 'resuming' });
+          }
+        }
+        _activeDownload.req = req;
+        if (isResume && res.statusCode === 206) {
+          _activeDownload.total = pausedAt + parseInt(res.headers['content-length'] || '0', 10);
+        } else {
+          _activeDownload.received = 0;
+          _activeDownload.total = parseInt(res.headers['content-length'] || '0', 10);
+        }
+
+        const writeFlag = isResume && res.statusCode === 206 ? 'a' : 'w';
+        const writeStream = fs.createWriteStream(partPath, { flags: writeFlag });
+
+        await new Promise((resolve, reject) => {
+          let isResolved = false;
+          const cleanup = () => {
+            res.removeAllListeners();
+            req.removeAllListeners();
+          };
+
+          res.on('data', (chunk) => {
+            if (!_activeDownload || _activeDownload.cancelled) {
+              try { res.destroy(); } catch (_) {}
+              try { writeStream.destroy(); } catch (_) {}
+              return;
+            }
+            _activeDownload.received += chunk.length;
+            writeStream.write(chunk);
+
+            const { speedBps, etaSeconds } = _calcSpeed(
+              _activeDownload.speedSamples,
+              _activeDownload.received,
+              _activeDownload.total
+            );
+            const percent = _activeDownload.total > 0
+              ? Math.min(99, Math.floor((_activeDownload.received / _activeDownload.total) * 100))
+              : 0;
+
+            sendProgress({
+              moduleId,
+              receivedBytes: _activeDownload.received,
+              totalBytes: _activeDownload.total,
+              speedBps,
+              etaSeconds,
+              percent,
+              phase: 'downloading',
+            });
+          });
+
+          writeStream.on('finish', () => {
+            if (!isResolved) { isResolved = true; cleanup(); resolve(); }
+          });
+          writeStream.on('error', (err) => {
+            if (!isResolved) { isResolved = true; cleanup(); reject(err); }
+          });
+          res.on('end', () => { writeStream.end(); });
+          res.on('error', (err) => {
+            try { writeStream.destroy(); } catch (_) {}
+            if (!isResolved) { isResolved = true; cleanup(); reject(err); }
+          });
+          req.on('error', (err) => {
+            try { writeStream.destroy(); } catch (_) {}
+            if (!isResolved) { isResolved = true; cleanup(); reject(err); }
+          });
+        });
+      }
+    } catch (err) {
+      if (_activeDownload && !_activeDownload.cancelled) {
+        _activeDownload.paused = true;
+        _activeDownload.pausedAt = _activeDownload.received;
+        _notify('Connection lost', isResume ? 'Download paused again. Check your connection.' : 'Download paused. Check your connection.');
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('module-download-error', { moduleId, reason: 'connection-lost', received: _activeDownload.received });
+        }
+        _startReconnectMonitor(moduleId, downloadUrl);
+        return isResume
+          ? { ok: false, reason: 'connection-lost', paused: true }
+          : { ok: false, reason: 'connection-lost', paused: true, activeModuleId: moduleId, received: _activeDownload.received };
+      }
+      return { ok: false, reason: 'network-error', error: err.message };
+    }
+
+    if (!_activeDownload || _activeDownload.cancelled) {
+      await _safeUnlink(partPath);
+      await _safeUnlink(metaPath);
+      return { ok: false, reason: 'cancelled' };
+    }
+
+    try {
+      await _safeUnlink(finalZipPath);
+      await fs.promises.rename(partPath, finalZipPath);
+      await _safeUnlink(metaPath);
+    } catch (renameErr) {
+      console.error('Failed to finalize module archive:', renameErr);
+      await _safeUnlink(partPath);
+      await _safeUnlink(metaPath);
+      _activeDownload = null;
+      return { ok: false, reason: 'filesystem-error', error: renameErr.message };
+    }
+
+    _writeModuleStatus(moduleId, 'downloaded');
+    const modName = _getModuleDisplayName(moduleId);
+    _notify(`${modName} Downloaded`, `${modName} package downloaded successfully. Starting installation…`);
+    _activeDownload = null;
+
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('module-download-complete', { moduleId });
+    }
+
+    return { ok: true, status: 'downloaded' };
+  }
+
   // ── IPC: Start module download (Step 1 of 2: Download only) ───────────────
   ipcMain.handle('start-module-download', async (_event, { moduleId, downloadUrl }) => {
     if (_activeDownload) {
@@ -4878,6 +5435,7 @@ app.whenReady().then(async () => {
 
     // Clean up any stale partial download before starting a fresh one
     await _safeUnlink(partPath);
+    await _safeUnlink(`${partPath}.meta.json`);
 
     _activeDownload = {
       moduleId,
@@ -4885,6 +5443,7 @@ app.whenReady().then(async () => {
       tempPath: partPath,
       finalPath: finalZipPath,
       req: null,
+      abort: null,
       received: 0,
       total: 0,
       paused: false,
@@ -4895,156 +5454,19 @@ app.whenReady().then(async () => {
       cancelled: false,
     };
 
-    let _lastProgressSend = 0;
-    const sendProgress = (payload) => {
-      const now = Date.now();
-      if (now - _lastProgressSend >= 150) {
-        _lastProgressSend = now;
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('module-download-progress', payload);
-        }
-      }
-    };
-
-    try {
-      const { res, req } = await _httpsGetFollow(downloadUrl, { 'User-Agent': 'ToolCEO/1.0' });
-      if (res.statusCode >= 400) {
-        res.resume();
-        throw new Error(`HTTP ${res.statusCode}`);
-      }
-      _activeDownload.req = req;
-      _activeDownload.total = parseInt(res.headers['content-length'] || '0', 10);
-
-      const writeStream = fs.createWriteStream(partPath);
-
-      await new Promise((resolve, reject) => {
-        let isResolved = false;
-        const cleanup = () => {
-          res.removeAllListeners();
-          req.removeAllListeners();
-        };
-
-        res.on('data', (chunk) => {
-          if (!_activeDownload || _activeDownload.cancelled) {
-            try { res.destroy(); } catch (_) {}
-            try { writeStream.destroy(); } catch (_) {}
-            return;
-          }
-          _activeDownload.received += chunk.length;
-          writeStream.write(chunk);
-
-          const { speedBps, etaSeconds } = _calcSpeed(
-            _activeDownload.speedSamples,
-            _activeDownload.received,
-            _activeDownload.total
-          );
-          const percent = _activeDownload.total > 0
-            ? Math.min(99, Math.floor((_activeDownload.received / _activeDownload.total) * 100))
-            : 0;
-
-          sendProgress({
-            moduleId,
-            receivedBytes: _activeDownload.received,
-            totalBytes:    _activeDownload.total,
-            speedBps,
-            etaSeconds,
-            percent,
-            phase: 'downloading',
-          });
-        });
-
-        writeStream.on('finish', () => {
-          if (!isResolved) {
-            isResolved = true;
-            cleanup();
-            resolve();
-          }
-        });
-
-        writeStream.on('error', (err) => {
-          if (!isResolved) {
-            isResolved = true;
-            cleanup();
-            reject(err);
-          }
-        });
-
-        res.on('end', () => {
-          writeStream.end();
-        });
-
-        res.on('error', (err) => {
-          try { writeStream.destroy(); } catch (_) {}
-          if (!isResolved) {
-            isResolved = true;
-            cleanup();
-            reject(err);
-          }
-        });
-
-        req.on('error', (err) => {
-          try { writeStream.destroy(); } catch (_) {}
-          if (!isResolved) {
-            isResolved = true;
-            cleanup();
-            reject(err);
-          }
-        });
-      });
-
-    } catch (err) {
-      if (_activeDownload && !_activeDownload.cancelled) {
-        _activeDownload.paused = true;
-        _activeDownload.pausedAt = _activeDownload.received;
-        _notify('Connection lost', 'Download paused. Check your connection.');
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('module-download-error', { moduleId, reason: 'connection-lost', received: _activeDownload.received });
-        }
-        _startReconnectMonitor(moduleId, downloadUrl);
-        return { ok: false, reason: 'connection-lost', paused: true, activeModuleId: moduleId, received: _activeDownload.received };
-      }
-      return { ok: false, reason: 'network-error', error: err.message };
-    }
-
-    if (!_activeDownload || _activeDownload.cancelled) {
-      await _safeUnlink(partPath);
-      return { ok: false, reason: 'cancelled' };
-    }
-
-    // Rename part file to final zip in persistent storage
-    try {
-      await _safeUnlink(finalZipPath);
-      await fs.promises.rename(partPath, finalZipPath);
-    } catch (renameErr) {
-      console.error('Failed to finalize module archive:', renameErr);
-      await _safeUnlink(partPath);
-      _activeDownload = null;
-      return { ok: false, reason: 'filesystem-error', error: renameErr.message };
-    }
-
-    // Update status to downloaded (persisted across app restarts)
-    _writeModuleStatus(moduleId, 'downloaded');
-
-    const modName = _getModuleDisplayName(moduleId);
-    _notify(`${modName} Downloaded`, `${modName} package downloaded successfully. Starting installation…`);
-
-    _activeDownload = null;
-
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('module-download-complete', { moduleId });
-    }
-
-    return { ok: true, status: 'downloaded' };
+    return _runModuleDownload(false);
   });
 
   // ── IPC: Cancel module download ────────────────────────────────────────────
   ipcMain.handle('cancel-module-download', async () => {
     if (!_activeDownload) return { ok: false };
     _activeDownload.cancelled = true;
-    const { req, tempPath, reconnectTimer, moduleId } = _activeDownload;
+    const { req, abort, tempPath, reconnectTimer, moduleId } = _activeDownload;
     if (reconnectTimer) clearInterval(reconnectTimer);
+    if (typeof abort === 'function') { try { abort(); } catch (_) {} }
     if (req) { try { req.destroy(); } catch (_) {} }
     await _safeUnlink(tempPath);
+    await _safeUnlink(`${tempPath}.meta.json`);
     _writeModuleStatus(moduleId, 'not_downloaded');
     _activeDownload = null;
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -5058,158 +5480,15 @@ app.whenReady().then(async () => {
     if (!_activeDownload || !_activeDownload.paused) return { ok: false, reason: 'not-paused' };
     if (!net.isOnline()) return { ok: false, reason: 'offline' };
 
-    const { moduleId, downloadUrl, tempPath, finalPath, pausedAt } = _activeDownload;
     if (_activeDownload.reconnectTimer) {
       clearInterval(_activeDownload.reconnectTimer);
       _activeDownload.reconnectTimer = null;
     }
     _activeDownload.paused = false;
-    _activeDownload.received = pausedAt;
+    _activeDownload.received = _activeDownload.pausedAt;
     _activeDownload.speedSamples = [];
 
-    let _lastProgressSend = 0;
-    const sendProgress = (payload) => {
-      const now = Date.now();
-      if (now - _lastProgressSend >= 150) {
-        _lastProgressSend = now;
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('module-download-progress', payload);
-        }
-      }
-    };
-
-    try {
-      const resumeHeaders = {
-        'User-Agent': 'ToolCEO/1.0',
-        'Range': `bytes=${pausedAt}-`,
-      };
-      const { res, req } = await _httpsGetFollow(downloadUrl, resumeHeaders);
-      if (res.statusCode >= 400) {
-        res.resume();
-        throw new Error(`HTTP ${res.statusCode}`);
-      }
-      _notify('Connection restored', 'Resuming download…');
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('module-download-error', { moduleId, reason: 'resuming' });
-      }
-      _activeDownload.req = req;
-      if (res.statusCode === 200) {
-        _activeDownload.received = 0;
-        _activeDownload.total = parseInt(res.headers['content-length'] || '0', 10);
-      } else {
-        _activeDownload.total = pausedAt + parseInt(res.headers['content-length'] || '0', 10);
-      }
-
-      const writeFlag = res.statusCode === 206 ? 'a' : 'w';
-      const writeStream = fs.createWriteStream(tempPath, { flags: writeFlag });
-
-      await new Promise((resolve, reject) => {
-        let isResolved = false;
-        const cleanup = () => {
-          res.removeAllListeners();
-          req.removeAllListeners();
-        };
-
-        res.on('data', (chunk) => {
-          if (!_activeDownload || _activeDownload.cancelled) {
-            try { res.destroy(); } catch (_) {}
-            try { writeStream.destroy(); } catch (_) {}
-            return;
-          }
-          _activeDownload.received += chunk.length;
-          writeStream.write(chunk);
-
-          const { speedBps, etaSeconds } = _calcSpeed(
-            _activeDownload.speedSamples,
-            _activeDownload.received,
-            _activeDownload.total
-          );
-          const percent = _activeDownload.total > 0
-            ? Math.min(99, Math.floor((_activeDownload.received / _activeDownload.total) * 100))
-            : 0;
-
-          sendProgress({ moduleId, receivedBytes: _activeDownload.received, totalBytes: _activeDownload.total, speedBps, etaSeconds, percent, phase: 'downloading' });
-        });
-
-        writeStream.on('finish', () => {
-          if (!isResolved) {
-            isResolved = true;
-            cleanup();
-            resolve();
-          }
-        });
-
-        writeStream.on('error', (err) => {
-          if (!isResolved) {
-            isResolved = true;
-            cleanup();
-            reject(err);
-          }
-        });
-
-        res.on('end', () => {
-          writeStream.end();
-        });
-
-        res.on('error', (err) => {
-          try { writeStream.destroy(); } catch (_) {}
-          if (!isResolved) {
-            isResolved = true;
-            cleanup();
-            reject(err);
-          }
-        });
-
-        req.on('error', (err) => {
-          try { writeStream.destroy(); } catch (_) {}
-          if (!isResolved) {
-            isResolved = true;
-            cleanup();
-            reject(err);
-          }
-        });
-      });
-
-    } catch (err) {
-      if (_activeDownload && !_activeDownload.cancelled) {
-        _activeDownload.paused = true;
-        _activeDownload.pausedAt = _activeDownload.received;
-        _notify('Connection lost', 'Download paused again. Check your connection.');
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('module-download-error', { moduleId, reason: 'connection-lost', received: _activeDownload.received });
-        }
-        _startReconnectMonitor(moduleId, downloadUrl);
-      }
-      return { ok: false, reason: 'connection-lost', paused: true };
-    }
-
-    if (!_activeDownload || _activeDownload.cancelled) {
-      await _safeUnlink(tempPath);
-      return { ok: false, reason: 'cancelled' };
-    }
-
-    try {
-      await _safeUnlink(finalPath);
-      await fs.promises.rename(tempPath, finalPath);
-    } catch (renameErr) {
-      console.error('Failed to finalize module archive on resume:', renameErr);
-      await _safeUnlink(tempPath);
-      _activeDownload = null;
-      return { ok: false, reason: 'filesystem-error', error: renameErr.message };
-    }
-
-    _writeModuleStatus(moduleId, 'downloaded');
-
-    const modName = _getModuleDisplayName(moduleId);
-    _notify(`${modName} Downloaded`, `${modName} package downloaded successfully. Starting installation…`);
-
-    _activeDownload = null;
-
-    if (mainWindow && !mainWindow.isDestroyed()) {
-      mainWindow.webContents.send('module-download-complete', { moduleId });
-    }
-
-    return { ok: true, status: 'downloaded' };
+    return _runModuleDownload(true);
   });
 
   // ── IPC: Start module installation (Step 2 of 2: Install from local zip) ──
@@ -5425,28 +5704,83 @@ app.whenReady().then(async () => {
   });
 
   ipcMain.handle('updater:install', () => {
-    // Bypass exit-confirmation guard so quitAndInstall launches the setup wizard immediately
+    // Bypass exit-confirmation guard so the installer/relaunch runs immediately
     _allowWindowClose = true;
     _exitConfirmed = true;
-    if (autoUpdater.installerPath) {
-      autoUpdater.quitAndInstall(false, true);
+
+    const cached = _readUpdaterCache();
+    if (cached?.installed) {
+      const installedExe = _getInstalledAppExePath();
+      _writeUpdaterCache(null);
+      setImmediate(() => {
+        _stopUpdateMonitor();
+        _abortActiveUpdateRequest();
+        stopBackend();
+        try { historyDb.closeDatabase(); } catch (_) {}
+        try {
+          if (quickLaunchWindow && !quickLaunchWindow.isDestroyed()) quickLaunchWindow.destroy();
+        } catch (_) {}
+        try {
+          if (mainWindow && !mainWindow.isDestroyed()) mainWindow.destroy();
+        } catch (_) {}
+
+        if (installedExe && fs.existsSync(installedExe)) {
+          try {
+            const child = spawn(installedExe, [], {
+              detached: true,
+              stdio: 'ignore',
+              windowsHide: false,
+            });
+            child.unref();
+          } catch (_) {
+            app.relaunch();
+          }
+        } else {
+          app.relaunch();
+        }
+        app.exit(0);
+      });
       return { ok: true };
     }
-    const cached = _readUpdaterCache();
-    if (cached?.downloadedFile && fs.existsSync(cached.downloadedFile)) {
+
+    const installerPath = (cached?.downloadedFile && fs.existsSync(cached.downloadedFile))
+      ? cached.downloadedFile
+      : (autoUpdater.installerPath && fs.existsSync(autoUpdater.installerPath) ? autoUpdater.installerPath : null);
+
+    if (!installerPath) {
+      setImmediate(() => {
+        try { autoUpdater.quitAndInstall(true, true); } catch (_) {}
+      });
+      return { ok: true };
+    }
+
+    setImmediate(() => {
+      _stopUpdateMonitor();
+      _abortActiveUpdateRequest();
+      stopBackend();
+      try { historyDb.closeDatabase(); } catch (_) {}
+
       try {
-        const child = spawn(cached.downloadedFile, ['--updated', '--force-run'], {
+        if (quickLaunchWindow && !quickLaunchWindow.isDestroyed()) quickLaunchWindow.destroy();
+      } catch (_) {}
+      try {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.destroy();
+      } catch (_) {}
+
+      try {
+        const child = spawn(installerPath, ['/S', '--updated', '--force-run'], {
           detached: true,
           stdio: 'ignore',
+          windowsHide: true,
         });
         child.unref();
-        app.quit();
-        return { ok: true };
-      } catch (err) {
-        return { ok: false, error: err.message };
+      } catch (_) {
+        try { shell.openPath(installerPath); } catch (_) {}
       }
-    }
-    autoUpdater.quitAndInstall(false, true);
+
+      app.exit(0);
+    });
+
     return { ok: true };
   });
 

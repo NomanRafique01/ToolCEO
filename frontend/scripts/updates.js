@@ -66,11 +66,11 @@ function _circularCheckIcon(spinning = false) {
 }
 
 function _hasPendingUpdate(status) {
-  return status === 'available' || status === 'paused' || status === 'downloaded' || status === 'aborted' || status === 'offline-available';
+  return status === 'available' || status === 'paused' || status === 'installing' || status === 'installed' || status === 'downloaded' || status === 'aborted' || status === 'offline-available';
 }
 
 function _shouldShowUpdateCard(status) {
-  return status === 'available' || status === 'downloading' || status === 'paused' || status === 'downloaded' || status === 'aborted' || status === 'offline-available';
+  return status === 'available' || status === 'downloading' || status === 'paused' || status === 'installing' || status === 'installed' || status === 'downloaded' || status === 'aborted' || status === 'offline-available';
 }
 
 function _modSpinnerIcon(size = 12) {
@@ -89,6 +89,10 @@ function _statusMessageText(state) {
         : `Downloading v${state.availableVersion || ''}…`;
     case 'paused':
       return 'Download paused — waiting for connection to resume…';
+    case 'installing':
+      return `Installing ToolCEO v${state.availableVersion || ''}…`;
+    case 'installed':
+      return `ToolCEO v${state.availableVersion || ''} installed. Restart to open the updated version.`;
     case 'downloaded':
       return `v${state.availableVersion || ''} downloaded. Restart to apply update.`;
     case 'aborted':
@@ -165,6 +169,16 @@ function _renderCards(grid) {
         Downloading…
       </button>`;
     }
+  } else if (_state.status === 'installing') {
+    actionsHTML = `<button class="mod-card-btn mod-card-btn--downloading" disabled>
+      ${_modSpinnerIcon(12)}
+      Installing…
+    </button>`;
+  } else if (_state.status === 'installed') {
+    actionsHTML = `<button class="mod-card-btn mod-card-btn--install-now" data-update-action="install">
+      ${_circularCheckIcon(false)}
+      Restart Now
+    </button>`;
   } else if (_state.status === 'downloaded') {
     actionsHTML = `<button class="mod-card-btn mod-card-btn--install-now" data-update-action="install">
       ${_circularCheckIcon(false)}
@@ -275,7 +289,7 @@ export function setUpdatesUIState(patch) {
   if (grid) _renderCards(grid);
 }
 
-function _showMandatoryRestartModal(version) {
+function _showMandatoryRestartModal(version, { installed = false } = {}) {
   if (document.getElementById('update-restart-overlay')) return;
 
   const overlay = document.createElement('div');
@@ -286,18 +300,24 @@ function _showMandatoryRestartModal(version) {
   overlay.setAttribute('aria-labelledby', 'update-restart-title');
 
   const verLabel = version ? `v${version}` : 'the latest version';
+  const badgeText = installed ? 'Update Installed' : 'Update Ready';
+  const statusText = installed
+    ? `ToolCEO ${verLabel} has been installed. Restart now to open the updated version.`
+    : `ToolCEO ${verLabel} has been downloaded. Restart now to install the update and reopen ToolCEO.`;
+  const btnLabel = installed ? 'Restart Now' : 'Restart &amp; Update';
+
   overlay.innerHTML = `
     <div class="exit-confirm-card" style="--ecf-accent: #C49A6C; box-shadow: none;">
       <div class="exit-confirm-header">
         <div class="exit-confirm-badge">
           <span class="exit-confirm-badge-dot" aria-hidden="true"></span>
-          <span>Update Ready</span>
+          <span>${badgeText}</span>
         </div>
         <h2 class="exit-confirm-title" id="update-restart-title">Restart Required to Update</h2>
-        <p class="exit-confirm-status">ToolCEO ${verLabel} has been downloaded. Restart now to launch the installer and complete the update.</p>
+        <p class="exit-confirm-status">${statusText}</p>
       </div>
       <div class="exit-confirm-actions">
-        <button type="button" class="exit-confirm-save" id="update-restart-now-btn">Restart &amp; Update</button>
+        <button type="button" class="exit-confirm-save" id="update-restart-now-btn">${btnLabel}</button>
       </div>
     </div>`;
 
@@ -374,6 +394,21 @@ function _applyUpdaterEvent(payload) {
         detail: `ToolCEO v${payload.availableVersion || ''} paused at ${_fmtMB(payload.transferred)}. Will resume automatically when online.`,
       });
     }
+  } else if (payload.status === 'installing') {
+    _notifiedConnectionLost = false;
+    hideAppUpdateProgress();
+  } else if (payload.status === 'installed') {
+    _notifiedConnectionLost = false;
+    hideAppUpdateProgress();
+    if (payload.availableVersion && _notifiedDownloadedVersion !== payload.availableVersion) {
+      _notifiedDownloadedVersion = payload.availableVersion;
+      pushNotification({
+        type: 'success',
+        message: `ToolCEO v${payload.availableVersion} installed`,
+        detail: 'Restart ToolCEO to launch the updated version.',
+      });
+    }
+    _showMandatoryRestartModal(payload.availableVersion, { installed: true });
   } else if (payload.status === 'downloaded') {
     _notifiedConnectionLost = false;
     hideAppUpdateProgress();
@@ -385,7 +420,7 @@ function _applyUpdaterEvent(payload) {
         detail: 'Restart required to apply the update.',
       });
     }
-    _showMandatoryRestartModal(payload.availableVersion);
+    _showMandatoryRestartModal(payload.availableVersion, { installed: false });
   } else if (payload.status === 'aborted') {
     hideAppUpdateProgress();
     if (!_hasNotifiedAborted) {
