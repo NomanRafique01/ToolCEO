@@ -2,6 +2,10 @@
   <img src="header.png" alt="ToolCEO — The all-in-one offline file conversion powerhouse for Windows." width="100%"/>
 </p>
 
+<h1 align="center">
+  <img src="assets/title.svg" alt="ToolCEO" width="280"/>
+</h1>
+
 <p align="center">
   <strong>The all-in-one offline file conversion powerhouse for Windows.</strong><br/>
   <sub>234 tools for documents, images, audio, eBooks, archives, and custom workflows — every conversion runs 100% locally. No uploads, no accounts, no limits.</sub>
@@ -11,9 +15,10 @@
 
 ## Table of Contents
 
-- [Why ToolCEO](#why-toolceo)
+- [What is ToolCEO?](#what-is-toolceo)
 - [Screenshots](#screenshots)
 - [Features](#features)
+- [Why ToolCEO](#why-toolceo)
 - [Installation](#installation)
 - [Tool Catalog](#tool-catalog)
 - [Modular Engines](#modular-engines)
@@ -25,19 +30,11 @@
 - [Feedback](#feedback)
 - [License](#license)
 
-## Why ToolCEO
+## What is ToolCEO?
 
-Web converters force you to upload private documents to someone else's server, queue behind paywalls, and accept file-size limits. ToolCEO takes the opposite approach:
+**ToolCEO** is a local-first Windows desktop suite that brings **234 file conversion and utility tools** together in one fast, dark-themed application — covering Documents, Images, Audio, eBooks, Archives, and Custom Tools.
 
-| | Online converters | **ToolCEO** |
-|---|---|---|
-| Where files are processed | Remote servers | **Your own hardware** |
-| Privacy | Files leave your machine | **Zero uploads, zero telemetry** |
-| File size limits | Almost always | **None** |
-| Internet required | Yes | **No** |
-| Accounts / sign-ups | Usually | **Never** |
-| Batch processing | Paid tiers | **Built in, free** |
-| Cost | Subscriptions | **Free and open source (MIT)** |
+Powered by an Electron desktop shell and a bundled local FastAPI backend (`127.0.0.1`), every conversion runs **100% on your own hardware** with batch queues, live progress streaming, wireless Phone Transfer (QR Link), and on-demand modular engines — with zero cloud uploads, zero accounts, and zero telemetry.
 
 ## Screenshots
 
@@ -97,6 +94,20 @@ Web converters force you to upload private documents to someone else's server, q
 
 ### On-demand engines
 - Heavy conversion engines (Office, OCR, eBook, and more) install only when you first need them, keeping the base installer lean — see [Modular Engines](#modular-engines)
+
+## Why ToolCEO
+
+Web converters force you to upload private documents to someone else's server, queue behind paywalls, and accept file-size limits. ToolCEO takes the opposite approach:
+
+| | Online converters | **ToolCEO** |
+|---|---|---|
+| Where files are processed | Remote servers | **Your own hardware** |
+| Privacy | Files leave your machine | **Zero uploads, zero telemetry** |
+| File size limits | Almost always | **None** |
+| Internet required | Yes | **No** |
+| Accounts / sign-ups | Usually | **Never** |
+| Batch processing | Paid tiers | **Built in, free** |
+| Cost | Subscriptions | **Free and open source (MIT)** |
 
 ## Installation
 
