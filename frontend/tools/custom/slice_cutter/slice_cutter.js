@@ -882,11 +882,67 @@ async function _extract(payload) {
 // Asset management & rendering
 // ─────────────────────────────────────────────────────────────────────────────
 
+const _renameTimers   = new Map();
+const _renameInflight = new Map();
+
+function _normalizeAssetFilename(rawName, fallback) {
+  const base = String(rawName || '').replace(/\\/g, '/').split('/').pop().trim();
+  const cleaned = base.replace(/[<>:"/\\|?*\x00-\x1f]+/g, '_').replace(/^[.\s]+|[.\s]+$/g, '');
+  if (!cleaned) return fallback;
+  return /\.png$/i.test(cleaned) ? cleaned : `${cleaned}.png`;
+}
+
+function _persistAssetRename(asset) {
+  if (!_sessionId || !asset || !asset.id) return Promise.resolve();
+  const req = fetch(`${_backend()}/api/slice-cutter/sessions/${_sessionId}/assets/${asset.id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ filename: asset.filename }),
+  })
+    .catch(() => {})
+    .finally(() => {
+      if (_renameInflight.get(asset.id) === req) _renameInflight.delete(asset.id);
+    });
+  _renameInflight.set(asset.id, req);
+  return req;
+}
+
+function _scheduleAssetRename(asset) {
+  if (!asset || !asset.id) return;
+  const prevTimer = _renameTimers.get(asset.id);
+  if (prevTimer) clearTimeout(prevTimer);
+  const timer = setTimeout(() => {
+    _renameTimers.delete(asset.id);
+    _persistAssetRename(asset);
+  }, 250);
+  _renameTimers.set(asset.id, timer);
+}
+
+async function _flushAssetRenames() {
+  const pending = [];
+  for (const [assetId, timer] of _renameTimers.entries()) {
+    clearTimeout(timer);
+    _renameTimers.delete(assetId);
+    const asset = _assets.find((a) => a.id === assetId);
+    if (asset) pending.push(_persistAssetRename(asset));
+  }
+  if (_renameInflight.size) {
+    pending.push(..._renameInflight.values());
+  }
+  if (pending.length) await Promise.all(pending);
+}
+
 function _withFilenames(list) {
   return list
     .slice()
     .sort((a, b) => a.sequence - b.sequence)
-    .map((a, i) => ({ ...a, filename: `asset-${String(i + 1).padStart(3, '0')}.png` }));
+    .map((a, i) => {
+      const fallback = `asset-${String(i + 1).padStart(3, '0')}.png`;
+      return {
+        ...a,
+        filename: a.customName ? _normalizeAssetFilename(a.customName, fallback) : fallback,
+      };
+    });
 }
 
 function _renderAssets(scrollToLatest = false) {
@@ -898,21 +954,24 @@ function _renderAssets(scrollToLatest = false) {
   if (_dlBtn)  _dlBtn.disabled = count === 0 || _busy;
 
   _assetList.innerHTML = '';
-  _assets.forEach((asset) => {
+  _assets.forEach((asset, index) => {
+    const fallback = `asset-${String(index + 1).padStart(3, '0')}.png`;
     const li = document.createElement('li');
     li.className = 'sc-asset-item';
     li.innerHTML = `
-      <button class="sc-asset-thumb" type="button" title="Preview ${_esc(asset.filename)}">
-        <div class="sc-asset-img-wrap">
-          <img src="${_esc(asset.url)}" alt="${_esc(asset.filename)}" draggable="false"/>
-        </div>
-        <span class="sc-asset-info">
-          <span class="sc-asset-name">${_esc(asset.filename)}</span>
+      <div class="sc-asset-main">
+        <button class="sc-asset-thumb" type="button" title="Preview ${_esc(asset.filename)}">
+          <div class="sc-asset-img-wrap">
+            <img src="${_esc(asset.url)}" alt="${_esc(asset.filename)}" draggable="false"/>
+          </div>
+        </button>
+        <div class="sc-asset-info">
+          <input class="sc-asset-name-input" type="text" value="${_esc(asset.filename)}" title="Click to rename ${_esc(asset.filename)}" aria-label="Rename asset ${_esc(asset.filename)}" spellcheck="false"/>
           <span class="sc-asset-meta">
             <span class="sc-asset-dims">${asset.width}×${asset.height}</span>
           </span>
-        </span>
-      </button>
+        </div>
+      </div>
       <div class="sc-asset-actions">
         <button class="sc-asset-act sc-asset-dl" type="button" title="Download ${_esc(asset.filename)}" aria-label="Download ${_esc(asset.filename)}">
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
@@ -927,9 +986,57 @@ function _renderAssets(scrollToLatest = false) {
           </svg>
         </button>
       </div>`;
-    li.querySelector('.sc-asset-thumb').addEventListener('click', () => _openModal(asset));
-    li.querySelector('.sc-asset-dl').addEventListener('click', () => _downloadSingleAsset(asset));
-    li.querySelector('.sc-asset-del').addEventListener('click', () => _deleteAsset(asset));
+
+    const thumbBtn  = li.querySelector('.sc-asset-thumb');
+    const thumbImg  = thumbBtn.querySelector('img');
+    const nameInput = li.querySelector('.sc-asset-name-input');
+    const dlBtn     = li.querySelector('.sc-asset-dl');
+    const delBtn    = li.querySelector('.sc-asset-del');
+
+    const syncLabels = () => {
+      thumbBtn.title = `Preview ${asset.filename}`;
+      thumbImg.alt = asset.filename;
+      nameInput.title = `Click to rename ${asset.filename}`;
+      nameInput.setAttribute('aria-label', `Rename asset ${asset.filename}`);
+      dlBtn.title = `Download ${asset.filename}`;
+      dlBtn.setAttribute('aria-label', `Download ${asset.filename}`);
+      delBtn.title = `Delete ${asset.filename}`;
+      delBtn.setAttribute('aria-label', `Delete ${asset.filename}`);
+    };
+
+    nameInput.addEventListener('input', () => {
+      const raw = nameInput.value.trim();
+      if (raw) {
+        asset.customName = raw;
+        asset.filename = _normalizeAssetFilename(raw, fallback);
+      } else {
+        asset.customName = null;
+        asset.filename = fallback;
+      }
+      syncLabels();
+      _scheduleAssetRename(asset);
+    });
+
+    nameInput.addEventListener('blur', () => {
+      nameInput.value = asset.filename;
+      const timer = _renameTimers.get(asset.id);
+      if (timer) {
+        clearTimeout(timer);
+        _renameTimers.delete(asset.id);
+        _persistAssetRename(asset);
+      }
+    });
+
+    nameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === 'Escape') {
+        e.preventDefault();
+        nameInput.blur();
+      }
+    });
+
+    thumbBtn.addEventListener('click', () => _openModal(asset));
+    dlBtn.addEventListener('click', () => _downloadSingleAsset(asset));
+    delBtn.addEventListener('click', () => _deleteAsset(asset));
     _assetList.appendChild(li);
   });
   if (scrollToLatest && count > 0) {
@@ -952,12 +1059,16 @@ function _downloadSingleAsset(asset) {
 async function _deleteAsset(asset) {
   if (_busy) return;
   try {
+    const timer = _renameTimers.get(asset.id);
+    if (timer) {
+      clearTimeout(timer);
+      _renameTimers.delete(asset.id);
+    }
     if (_sessionId) {
       await fetch(`${_backend()}/api/slice-cutter/sessions/${_sessionId}/assets/${asset.id}`, { method: 'DELETE' });
     }
     URL.revokeObjectURL(asset.url);
     _assets = _withFilenames(_assets.filter((a) => a.id !== asset.id));
-    pushNotification({ type: 'info', message: `Deleted ${asset.filename}`, autoDismiss: true });
     _renderAssets();
   } catch (err) {
     pushNotification({ type: 'error', message: 'Could not delete asset', detail: err.message });
@@ -974,6 +1085,7 @@ async function _downloadZip() {
   if (zone) showProgress(zone, 55, SLICE_COLOR, 'Preparing ZIP…', 'slice-cutter');
 
   try {
+    await _flushAssetRenames();
     const res = await fetch(`${_backend()}/api/slice-cutter/sessions/${_sessionId}/export`);
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));

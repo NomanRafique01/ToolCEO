@@ -21,6 +21,7 @@ from typing import Dict, Optional
 
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 from fastapi.responses import Response, StreamingResponse
+from pydantic import BaseModel
 
 from PIL import Image, ImageChops, ImageDraw, ImageOps
 
@@ -125,13 +126,27 @@ def _export_filename(index: int) -> str:
     return f"asset-{str(index + 1).zfill(3)}.png"
 
 
+def _sanitize_asset_filename(name: Optional[str], fallback: str) -> str:
+    raw = (name or "").replace("\\", "/").split("/")[-1].strip()
+    cleaned = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', "_", raw).strip(" .")
+    if not cleaned:
+        return fallback
+    if not cleaned.lower().endswith(".png"):
+        cleaned = f"{cleaned}.png"
+    return cleaned
+
+
+class RenameAssetRequest(BaseModel):
+    filename: str
+
+
 def _list_assets(session: dict) -> list:
     ordered = sorted(session["assets"], key=lambda a: a["sequence"])
     return [
         {
             "id": a["id"],
             "sequence": a["sequence"],
-            "filename": _export_filename(i),
+            "filename": a.get("filename") or _export_filename(i),
             "width": a["width"],
             "height": a["height"],
             "method": a["method"],
@@ -382,6 +397,18 @@ async def extract(request: Request):
     return Response(content=png_bytes, media_type="image/png", headers=headers)
 
 
+@router.patch("/sessions/{session_id}/assets/{asset_id}")
+async def rename_asset(session_id: str, asset_id: str, req: RenameAssetRequest):
+    s = _get_session(session_id)
+    ordered = sorted(s["assets"], key=lambda a: a["sequence"])
+    idx = next((i for i, a in enumerate(ordered) if a["id"] == asset_id), None)
+    if idx is None:
+        _error(404, "ASSET_NOT_FOUND", "That asset is not in the collection.")
+    asset = ordered[idx]
+    asset["filename"] = _sanitize_asset_filename(req.filename, _export_filename(idx))
+    return {"id": asset["id"], "filename": asset["filename"]}
+
+
 @router.delete("/sessions/{session_id}/assets/{asset_id}", status_code=204)
 async def delete_asset(session_id: str, asset_id: str):
     s = _get_session(session_id)
@@ -403,9 +430,18 @@ async def export_zip(session_id: str):
                "There are no extracted assets to download.")
 
     zip_buf = io.BytesIO()
+    used_names: set[str] = set()
     with zipfile.ZipFile(zip_buf, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as zf:
         for i, asset in enumerate(ordered):
-            zf.writestr(_export_filename(i), asset["png"])
+            name = _sanitize_asset_filename(asset.get("filename"), _export_filename(i))
+            if name in used_names:
+                stem = name[:-4] if name.lower().endswith(".png") else name
+                suffix = 2
+                while f"{stem} ({suffix}).png" in used_names:
+                    suffix += 1
+                name = f"{stem} ({suffix}).png"
+            used_names.add(name)
+            zf.writestr(name, asset["png"])
 
     zip_bytes = zip_buf.getvalue()
     zip_filename = f"{s.get('image_stem') or 'slice-cutter'}_assets.zip"

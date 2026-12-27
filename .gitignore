@@ -88,6 +88,9 @@ features/phone-transfer/*.zip
 features/phone-transfer/package_temp/
 phone-transfer-feature-*.zip
 
+# -- Local README source screenshots & demo videos ----------
+readme-media/
+
 # -- Documentation Summaries (not source code) -------------
 *SUMMARY.md
 *-SUMMARY.md

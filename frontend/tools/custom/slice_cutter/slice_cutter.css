@@ -385,19 +385,26 @@
   box-shadow: 0 0 0 1px rgba(196,154,108,0.12), 0 4px 12px rgba(0,0,0,0.22);
 }
 
-.sc-asset-thumb {
+.sc-asset-main {
   flex: 1;
   min-width: 0;
   display: flex;
   align-items: center;
   gap: 9px;
   padding: 7px 6px 7px 7px;
+}
+.sc-asset-thumb {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
   background: transparent;
   border: none;
   cursor: pointer;
   color: var(--text-primary);
-  text-align: left;
   outline: none;
+  border-radius: 7px;
 }
 .sc-asset-thumb:focus-visible { outline: 2px solid #C49A6C; border-radius: 8px; }
 
@@ -430,6 +437,7 @@
 }
 
 .sc-asset-info {
+  flex: 1;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -444,6 +452,33 @@
   overflow: hidden;
   text-overflow: ellipsis;
   line-height: 1.25;
+}
+.sc-asset-name-input {
+  width: 100%;
+  min-width: 0;
+  padding: 2px 5px;
+  margin: -2px -5px 0;
+  font-size: 11px;
+  font-weight: var(--fw-medium);
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  line-height: 1.25;
+  outline: none;
+  text-overflow: ellipsis;
+  transition: border-color var(--duration-micro) var(--ease-micro),
+              background var(--duration-micro) var(--ease-micro);
+}
+.sc-asset-name-input:hover {
+  border-color: rgba(196,154,108,0.28);
+  background: rgba(196,154,108,0.06);
+}
+.sc-asset-name-input:focus {
+  border-color: #C49A6C;
+  background: var(--bg-primary);
+  text-overflow: clip;
 }
 .sc-asset-meta {
   display: flex;
