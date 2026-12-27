@@ -17,9 +17,9 @@
 
 - [What is ToolCEO?](#what-is-toolceo)
 - [Screenshots](#screenshots)
-- [Features](#features)
 - [Quick Square](#quick-square)
 - [Phone to ToolCEO Transfer](#phone-to-toolceo-transfer)
+- [Features](#features)
 - [Why ToolCEO](#why-toolceo)
 - [System Requirements](#system-requirements)
 - [Tool Catalog](#tool-catalog)
@@ -73,6 +73,54 @@ Powered by an Electron desktop shell and a bundled local FastAPI backend (`127.0
   </tr>
 </table>
 
+## Quick Square
+
+Right-click any supported file in Windows Explorer and launch **Quick Square** — a frameless, floating 3×3 overlay that adapts automatically to the file you selected without opening the full desktop window:
+
+- **Context-aware 3×3 grid** — dynamically surfaces the 8 most relevant conversions and tools for **PDF**, **Word**, **PowerPoint**, **Images**, and **Audio** files around a central close tile
+- **Zero-friction Explorer integration** — works directly from the Windows Explorer context menu (`Convert with ToolCEO`), supporting single files or multi-file batches
+- **Instant local execution** — pick a tile to jump straight into the matching local converter with your selected files already loaded
+
+### Screenshot
+
+<p align="center">
+  <img src="assets/screenshots/07-quick-square.png" alt="ToolCEO Quick Square — Floating 3x3 Overlay" width="100%"/><br/>
+  <strong>Floating 3×3 Quick Square</strong>
+</p>
+
+---
+
+### Demo
+
+<p align="center">
+  <img src="assets/quick-launch.gif" alt="Demo of Quick Square" width="100%"/><br/>
+  <strong>Demo of Quick Square</strong>
+</p>
+
+## Phone to ToolCEO Transfer
+
+Send files wirelessly from your phone straight into the active ToolCEO tool over local Wi-Fi — no cables, no cloud uploads, and no mobile app required:
+
+- **Instant QR pairing** — scan the on-screen QR code with your phone camera to open a local transfer page hosted directly by ToolCEO on your LAN
+- **Direct dropzone delivery** — photos, documents, audio, and archives sent from your phone land straight into the active tool's queue ready for conversion
+- **100% local network transfer** — files travel directly between your phone and PC over local Wi-Fi and never touch an external server
+
+### Screenshot
+
+<p align="center">
+  <img src="assets/screenshots/08-phone-transfer.png" alt="Phone to ToolCEO Transfer via QR Link" width="100%"/><br/>
+  <strong>Phone to ToolCEO Transfer (QR Link)</strong>
+</p>
+
+---
+
+### Demo
+
+<p align="center">
+  <img src="assets/phone-transfer.gif" alt="Demo of Phone to ToolCEO Transfer" width="100%"/><br/>
+  <strong>Demo of Phone to ToolCEO Transfer</strong>
+</p>
+
 ## Features
 
 ### Privacy by design
@@ -101,42 +149,6 @@ Powered by an Electron desktop shell and a bundled local FastAPI backend (`127.0
 - **Automatic release checks** — checks GitHub Releases in the background and notifies you inside the **Updates** panel when a newer version is available
 - **Resumable downloads** — streams the installer with live byte-level progress, automatically pauses and resumes if your connection drops, and detects offline-cached installers
 - **One-click restart** — apply downloaded updates cleanly with a single restart prompt
-
-## Quick Square
-
-<p align="center">
-  <img src="assets/screenshots/07-quick-square.png" alt="ToolCEO Quick Square — Floating 3x3 Overlay" width="100%"/><br/>
-  <strong>Floating 3×3 Quick Square</strong>
-</p>
-
-<p align="center">
-  <strong>Demo of Quick Square</strong><br/>
-  <img src="assets/quick-launch.gif" alt="Demo of Quick Square" width="100%"/>
-</p>
-
-Right-click any supported file in Windows Explorer and launch **Quick Square** — a frameless, floating 3×3 overlay that adapts automatically to the file you selected without opening the full desktop window:
-
-- **Context-aware 3×3 grid** — dynamically surfaces the 8 most relevant conversions and tools for **PDF**, **Word**, **PowerPoint**, **Images**, and **Audio** files around a central close tile
-- **Zero-friction Explorer integration** — works directly from the Windows Explorer context menu (`Convert with ToolCEO`), supporting single files or multi-file batches
-- **Instant local execution** — pick a tile to jump straight into the matching local converter with your selected files already loaded
-
-## Phone to ToolCEO Transfer
-
-<p align="center">
-  <img src="assets/screenshots/08-phone-transfer.png" alt="Phone to ToolCEO Transfer via QR Link" width="100%"/><br/>
-  <strong>Phone to ToolCEO Transfer (QR Link)</strong>
-</p>
-
-<p align="center">
-  <strong>Demo of Phone to ToolCEO Transfer</strong><br/>
-  <img src="assets/phone-transfer.gif" alt="Demo of Phone to ToolCEO Transfer" width="100%"/>
-</p>
-
-Send files wirelessly from your phone straight into the active ToolCEO tool over local Wi-Fi — no cables, no cloud uploads, and no mobile app required:
-
-- **Instant QR pairing** — scan the on-screen QR code with your phone camera to open a local transfer page hosted directly by ToolCEO on your LAN
-- **Direct dropzone delivery** — photos, documents, audio, and archives sent from your phone land straight into the active tool's queue ready for conversion
-- **100% local network transfer** — files travel directly between your phone and PC over local Wi-Fi and never touch an external server
 
 ## Why ToolCEO
 
