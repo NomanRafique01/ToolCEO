@@ -1,32 +1,10 @@
 <p align="center">
-  <img src="assets/icon-readme.png?v=2" width="190" height="190" alt="ToolCEO logo"/>
+  <img src="header.png" alt="ToolCEO — The all-in-one offline file conversion powerhouse for Windows." width="100%"/>
 </p>
-
-<h1 align="center">
-  <img src="assets/title.svg" alt="ToolCEO" width="280"/>
-</h1>
 
 <p align="center">
   <strong>The all-in-one offline file conversion powerhouse for Windows.</strong><br/>
   <sub>234 tools for documents, images, audio, eBooks, archives, and custom workflows — every conversion runs 100% locally. No uploads, no accounts, no limits.</sub>
-</p>
-
-<p align="center">
-  <a href="https://github.com/NomanRafique01/ToolCEO/releases/latest">
-    <img src="https://img.shields.io/github/v/release/NomanRafique01/ToolCEO?style=flat-square&color=00f5d4" alt="Latest release"/>
-  </a>
-  <img src="https://img.shields.io/badge/platform-Windows%20x64-0078d4?style=flat-square&logo=windows&logoColor=white" alt="Platform: Windows x64"/>
-  <img src="https://img.shields.io/badge/tools-234%20offline-10b981?style=flat-square" alt="234 offline tools"/>
-  <img src="https://img.shields.io/badge/Electron-43-47848f?style=flat-square&logo=electron&logoColor=white" alt="Electron 43"/>
-  <img src="https://img.shields.io/badge/FastAPI-backend-009688?style=flat-square&logo=fastapi&logoColor=white" alt="FastAPI"/>
-  <img src="https://img.shields.io/github/license/NomanRafique01/ToolCEO?style=flat-square" alt="MIT license"/>
-  <img src="https://hits.sh/github.com/NomanRafique01/ToolCEO.svg?style=flat-square&label=Visitors&color=00E5C0&labelColor=1a1a24" alt="Repository visitor counter"/>
-</p>
-
-<p align="center">
-  <a href="#tool-catalog">
-    <img src="https://img.shields.io/badge/Explore-234%20Tools-7209b7?style=for-the-badge&logo=toolbox&logoColor=white&labelColor=1a1a24" alt="Explore tools"/>
-  </a>
 </p>
 
 ---
