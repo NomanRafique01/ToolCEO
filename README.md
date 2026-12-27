@@ -80,6 +80,10 @@ Powered by an Electron desktop shell and a bundled local FastAPI backend (`127.0
   <strong>Floating 3×3 Quick Square</strong>
 </p>
 
+<p align="center">
+  <img src="assets/quick-launch.gif" alt="ToolCEO Quick Launch in Action" width="100%"/>
+</p>
+
 Right-click any supported file in Windows Explorer and launch **Quick Launch** (**Quick Square**) — a frameless, floating 3×3 quick-launch overlay that adapts automatically to the file you selected without opening the full desktop window:
 
 - **Context-aware 3×3 grid** — dynamically surfaces the 8 most relevant conversions and tools for **PDF**, **Word**, **PowerPoint**, **Images**, and **Audio** files around a central close tile
