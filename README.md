@@ -18,8 +18,10 @@
 - [What is ToolCEO?](#what-is-toolceo)
 - [Screenshots](#screenshots)
 - [Features](#features)
+- [Quick Square](#quick-square)
+- [Phone to ToolCEO Transfer](#phone-to-toolceo-transfer)
 - [Why ToolCEO](#why-toolceo)
-- [Installation](#installation)
+- [System Requirements](#system-requirements)
 - [Tool Catalog](#tool-catalog)
 - [Modular Engines](#modular-engines)
 - [Download](#download)
@@ -73,42 +75,6 @@ Powered by an Electron desktop shell and a bundled local FastAPI backend (`127.0
 
 ## Features
 
-### Quick Square
-
-<p align="center">
-  <img src="assets/screenshots/07-quick-square.png" alt="ToolCEO Quick Square — Floating 3x3 Overlay" width="100%"/><br/>
-  <strong>Floating 3×3 Quick Square</strong>
-</p>
-
-<p align="center">
-  <strong>Demo of Quick Square</strong><br/>
-  <img src="assets/quick-launch.gif" alt="Demo of Quick Square" width="100%"/>
-</p>
-
-Right-click any supported file in Windows Explorer and launch **Quick Square** — a frameless, floating 3×3 overlay that adapts automatically to the file you selected without opening the full desktop window:
-
-- **Context-aware 3×3 grid** — dynamically surfaces the 8 most relevant conversions and tools for **PDF**, **Word**, **PowerPoint**, **Images**, and **Audio** files around a central close tile
-- **Zero-friction Explorer integration** — works directly from the Windows Explorer context menu (`Convert with ToolCEO`), supporting single files or multi-file batches
-- **Instant local execution** — pick a tile to jump straight into the matching local converter with your selected files already loaded
-
-### Phone to ToolCEO Transfer
-
-<p align="center">
-  <img src="assets/screenshots/08-phone-transfer.png" alt="Phone to ToolCEO Transfer via QR Link" width="100%"/><br/>
-  <strong>Phone to ToolCEO Transfer (QR Link)</strong>
-</p>
-
-<p align="center">
-  <strong>Demo of Phone to ToolCEO Transfer</strong><br/>
-  <img src="assets/phone-transfer.gif" alt="Demo of Phone to ToolCEO Transfer" width="100%"/>
-</p>
-
-Send files wirelessly from your phone straight into the active ToolCEO tool over local Wi-Fi — no cables, no cloud uploads, and no mobile app required:
-
-- **Instant QR pairing** — scan the on-screen QR code with your phone camera to open a local transfer page hosted directly by ToolCEO on your LAN
-- **Direct dropzone delivery** — photos, documents, audio, and archives sent from your phone land straight into the active tool's queue ready for conversion
-- **100% local network transfer** — files travel directly between your phone and PC over local Wi-Fi and never touch an external server
-
 ### Privacy by design
 - **100% local processing** — a bundled FastAPI service runs on `127.0.0.1` and never talks to the internet; source files and outputs stay on your workstation
 - **Zero telemetry** — no analytics, no crash reporting, no phone-home of any kind
@@ -136,6 +102,42 @@ Send files wirelessly from your phone straight into the active ToolCEO tool over
 - **Resumable downloads** — streams the installer with live byte-level progress, automatically pauses and resumes if your connection drops, and detects offline-cached installers
 - **One-click restart** — apply downloaded updates cleanly with a single restart prompt
 
+## Quick Square
+
+<p align="center">
+  <img src="assets/screenshots/07-quick-square.png" alt="ToolCEO Quick Square — Floating 3x3 Overlay" width="100%"/><br/>
+  <strong>Floating 3×3 Quick Square</strong>
+</p>
+
+<p align="center">
+  <strong>Demo of Quick Square</strong><br/>
+  <img src="assets/quick-launch.gif" alt="Demo of Quick Square" width="100%"/>
+</p>
+
+Right-click any supported file in Windows Explorer and launch **Quick Square** — a frameless, floating 3×3 overlay that adapts automatically to the file you selected without opening the full desktop window:
+
+- **Context-aware 3×3 grid** — dynamically surfaces the 8 most relevant conversions and tools for **PDF**, **Word**, **PowerPoint**, **Images**, and **Audio** files around a central close tile
+- **Zero-friction Explorer integration** — works directly from the Windows Explorer context menu (`Convert with ToolCEO`), supporting single files or multi-file batches
+- **Instant local execution** — pick a tile to jump straight into the matching local converter with your selected files already loaded
+
+## Phone to ToolCEO Transfer
+
+<p align="center">
+  <img src="assets/screenshots/08-phone-transfer.png" alt="Phone to ToolCEO Transfer via QR Link" width="100%"/><br/>
+  <strong>Phone to ToolCEO Transfer (QR Link)</strong>
+</p>
+
+<p align="center">
+  <strong>Demo of Phone to ToolCEO Transfer</strong><br/>
+  <img src="assets/phone-transfer.gif" alt="Demo of Phone to ToolCEO Transfer" width="100%"/>
+</p>
+
+Send files wirelessly from your phone straight into the active ToolCEO tool over local Wi-Fi — no cables, no cloud uploads, and no mobile app required:
+
+- **Instant QR pairing** — scan the on-screen QR code with your phone camera to open a local transfer page hosted directly by ToolCEO on your LAN
+- **Direct dropzone delivery** — photos, documents, audio, and archives sent from your phone land straight into the active tool's queue ready for conversion
+- **100% local network transfer** — files travel directly between your phone and PC over local Wi-Fi and never touch an external server
+
 ## Why ToolCEO
 
 Web converters force you to upload private documents to someone else's server, queue behind paywalls, and accept file-size limits. ToolCEO takes the opposite approach:
@@ -150,15 +152,7 @@ Web converters force you to upload private documents to someone else's server, q
 | Batch processing | Paid tiers | **Built in, free** |
 | Cost | Subscriptions | **Free and open source (MIT)** |
 
-## Installation
-
-Pre-built packages are available for 64-bit Windows.
-
-| Package | Description | Download |
-|---|---|---|
-| **Installer** (`.exe`) | Setup wizard with Start Menu entry, desktop shortcut, and uninstaller (~250 MB) | [Download](https://github.com/NomanRafique01/ToolCEO/releases/latest) |
-
-### System Requirements
+## System Requirements
 
 | Component | Minimum | Recommended |
 |---|---|---|
@@ -220,20 +214,22 @@ Once downloaded, modules never need the internet again — everything stays cach
 
 ## Download
 
-> **Recommended:** ToolCEO v2.0.2 is the latest stable release for Windows x64. Click its badge or the v2.0.2 table link to download the installer.
+> **Recommended:** ToolCEO v2.0.3 is the latest stable release for Windows x64. Click its badge or the v2.0.3 table link to download the installer.
 
 <p align="center">
-  <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v2.0.2/ToolCEO.Setup.2.0.2.exe" title="Download ToolCEO v2.0.2 (Latest Stable)"><img src="assets/btn-download-v2.0.2.svg" alt="Download ToolCEO v2.0.2 (latest stable)" width="264" height="74" /></a>&nbsp;&nbsp;&nbsp;
-  <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v2.0.1/ToolCEO-Setup-2.0.1.exe" title="Download ToolCEO v2.0.1"><img src="assets/btn-download-v2.0.1.svg" alt="Download ToolCEO v2.0.1" width="264" height="74" /></a><br />
-  <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v_2.0.0/ToolCEO.Setup.2.0.0.exe" title="Download ToolCEO v2.0.0"><img src="assets/btn-download-v2.svg" alt="Download ToolCEO v2.0.0" width="264" height="74" /></a>&nbsp;&nbsp;&nbsp;
-  <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v_1.0.0/ToolCEO.Setup.1.0.0.exe" title="Download ToolCEO v1.0.0"><img src="assets/btn-download-v1.svg" alt="Download ToolCEO v1.0.0" width="264" height="74" /></a><br />
+  <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v2.0.3/ToolCEO.Setup.2.0.3.exe" title="Download ToolCEO v2.0.3 (Latest Stable)"><img src="assets/btn-download-v2.0.3.svg" alt="Download ToolCEO v2.0.3 (latest stable)" width="264" height="74" /></a>&nbsp;&nbsp;&nbsp;
+  <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v2.0.2/ToolCEO.Setup.2.0.2.exe" title="Download ToolCEO v2.0.2"><img src="assets/btn-download-v2.0.2.svg" alt="Download ToolCEO v2.0.2" width="264" height="74" /></a><br />
+  <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v2.0.1/ToolCEO-Setup-2.0.1.exe" title="Download ToolCEO v2.0.1"><img src="assets/btn-download-v2.0.1.svg" alt="Download ToolCEO v2.0.1" width="264" height="74" /></a>&nbsp;&nbsp;&nbsp;
+  <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v_2.0.0/ToolCEO.Setup.2.0.0.exe" title="Download ToolCEO v2.0.0"><img src="assets/btn-download-v2.svg" alt="Download ToolCEO v2.0.0" width="264" height="74" /></a><br />
+  <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v_1.0.0/ToolCEO.Setup.1.0.0.exe" title="Download ToolCEO v1.0.0"><img src="assets/btn-download-v1.svg" alt="Download ToolCEO v1.0.0" width="264" height="74" /></a>&nbsp;&nbsp;&nbsp;
   <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v1.0.0-beta.1/ToolCEO.Setup.1.0.0.exe" title="Download ToolCEO v1.0.0 Beta"><img src="assets/btn-download-beta.svg" alt="Download ToolCEO v1.0.0 Beta" width="264" height="74" /></a>
 </p>
 
 | Version | Release type | Target OS | Installer size | Direct download |
 |:---|:---|:---:|---:|:---|
-| **ToolCEO v2.0.2** | 🟢 **Latest Stable** (Recommended) | Windows 10 / 11 (x64) | ~250 MB | [**ToolCEO.Setup.2.0.2.exe**](https://github.com/NomanRafique01/ToolCEO/releases/download/v2.0.2/ToolCEO.Setup.2.0.2.exe) |
-| **ToolCEO v2.0.1** | 🔵 **Previous Stable** | Windows 10 / 11 (x64) | ~206 MB | [**ToolCEO-Setup-2.0.1.exe**](https://github.com/NomanRafique01/ToolCEO/releases/download/v2.0.1/ToolCEO-Setup-2.0.1.exe) |
+| **ToolCEO v2.0.3** | 🟢 **Latest Stable** (Recommended) | Windows 10 / 11 (x64) | ~250 MB | [**ToolCEO.Setup.2.0.3.exe**](https://github.com/NomanRafique01/ToolCEO/releases/download/v2.0.3/ToolCEO.Setup.2.0.3.exe) |
+| **ToolCEO v2.0.2** | 🔵 **Previous Stable** | Windows 10 / 11 (x64) | ~250 MB | [**ToolCEO.Setup.2.0.2.exe**](https://github.com/NomanRafique01/ToolCEO/releases/download/v2.0.2/ToolCEO.Setup.2.0.2.exe) |
+| **ToolCEO v2.0.1** | 🔵 **Version 2.0.1** | Windows 10 / 11 (x64) | ~206 MB | [**ToolCEO-Setup-2.0.1.exe**](https://github.com/NomanRafique01/ToolCEO/releases/download/v2.0.1/ToolCEO-Setup-2.0.1.exe) |
 | **ToolCEO v2.0.0** | 🔵 **Version 2.0.0** | Windows 10 / 11 (x64) | ~206 MB | [**ToolCEO.Setup.2.0.0.exe**](https://github.com/NomanRafique01/ToolCEO/releases/download/v_2.0.0/ToolCEO.Setup.2.0.0.exe) |
 | **ToolCEO v1.0.0** | 🔵 **Version 1.0** (Stable) | Windows 10 / 11 (x64) | ~196.5 MB | [**ToolCEO.Setup.1.0.0.exe**](https://github.com/NomanRafique01/ToolCEO/releases/download/v_1.0.0/ToolCEO.Setup.1.0.0.exe) |
 | **ToolCEO Beta** | 🟡 **v1.0.0-beta.1** (Pre-release) | Windows 10 / 11 (x64) | ~196.0 MB | [**ToolCEO.Setup.1.0.0.exe**](https://github.com/NomanRafique01/ToolCEO/releases/download/v1.0.0-beta.1/ToolCEO.Setup.1.0.0.exe) |
