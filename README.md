@@ -91,6 +91,19 @@ Right-click any supported file in Windows Explorer and launch **Quick Square** �
 - **Zero-friction Explorer integration** — works directly from the Windows Explorer context menu (`Convert with ToolCEO`), supporting single files or multi-file batches
 - **Instant local execution** — pick a tile to jump straight into the matching local converter with your selected files already loaded
 
+### Phone to ToolCEO Transfer
+
+<p align="center">
+  <img src="assets/screenshots/08-phone-transfer.png" alt="Phone to ToolCEO Transfer via QR Link" width="100%"/><br/>
+  <strong>Phone to ToolCEO Transfer (QR Link)</strong>
+</p>
+
+Send files wirelessly from your phone straight into the active ToolCEO tool over local Wi-Fi — no cables, no cloud uploads, and no mobile app required:
+
+- **Instant QR pairing** — scan the on-screen QR code with your phone camera to open a local transfer page hosted directly by ToolCEO on your LAN
+- **Direct dropzone delivery** — photos, documents, audio, and archives sent from your phone land straight into the active tool's queue ready for conversion
+- **100% local network transfer** — files travel directly between your phone and PC over local Wi-Fi and never touch an external server
+
 ### Privacy by design
 - **100% local processing** — a bundled FastAPI service runs on `127.0.0.1` and never talks to the internet; source files and outputs stay on your workstation
 - **Zero telemetry** — no analytics, no crash reporting, no phone-home of any kind
