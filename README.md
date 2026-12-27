@@ -17,6 +17,7 @@
 
 - [What is ToolCEO?](#what-is-toolceo)
 - [Screenshots](#screenshots)
+- [Quick Square](#quick-square)
 - [Features](#features)
 - [Why ToolCEO](#why-toolceo)
 - [Installation](#installation)
@@ -70,6 +71,19 @@ Powered by an Electron desktop shell and a bundled local FastAPI backend (`127.0
     </td>
   </tr>
 </table>
+
+## Quick Square
+
+<p align="center">
+  <img src="assets/screenshots/07-quick-square.png" alt="ToolCEO Quick Square — Floating 3x3 Quick-Launch Overlay" width="100%"/><br/>
+  <strong>Floating 3×3 Quick Square</strong>
+</p>
+
+Right-click any supported file in Windows Explorer and launch **Quick Square** — a frameless, floating 3×3 quick-launch overlay that adapts automatically to the file you selected without opening the full desktop window:
+
+- **Context-aware 3×3 grid** — dynamically surfaces the 8 most relevant conversions and tools for **PDF**, **Word**, **PowerPoint**, **Images**, and **Audio** files around a central close tile
+- **Zero-friction Explorer integration** — works directly from the Windows Explorer context menu (`Convert with ToolCEO`), supporting single files or multi-file batches
+- **Instant local execution** — pick a tile to jump straight into the matching local converter with your selected files already loaded
 
 ## Features
 
