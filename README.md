@@ -19,6 +19,7 @@
 - [Screenshots](#screenshots)
 - [Quick Square](#quick-square)
 - [Phone to ToolCEO Transfer](#phone-to-toolceo-transfer)
+- [Beat Lab](#beat-lab)
 - [Features](#features)
 - [Why ToolCEO](#why-toolceo)
 - [System Requirements](#system-requirements)
@@ -119,6 +120,21 @@ Send files wirelessly from your phone straight into the active ToolCEO tool over
 <p align="center">
   <img src="assets/phone-transfer.gif" alt="Demo of Phone to ToolCEO Transfer" width="100%"/><br/>
   <strong>Demo of Phone to ToolCEO Transfer</strong>
+</p>
+
+## Beat Lab
+
+**Beat Lab** is ToolCEO's built-in offline audio remix and effects studio inside **Custom Tools** — transform any track locally with real-time waveform preview:
+
+- **Speed, Pitch & BPM control** — fine-tune playback speed (`0.50x–2.00x`), pitch shift (`-12` to `+12` semitones), and target tempo (`60–200 BPM`)
+- **Reverb & Multi-band EQ** — dial in room size, decay, wet/dry mix, damping, and sub-bass / bass tone shaping
+- **Built-in presets & custom saves** — apply one-click styles or save your own custom preset locally, supporting MP3, WAV, FLAC, AAC, OGG, M4A, OPUS, and WMA
+
+### Screenshot
+
+<p align="center">
+  <img src="assets/screenshots/09-beat-lab.png" alt="ToolCEO Beat Lab — Offline Audio Remix &amp; Effects Studio" width="100%"/><br/>
+  <strong>Beat Lab (Custom Tools)</strong>
 </p>
 
 ## Features
