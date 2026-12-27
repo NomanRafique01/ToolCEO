@@ -98,6 +98,11 @@ Right-click any supported file in Windows Explorer and launch **Quick Square** �
   <strong>Phone to ToolCEO Transfer (QR Link)</strong>
 </p>
 
+<p align="center">
+  <strong>Demo of Phone to ToolCEO Transfer</strong><br/>
+  <img src="assets/phone-transfer.gif" alt="Demo of Phone to ToolCEO Transfer" width="100%"/>
+</p>
+
 Send files wirelessly from your phone straight into the active ToolCEO tool over local Wi-Fi — no cables, no cloud uploads, and no mobile app required:
 
 - **Instant QR pairing** — scan the on-screen QR code with your phone camera to open a local transfer page hosted directly by ToolCEO on your LAN
