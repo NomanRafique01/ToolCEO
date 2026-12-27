@@ -34,6 +34,7 @@
 ## Table of Contents
 
 - [Why ToolCEO](#why-toolceo)
+- [Screenshots](#screenshots)
 - [Features](#features)
 - [Installation](#installation)
 - [Tool Catalog](#tool-catalog)
@@ -59,6 +60,41 @@ Web converters force you to upload private documents to someone else's server, q
 | Accounts / sign-ups | Usually | **Never** |
 | Batch processing | Paid tiers | **Built in, free** |
 | Cost | Subscriptions | **Free and open source (MIT)** |
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/01-dashboard.png" alt="ToolCEO Dashboard" width="100%"/><br/>
+      <strong>Dashboard</strong>
+    </td>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/02-all-tools.png" alt="All Tools Directory" width="100%"/><br/>
+      <strong>All Tools Directory</strong>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/03-features.png" alt="ToolCEO Features" width="100%"/><br/>
+      <strong>Features</strong>
+    </td>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/04-modules.png" alt="Modular Engines" width="100%"/><br/>
+      <strong>Modular Engines</strong>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/05-recent.png" alt="Recent Conversions" width="100%"/><br/>
+      <strong>Recent Conversions</strong>
+    </td>
+    <td width="50%" align="center">
+      <img src="assets/screenshots/06-about.png" alt="About ToolCEO" width="100%"/><br/>
+      <strong>About ToolCEO</strong>
+    </td>
+  </tr>
+</table>
 
 ## Features
 
