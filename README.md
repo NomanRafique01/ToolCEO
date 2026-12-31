@@ -245,7 +245,7 @@ Once downloaded, modules never need the internet again — everything stays cach
 > **Recommended:** ToolCEO v2.0.3 is the latest stable release for Windows x64. Click its badge or the v2.0.3 table link to download the installer.
 
 <p align="center">
-  <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v2.0.3/ToolCEO.Setup.2.0.3.exe" title="Download ToolCEO v2.0.3 (Latest Stable)"><img src="assets/btn-download-v2.0.3.svg" alt="Download ToolCEO v2.0.3 (latest stable)" width="264" height="74" /></a>&nbsp;&nbsp;&nbsp;
+  <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v2.0.3/ToolCEO-Setup-2.0.3.exe" title="Download ToolCEO v2.0.3 (Latest Stable)"><img src="assets/btn-download-v2.0.3.svg" alt="Download ToolCEO v2.0.3 (latest stable)" width="264" height="74" /></a>&nbsp;&nbsp;&nbsp;
   <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v2.0.2/ToolCEO.Setup.2.0.2.exe" title="Download ToolCEO v2.0.2"><img src="assets/btn-download-v2.0.2.svg" alt="Download ToolCEO v2.0.2" width="264" height="74" /></a><br />
   <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v2.0.1/ToolCEO-Setup-2.0.1.exe" title="Download ToolCEO v2.0.1"><img src="assets/btn-download-v2.0.1.svg" alt="Download ToolCEO v2.0.1" width="264" height="74" /></a>&nbsp;&nbsp;&nbsp;
   <a href="https://github.com/NomanRafique01/ToolCEO/releases/download/v_2.0.0/ToolCEO.Setup.2.0.0.exe" title="Download ToolCEO v2.0.0"><img src="assets/btn-download-v2.svg" alt="Download ToolCEO v2.0.0" width="264" height="74" /></a><br />
@@ -255,7 +255,7 @@ Once downloaded, modules never need the internet again — everything stays cach
 
 | Version | Release type | Target OS | Installer size | Direct download |
 |:---|:---|:---:|---:|:---|
-| **ToolCEO v2.0.3** | 🟢 **Latest Stable** (Recommended) | Windows 10 / 11 (x64) | ~250 MB | [**ToolCEO.Setup.2.0.3.exe**](https://github.com/NomanRafique01/ToolCEO/releases/download/v2.0.3/ToolCEO.Setup.2.0.3.exe) |
+| **ToolCEO v2.0.3** | 🟢 **Latest Stable** (Recommended) | Windows 10 / 11 (x64) | ~239 MB | [**ToolCEO-Setup-2.0.3.exe**](https://github.com/NomanRafique01/ToolCEO/releases/download/v2.0.3/ToolCEO-Setup-2.0.3.exe) |
 | **ToolCEO v2.0.2** | 🔵 **Previous Stable** | Windows 10 / 11 (x64) | ~250 MB | [**ToolCEO.Setup.2.0.2.exe**](https://github.com/NomanRafique01/ToolCEO/releases/download/v2.0.2/ToolCEO.Setup.2.0.2.exe) |
 | **ToolCEO v2.0.1** | 🔵 **Version 2.0.1** | Windows 10 / 11 (x64) | ~206 MB | [**ToolCEO-Setup-2.0.1.exe**](https://github.com/NomanRafique01/ToolCEO/releases/download/v2.0.1/ToolCEO-Setup-2.0.1.exe) |
 | **ToolCEO v2.0.0** | 🔵 **Version 2.0.0** | Windows 10 / 11 (x64) | ~206 MB | [**ToolCEO.Setup.2.0.0.exe**](https://github.com/NomanRafique01/ToolCEO/releases/download/v_2.0.0/ToolCEO.Setup.2.0.0.exe) |
