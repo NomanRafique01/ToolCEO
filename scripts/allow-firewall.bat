@@ -23,11 +23,11 @@ netsh advfirewall firewall delete rule name="ToolCEO Backend" >nul 2>&1
 if exist "%~dp0..\dist\ToolCEO.exe" (
     netsh advfirewall firewall add rule name="ToolCEO Backend" dir=in action=allow program="%~dp0..\dist\ToolCEO.exe" profile=any
 )
-if exist "%~dp0..\backend\venv\Scripts\pythonw.exe" (
-    netsh advfirewall firewall add rule name="ToolCEO Pythonw" dir=in action=allow program="%~dp0..\backend\venv\Scripts\pythonw.exe" profile=any
+if exist "%~dp0..\server\venv\Scripts\pythonw.exe" (
+    netsh advfirewall firewall add rule name="ToolCEO Pythonw" dir=in action=allow program="%~dp0..\server\venv\Scripts\pythonw.exe" profile=any
 )
-if exist "%~dp0..\backend\venv\Scripts\python.exe" (
-    netsh advfirewall firewall add rule name="ToolCEO Python" dir=in action=allow program="%~dp0..\backend\venv\Scripts\python.exe" profile=any
+if exist "%~dp0..\server\venv\Scripts\python.exe" (
+    netsh advfirewall firewall add rule name="ToolCEO Python" dir=in action=allow program="%~dp0..\server\venv\Scripts\python.exe" profile=any
 )
 
 echo.

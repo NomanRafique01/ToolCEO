@@ -8,7 +8,7 @@
   "scripts": {
     "start": "node start.js",
     "generate:icons": "node scripts/generate_app_icons.js",
-    "build:backend": "node scripts/build_backend.js",
+    "build:server": "node scripts/build-server.js",
     "prebuild": "node scripts/prebuild.js",
     "build": "node scripts/build.js --win --x64",
     "prebuild:store": "node scripts/prebuild.js",
@@ -99,7 +99,7 @@
       }
     ],
     "files": [
-      "frontend/**/*",
+      "renderer/**/*",
       "electron/**/*",
       "assets/**/*",
       "!assets/appx/**",

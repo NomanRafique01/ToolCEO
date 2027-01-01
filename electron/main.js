@@ -2184,8 +2184,8 @@ function _spawnBackend() {
     // 'Allow' rule for python.exe on Public networks (pythonw.exe has an explicit
     // 'Block' rule in Windows Defender on Public Wi-Fi profiles).
     // windowsHide: true guarantees no terminal window is ever visible.
-    const venvPython  = path.join(__dirname, '..', 'backend', 'venv', 'Scripts', 'python.exe');
-    const venvPythonW = path.join(__dirname, '..', 'backend', 'venv', 'Scripts', 'pythonw.exe');
+    const venvPython  = path.join(__dirname, '..', 'server', 'venv', 'Scripts', 'python.exe');
+    const venvPythonW = path.join(__dirname, '..', 'server', 'venv', 'Scripts', 'pythonw.exe');
     let pythonCmd;
     if (IS_WIN && fs.existsSync(venvPython)) {
       pythonCmd = venvPython;
@@ -2194,7 +2194,7 @@ function _spawnBackend() {
     } else {
       pythonCmd = IS_WIN ? 'python.exe' : 'python3';
     }
-    const backendDir = path.join(__dirname, '..', 'backend');
+    const backendDir = path.join(__dirname, '..', 'server');
 
     console.log('[backend] Launching dev backend on port', BACKEND_PORT, 'with:', pythonCmd);
     console.log('[backend] User engines dir:', userEnginesDir);
@@ -2587,7 +2587,7 @@ function resolveAppIconPngPath() {
   const candidates = [
     path.join(__dirname, '..', 'assets', 'icon.png'),
     path.join(app.getAppPath(), 'assets', 'icon.png'),
-    path.join(__dirname, '..', 'frontend', 'assets', 'icon.png'),
+    path.join(__dirname, '..', 'renderer', 'assets', 'icon.png'),
   ];
   for (const c of candidates) {
     if (fs.existsSync(c)) return c;
@@ -2651,7 +2651,7 @@ function createWindow() {
     } catch (_) {}
   }
 
-  mainWindow.loadFile(path.join(__dirname, '..', 'frontend', 'index.html'));
+  mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
 
   // Open external links securely in the user's default web browser
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -3212,7 +3212,7 @@ function openLongScreenshotControls() {
     captureWindow.setContentProtection(true);
   }
   captureWindow.setAlwaysOnTop(true, 'screen-saver');
-  captureWindow.loadFile(path.join(__dirname, '..', 'frontend', 'long-screenshot.html'));
+  captureWindow.loadFile(path.join(__dirname, '..', 'renderer', 'long-screenshot.html'));
   captureWindow.once('ready-to-show', () => {
     if (!captureWindow.isDestroyed()) {
       captureWindow.setAlwaysOnTop(true, 'screen-saver');
@@ -3310,7 +3310,7 @@ function showDesktopExitConfirm(payload = {}) {
     });
 
     exitConfirmDesktopWindow.loadFile(
-      path.join(__dirname, '..', 'frontend', 'exit-confirm-desktop.html'),
+      path.join(__dirname, '..', 'renderer', 'exit-confirm-desktop.html'),
       {
         query: {
           accentColor: data.accentColor,
@@ -3454,7 +3454,7 @@ function openQuickLaunchWindow(fileInput = null) {
   if (forcedMode) query.mode = String(forcedMode);
 
   quickLaunchWindow.loadFile(
-    path.join(__dirname, '..', 'frontend', 'quick-launch.html'),
+    path.join(__dirname, '..', 'renderer', 'quick-launch.html'),
     { query }
   );
 
@@ -3764,7 +3764,7 @@ function _getBuildInfo() {
       path.join(__dirname, '..', 'build-info.json'),
       path.join(process.resourcesPath || '', '..', 'build-info.json'),
       path.join(process.resourcesPath || '', 'build-info.json'),
-      path.join(__dirname, '..', 'frontend', 'build-info.json'),
+      path.join(__dirname, '..', 'renderer', 'build-info.json'),
     ];
     for (const p of possiblePaths) {
       if (fs.existsSync(p)) {
@@ -4378,7 +4378,7 @@ function showDesktopBanner({ title = 'ToolCEO', body = '', type = '', duration =
     });
 
     notifyBannerWindow.loadFile(
-      path.join(__dirname, '..', 'frontend', 'notify-banner.html'),
+      path.join(__dirname, '..', 'renderer', 'notify-banner.html'),
       {
         query: {
           title: payload.title,

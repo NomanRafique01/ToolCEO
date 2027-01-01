@@ -17,8 +17,8 @@ if exist "%DEST%" move "%DEST%" "%DEST%_backup" >nul
 echo Copying new version...
 mkdir "%DEST%" 2>nul
 xcopy /E /I /Y "dist\*" "%DEST%\" >nul
-xcopy /Y "..\..\frontend\mobile\mobile_upload.css" "%DEST%\frontend\mobile\" >nul
-xcopy /Y "..\..\frontend\mobile\mobile_upload.js" "%DEST%\frontend\mobile\" >nul
+xcopy /Y "..\..\renderer\mobile\mobile_upload.css" "%DEST%\frontend\mobile\" >nul
+xcopy /Y "..\..\renderer\mobile\mobile_upload.js" "%DEST%\frontend\mobile\" >nul
 xcopy /Y "..\..\assets\icon.png" "%DEST%\assets\" >nul
 
 echo.

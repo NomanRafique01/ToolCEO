@@ -8,8 +8,8 @@ __pycache__/
 venv/
 .venv/
 env/
-backend/venv/
-backend/.venv/
+server/venv/
+server/.venv/
 *.egg-info/
 dist/
 build/
@@ -44,9 +44,9 @@ scratch/
 
 # -- Build artifacts ---------------------------------------
 bin/
-backend/main_backend.spec
+server/server.spec
 *.spec
-!backend/main_backend.spec
+!server/server.spec
 
 # -- Bob AI internal ---------------------------------------
 .bob/
@@ -60,11 +60,11 @@ TOOLCEO_ENGINE_REPORT.md
 TOOLCEO_ENGINE_REPORT.pdf
 module-download-system-plan.md
 
-# -- Backend one-off diagnostic scripts --------------------
-backend/_audit_ico.py
-backend/_diag_ico.py
-backend/_test_e2e_ico.py
-backend/_verify_pillow_ico.py
+# -- Server one-off diagnostic scripts ---------------------
+server/_audit_ico.py
+server/_diag_ico.py
+server/_test_e2e_ico.py
+server/_verify_pillow_ico.py
 .codenav/
 .navcode/
 .agent

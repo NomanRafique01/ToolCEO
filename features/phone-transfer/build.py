@@ -57,7 +57,7 @@ def main():
     
     # Prepare data files for host (mobile frontend assets + app icon)
     project_root = script_dir.parent.parent
-    frontend_mobile = project_root / "frontend" / "mobile"
+    frontend_mobile = project_root / "renderer" / "mobile"
     app_icon = project_root / "assets" / "icon.png"
     
     host_data = []

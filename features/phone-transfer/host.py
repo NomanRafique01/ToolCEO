@@ -109,8 +109,8 @@ class GatewayHandler(BaseHTTPRequestHandler):
         else:
             root = Path(__file__).resolve().parents[2]
         assets = {
-            "/mobile/mobile_upload.css": (root / "frontend" / "mobile" / "mobile_upload.css", "text/css; charset=utf-8"),
-            "/mobile/mobile_upload.js": (root / "frontend" / "mobile" / "mobile_upload.js", "text/javascript; charset=utf-8"),
+            "/mobile/mobile_upload.css": (root / "renderer" / "mobile" / "mobile_upload.css", "text/css; charset=utf-8"),
+            "/mobile/mobile_upload.js": (root / "renderer" / "mobile" / "mobile_upload.js", "text/javascript; charset=utf-8"),
             "/mobile-logo.png": (root / "assets" / "icon.png", "image/png"),
         }
         return assets.get(path)

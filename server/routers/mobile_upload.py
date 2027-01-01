@@ -27,10 +27,10 @@ os.makedirs(MOBILE_TEMP_ROOT, exist_ok=True)
 
 if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
     _PROJECT_ROOT = sys._MEIPASS
-    _FRONTEND_MOBILE = os.path.join(_PROJECT_ROOT, "frontend", "mobile")
+    _FRONTEND_MOBILE = os.path.join(_PROJECT_ROOT, "renderer", "mobile")
 else:
     _PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-    _FRONTEND_MOBILE = os.path.join(_PROJECT_ROOT, "frontend", "mobile")
+    _FRONTEND_MOBILE = os.path.join(_PROJECT_ROOT, "renderer", "mobile")
 
 _HEX_COLOR = re.compile(r"^#([0-9a-fA-F]{6}|[0-9a-fA-F]{3})$")
 _SAFE_TEXT = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")

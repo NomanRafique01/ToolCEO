@@ -1,6 +1,6 @@
 /**
- * scripts/build_backend.js
- * Compiles backend/main_backend.py into engines/python/main_backend.exe using PyInstaller.
+ * scripts/build-server.js
+ * Compiles server/entrypoint.py into engines/python/main_backend.exe using PyInstaller.
  */
 
 const { spawnSync } = require('child_process');
@@ -8,9 +8,9 @@ const path = require('path');
 const fs = require('fs');
 
 const rootDir = path.join(__dirname, '..');
-const backendDir = path.join(rootDir, 'backend');
+const serverDir = path.join(rootDir, 'server');
 const distDir = path.join(rootDir, 'engines', 'python');
-const pythonPath = path.join(backendDir, 'venv', 'Scripts', 'python.exe');
+const pythonPath = path.join(serverDir, 'venv', 'Scripts', 'python.exe');
 
 if (!fs.existsSync(pythonPath)) {
   console.error('[build_backend] Error: Python venv not found at:', pythonPath);
@@ -37,9 +37,9 @@ const args = [
   '--noconsole',
   '--name', 'main_backend',
   '--distpath', distDir,
-  '--workpath', path.join(backendDir, 'build'),
-  '--specpath', backendDir,
-  '--paths', backendDir,
+  '--workpath', path.join(serverDir, 'build'),
+  '--specpath', serverDir,
+  '--paths', serverDir,
   '--collect-all', 'uvicorn',
   '--collect-all', 'fastapi',
   '--collect-all', 'starlette',
@@ -68,13 +68,13 @@ const args = [
   '--hidden-import', 'routers.mobile_upload',
   '--hidden-import', 'tools',
   '--hidden-import', 'asyncio.proactor_events',
-  '--add-data', `${path.join(rootDir, 'frontend', 'mobile')}${path.delimiter}frontend/mobile`,
+  '--add-data', `${path.join(rootDir, 'renderer', 'mobile')}${path.delimiter}renderer/mobile`,
   '--add-data', `${path.join(rootDir, 'assets', 'icon.png')}${path.delimiter}assets`,
-  'main_backend.py',
+  'entrypoint.py',
 ];
 
 const result = spawnSync(pythonPath, args, {
-  cwd: backendDir,
+  cwd: serverDir,
   stdio: 'inherit',
   shell: false,
 });

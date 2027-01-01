@@ -38,7 +38,7 @@ def test_gateway():
         print(f"   OK - Backend is running on port {BACKEND_PORT}")
     else:
         print(f"   ERROR - Backend not reachable on port {BACKEND_PORT}")
-        print("   Please start the backend first (python backend/main_backend.py)")
+        print("   Please start the backend first (python server/entrypoint.py)")
         return False
     
     # Test gateway is running
@@ -145,7 +145,7 @@ def start_test_servers():
     """Start backend and gateway for testing"""
     print("Starting test servers...")
     
-    backend_cmd = [sys.executable, "backend/main_backend.py"]
+    backend_cmd = [sys.executable, "server/entrypoint.py"]
     gateway_cmd = [
         str(Path("dist/PhoneTransferHost.exe").absolute()),
         "--port", str(GATEWAY_PORT),

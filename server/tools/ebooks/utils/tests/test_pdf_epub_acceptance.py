@@ -2,7 +2,7 @@
 test_pdf_epub_acceptance.py — Acceptance test for the PDF→EPUB engine.
 
 Run:
-    python backend/tools/ebooks/utils/tests/test_pdf_epub_acceptance.py
+    python server/tools/ebooks/utils/tests/test_pdf_epub_acceptance.py
 
 Checks (original 7 criteria + Round 2 regression checks):
   1. h1/h2/h3 tags present and count matches headings in source
@@ -28,9 +28,9 @@ import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-# Ensure backend/ directory is on path regardless of cwd.
+# Ensure server/ directory is on path regardless of cwd.
 _HERE = Path(__file__).resolve()
-sys.path.insert(0, str(_HERE.parents[4]))   # .../backend
+sys.path.insert(0, str(_HERE.parents[4]))   # .../server
 
 from tools.ebooks.utils.pdf_epub_engine import convert_pdf_to_epub
 
