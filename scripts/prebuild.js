@@ -12,7 +12,7 @@ const { spawnSync } = require('child_process');
 const rootDir = path.join(__dirname, '..');
 const modulesJsonPath = path.join(rootDir, 'modules.json');
 const buildInfoRootPath = path.join(rootDir, 'build-info.json');
-const buildInfoFrontendPath = path.join(rootDir, 'frontend', 'build-info.json');
+const buildInfoRendererPath = path.join(rootDir, 'renderer', 'build-info.json');
 
 console.log('[prebuild] Preparing clean build environment...');
 
@@ -59,7 +59,7 @@ try {
   };
   const jsonContent = JSON.stringify(buildInfo, null, 2);
   fs.writeFileSync(buildInfoRootPath, jsonContent, 'utf8');
-  fs.writeFileSync(buildInfoFrontendPath, jsonContent, 'utf8');
+  fs.writeFileSync(buildInfoRendererPath, jsonContent, 'utf8');
   console.log(`[prebuild] ✓ build-info.json generated with buildId: ${buildInfo.buildId}`);
 } catch (err) {
   console.error('[prebuild] ⚠ Error creating build-info.json:', err.message);
@@ -184,8 +184,8 @@ try {
     console.log(`[prebuild] ✓ SKIP_BACKEND_REBUILD=1 set; using existing backend binary: ${path.relative(rootDir, activeExe)}`);
   } else {
     console.log('[prebuild] Building main_backend (--onedir) so packaged backend matches dev...');
-    const buildBackendScript = path.join(rootDir, 'scripts', 'build_backend.js');
-    const bRes = spawnSync(process.execPath, [buildBackendScript], { stdio: 'inherit' });
+    const buildServerScript = path.join(rootDir, 'scripts', 'build-server.js');
+    const bRes = spawnSync(process.execPath, [buildServerScript], { stdio: 'inherit' });
     if (bRes.status !== 0) {
       console.error('[prebuild] ⚠ Error building main_backend.exe');
       process.exit(bRes.status || 1);

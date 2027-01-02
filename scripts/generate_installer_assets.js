@@ -1,7 +1,7 @@
 /**
  * scripts/generate_installer_assets.js
  * Generates 24-bit Windows BMP wizard assets for NSIS and Inno Setup
- * using ToolCEO's exact UI color palette from frontend/styles/base.css.
+ * using ToolCEO's exact UI color palette from renderer/styles/base.css.
  */
 
 const fs = require('fs');
@@ -11,7 +11,7 @@ const { Jimp } = require('jimp');
 const ROOT = path.join(__dirname, '..');
 const ICON_PATH = path.join(ROOT, 'assets', 'icon.png');
 
-// Exact palette from frontend/styles/base.css
+// Exact palette from renderer/styles/base.css
 const BG_PRIMARY = [0x07, 0x14, 0x13]; // #071413
 const BG_SIDEBAR = [0x0a, 0x1a, 0x18]; // #0a1a18
 const BG_SURFACE = [0x0e, 0x22, 0x20]; // #0e2220

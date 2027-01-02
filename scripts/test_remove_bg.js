@@ -114,7 +114,7 @@ async function processIcon() {
   
   const destinations = [
     'assets/icon.png',
-    'frontend/assets/icon.png',
+    'renderer/assets/icon.png',
   ];
 
   for (const dest of destinations) {

@@ -8,7 +8,7 @@
  * 3. De-fringes and softens the anti-aliased cyan edge for seamless dark/light UI blending.
  * 4. Writes the transparent master icon to:
  *    - assets/icon.png
- *    - frontend/assets/icon.png
+ *    - renderer/assets/icon.png
  * 5. Generates the Windows multi-resolution ICO (16, 24, 32, 48, 64, 128, 256) with transparency.
  * 6. Generates all branded Microsoft Store / AppX / MSIX tile assets in assets/appx/.
  */
@@ -23,7 +23,7 @@ const SOURCE = path.join(ROOT, 'assets', 'icon.png');
 
 const DESTINATIONS_PNG = [
   path.join(ROOT, 'assets', 'icon.png'),
-  path.join(ROOT, 'frontend', 'assets', 'icon.png'),
+  path.join(ROOT, 'renderer', 'assets', 'icon.png'),
 ];
 
 const TARGET_ICOS = [

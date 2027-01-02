@@ -1,0 +1,2326 @@
+/* ─────────────────────────────────────────────────────────────
+   dashboard.css
+   All dashboard panel components: two-column grid, hero card,
+   drop zone, quick-convert pills, recent conversions panel,
+   explore tools grid, and features strip.
+   ───────────────────────────────────────────────────────────── */
+
+/* ─── DASHBOARD PANEL ────────────────────────────────────── */
+
+#dashboard-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+/* ─── TWO-COLUMN LAYOUT ──────────────────────────────────── */
+
+.dash-columns {
+  display: flex;
+  gap: 24px;
+  align-items: flex-start;
+}
+
+.dash-left {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ─── HERO CARD ──────────────────────────────────────────── */
+
+.hero-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 24px;
+}
+
+.hero-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.hero-header-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-shrink: 0;
+  min-height: 34px;
+  align-self: flex-start;
+  padding-top: 0;
+  margin-top: -2px;
+}
+
+.hero-header-right:has(.dz-phone-live-badge:not([hidden])) .hero-hint {
+  display: none;
+}
+
+.hero-title {
+  font-size: var(--fs-page-title);
+  font-weight: var(--fw-medium);
+  color: var(--text-primary);
+  line-height: var(--lh-page-title);
+  transition: color 240ms ease;
+}
+
+.hero-subtitle {
+  font-size: var(--fs-subtitle);
+  color: var(--text-muted);
+  margin-top: 4px;
+  transition: color 240ms ease;
+}
+
+.hero-hint {
+  display: none !important;
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+  margin-top: 0;
+  transition: color 240ms ease;
+}
+
+/* ── Hero header: tool-selected state ─────────────────────── */
+
+.hero-selected-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.hero-selected-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--accent);
+  box-shadow: none;
+}
+
+.hero-tool-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 20px;
+  font-size: var(--fs-badge);
+  font-weight: var(--fw-semibold);
+  letter-spacing: var(--ls-wide);
+  border: 1px solid transparent;
+  text-transform: uppercase;
+  line-height: 1.6;
+}
+
+/* ─── DROP ZONE ──────────────────────────────────────────── */
+
+.drop-zone {
+  --dz-color: var(--accent);
+  --dz-bg: var(--accent-subtle);
+
+  width: 100%;
+  min-height: clamp(190px, 24vh, 260px);
+  height: auto;
+  padding: clamp(18px, 2.4vh, 28px) clamp(16px, 2vw, 32px);
+  border: 1.5px dashed var(--border);
+  border-radius: 12px;
+  background: linear-gradient(
+    168deg,
+    var(--bg-surface) 0%,
+    color-mix(in srgb, var(--bg-card) 50%, var(--bg-surface)) 100%
+  );
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-out),
+              background var(--duration-normal) var(--ease-out),
+              box-shadow var(--duration-normal) var(--ease-out);
+  position: relative;
+  outline: none;
+}
+
+.drop-zone:hover {
+  border-color: var(--border-hover);
+  background: linear-gradient(
+    168deg,
+    var(--bg-card) 0%,
+    color-mix(in srgb, var(--bg-card) 70%, var(--bg-surface)) 100%
+  );
+  box-shadow: 0 0 24px rgba(0, 196, 167, 0.05);
+}
+
+.drop-zone.drag-active {
+  border-color: var(--accent);
+  border-style: solid;
+  background: linear-gradient(
+    168deg,
+    var(--bg-card) 0%,
+    color-mix(in srgb, var(--accent) 5%, var(--bg-surface)) 100%
+  );
+  box-shadow: 0 0 30px rgba(0, 196, 167, 0.08),
+              0 0 0 1px color-mix(in srgb, var(--accent) 20%, transparent);
+}
+
+.drop-zone:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* ── Tool-active state: layered glow + dot-grid ── */
+.drop-zone--tool-active {
+  border: 1.5px solid color-mix(in srgb, var(--dz-color) 45%, transparent);
+  background:
+    radial-gradient(
+      ellipse at 50% 35%,
+      color-mix(in srgb, var(--dz-color) 7%, transparent) 0%,
+      transparent 55%
+    ),
+    radial-gradient(
+      circle,
+      color-mix(in srgb, var(--dz-color) 4%, transparent) 1px,
+      transparent 1px
+    );
+  background-size: 100% 100%, 24px 24px;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--dz-color) 12%, transparent),
+    0 0 30px color-mix(in srgb, var(--dz-color) 8%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--dz-color) 6%, transparent);
+}
+
+.drop-zone--tool-active:hover {
+  border-color: color-mix(in srgb, var(--dz-color) 60%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--dz-color) 18%, transparent),
+    0 0 40px color-mix(in srgb, var(--dz-color) 10%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--dz-color) 8%, transparent);
+}
+
+/* Drag-active turbo — intensified glow */
+.drop-zone--tool-active.drag-active {
+  border-color: color-mix(in srgb, var(--dz-color) 80%, transparent);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--dz-color) 25%, transparent),
+    0 0 50px color-mix(in srgb, var(--dz-color) 14%, transparent),
+    inset 0 0 60px color-mix(in srgb, var(--dz-color) 5%, transparent);
+}
+
+.drop-zone--tool-active .drop-main-text {
+  color: var(--dz-color);
+  font-weight: var(--fw-semibold);
+}
+
+.drop-zone--tool-active .drop-browse {
+  color: var(--text-muted);
+}
+
+#file-input {
+  display: none;
+}
+
+.drop-icon {
+  display: block;
+  flex-shrink: 0;
+  width: clamp(34px, 4.2vh, 46px);
+  height: clamp(34px, 4.2vh, 46px);
+  animation: dropIconFadeIn 280ms ease forwards;
+}
+
+@keyframes dropIconFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.82);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* ─── DROP ZONE TEXT ─────────────────────────────────────── */
+
+.drop-main-text {
+  font-size: clamp(15px, 1.25vw, 19px);
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+  margin-top: clamp(10px, 1.3vh, 16px);
+  letter-spacing: var(--ls-snug);
+  position: relative;
+  z-index: 1;
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+/* Keep selected audio tool copy balanced as the app window narrows. */
+.drop-zone--audio-tool .drop-main-text,
+.drop-zone--audio-tool .drop-browse,
+.drop-zone--audio-tool .drop-private {
+  display: block;
+  width: min(100%, 42rem);
+  max-width: 100%;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: break-word;
+  text-wrap: pretty;
+  margin-inline: auto;
+}
+
+.drop-browse {
+  font-size: var(--fs-control);
+  color: var(--accent);
+  cursor: pointer;
+  margin-top: 4px;
+  position: relative;
+  z-index: 1;
+  transition: color var(--duration-fast) var(--ease-out);
+}
+
+.drop-private {
+  font-size: var(--fs-caption);
+  color: var(--text-subtle);
+  margin-top: 8px;
+  position: relative;
+  z-index: 1;
+}
+
+/* ─── DROP ZONE OVERLAYS (progress / download / error) ───── */
+
+/* Pointer lock while processing */
+.dz-state-processing {
+  cursor: default;
+}
+
+.dz-state-done {
+  cursor: default;
+}
+
+/* Hide default drop-zone content while processing or result is displayed */
+.dz-state-processing .drop-icon,
+.dz-state-processing .drop-main-text,
+.dz-state-processing .drop-browse,
+.dz-state-processing .dz-paste-btn,
+.dz-state-processing .dz-phone-btn,
+.dz-state-processing .dz-actions-wrap,
+.dz-state-processing .drop-private,
+.dz-state-scanning .drop-icon,
+.dz-state-scanning .drop-main-text,
+.dz-state-scanning .drop-browse,
+.dz-state-scanning .dz-paste-btn,
+.dz-state-scanning .dz-phone-btn,
+.dz-state-scanning .dz-actions-wrap,
+.dz-state-scanning .drop-private,
+.dz-state-done .drop-icon,
+.dz-state-done .drop-main-text,
+.dz-state-done .drop-browse,
+.dz-state-done .dz-paste-btn,
+.dz-state-done .dz-phone-btn,
+.dz-state-done .dz-actions-wrap,
+.dz-state-done .drop-private,
+.dz-state-error .dz-paste-btn,
+.dz-state-error .dz-phone-btn,
+.dz-state-error .dz-actions-wrap {
+  display: none !important;
+}
+
+/* Hide bottom action panels while scanning is active so subsequent scans match first-load state */
+.hero-card > #drop-zone.dz-state-scanning ~ :not(.imgcmp-support-text) {
+  display: none !important;
+}
+
+/* ─── PASTE BUTTON IN DROP ZONE ─────────────────────────── */
+
+.dz-paste-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(18, 42, 39, 0.92);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: rgba(255, 255, 255, 0.75);
+  border-radius: 8px;
+  padding: 6px 14px;
+  font-size: var(--fs-subtitle);
+  font-weight: var(--fw-semibold);
+  font-family: var(--font-sans);
+  cursor: pointer;
+  transition: transform var(--duration-micro) var(--ease-micro),
+              background-color var(--duration-micro) ease-out,
+              border-color var(--duration-micro) ease-out,
+              color var(--duration-micro) ease-out;
+  margin-top: 6px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  z-index: 2;
+  outline: none;
+}
+
+.dz-paste-btn:hover {
+  background: rgba(255, 255, 255, 0.10);
+  border: 1px solid var(--border-hover);
+  color: var(--text-primary);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+}
+
+.dz-paste-btn:active {
+  transform: translateY(0) scale(0.98);
+}
+
+.dz-paste-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.long-screenshot-start-btn {
+  margin-top: 6px;
+  margin-bottom: 0;
+  padding: 6px 14px;
+  gap: 6px;
+  font-size: var(--fs-subtitle);
+  border-radius: 8px;
+  background: rgba(156, 163, 175, 0.14);
+  border: 1px solid rgba(156, 163, 175, 0.34);
+  color: #e5e7eb;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+.long-screenshot-start-btn:hover:not(:disabled) {
+  background: rgba(156, 163, 175, 0.24);
+  border-color: rgba(209, 213, 219, 0.56);
+  color: #ffffff;
+  transform: translateY(-1.5px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28), 0 0 0 3px rgba(156, 163, 175, 0.1);
+}
+
+.long-screenshot-start-btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.97);
+}
+
+.long-screenshot-start-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.dz-paste-kbd {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-medium);
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: inherit;
+  margin-left: 2px;
+}
+
+/* ── Circular progress overlay — fills zone, centred ── */
+.dz-progress-wrap {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  pointer-events: none;
+  animation: dzRingFadeIn 220ms ease forwards;
+}
+
+/* ── Cancel button on progress ring ── */
+.dz-progress-cancel {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text-muted, #8FAAA6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  pointer-events: auto;
+  z-index: 10;
+  transition: background 160ms ease, color 160ms ease,
+              border-color 160ms ease, transform 120ms ease,
+              box-shadow 200ms ease;
+  animation: dzCancelFadeIn 320ms ease forwards;
+  opacity: 0;
+}
+
+.dz-progress-cancel:hover {
+  background: color-mix(in srgb, var(--dz-ring-color, var(--accent)) 22%, transparent);
+  border-color: var(--dz-ring-color, var(--accent));
+  color: var(--dz-ring-color, var(--accent));
+  transform: scale(1.08);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+.dz-progress-cancel:active {
+  transform: scale(0.92);
+}
+
+.dz-progress-cancel:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@keyframes dzCancelFadeIn {
+  from { opacity: 0; transform: scale(0.92); }
+  to   { opacity: 1; transform: scale(1); }
+}
+
+@keyframes dzRingFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* ── SVG ring container ── */
+.dz-ring-svg {
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 0 10px var(--dz-ring-color, #00E5C0));
+}
+
+/* Background track ring */
+.dz-ring-track {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.07);
+  stroke-width: 5;
+}
+
+/* Foreground progress ring */
+.dz-ring-fill {
+  fill: none;
+  stroke-width: 5;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 320ms cubic-bezier(0.4, 0, 0.2, 1),
+    stroke 240ms ease;
+  transform-origin: center;
+  transform: rotate(-90deg);
+}
+
+/* Subtle inner pulse glow circle */
+/* Subtle inner pulse glow circle */
+.dz-ring-glow {
+  fill: var(--dz-ring-color, var(--accent));
+  opacity: 0.07;
+}
+
+/* Orbiting dot */
+.dz-ring-orbit-dot {
+  fill: var(--dz-ring-color, #00E5C0);
+  filter: blur(0.5px);
+}
+
+/* ── Percentage / label text ── */
+.dz-ring-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  line-height: 1;
+}
+
+.dz-pct {
+  font-family: var(--font-mono);
+  font-size: var(--fs-display);
+  font-weight: var(--fw-medium);
+  color: var(--text-primary);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.dz-progress-label {
+  font-size: var(--fs-badge);
+  font-weight: var(--fw-semibold);
+  color: var(--text-muted);
+  letter-spacing: var(--ls-wide);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/* ── Indeterminate / scan state ── */
+@keyframes dzRingSpinCW {
+  from {
+    transform: rotate(-90deg);
+  }
+
+  to {
+    transform: rotate(270deg);
+  }
+}
+
+.dz-ring-fill--indeterminate {
+  animation: dzRingSpinCW 1.1s linear infinite !important;
+  transition: none !important;
+  stroke-dasharray: 88 251 !important;
+  /* ~35% arc of full circle (r=40) */
+  stroke-dashoffset: 0 !important;
+  transform-box: view-box;
+  transform-origin: center;
+  will-change: transform;
+}
+
+.dz-progress-wrap.dz-scan-active .dz-ring-svg {
+  filter: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dz-progress-wrap.dz-scan-active,
+  .dz-ring-fill--indeterminate {
+    animation: none !important;
+  }
+}
+
+/* ── Error overlay — anchored to bottom, no content overlap ── */
+.dz-error-wrap {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: calc(100% - 40px);
+  pointer-events: none;
+}
+
+/* ── Download container — in-flow so drop-zone expands dynamically without clipping ── */
+.dz-download-wrap {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(4px, 0.8vh, 10px) 0;
+  pointer-events: auto;
+  animation: dropIconFadeIn 260ms ease forwards;
+}
+
+/* ── In-zone save card ── */
+.dz-save-card {
+  --save-color: #00E5C0;
+  position: relative;
+  width: 100%;
+  max-width: min(clamp(320px, 28vw, 440px), 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  scrollbar-width: none;        /* Firefox: hide scrollbar, content still scrollable */
+  background: rgba(18, 42, 39, 0.92);
+  border: 1px solid color-mix(in srgb, var(--save-color) 35%, transparent);
+  border-radius: 10px;
+  padding: clamp(10px, 1.4vh, 14px) clamp(12px, 1.5vw, 18px);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(6px, 0.9vh, 9px);
+}
+
+.dz-save-close {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text-muted, #8FAAA6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease, transform 120ms ease;
+  pointer-events: auto;
+  z-index: 5;
+}
+
+.dz-save-close:hover {
+  background: color-mix(in srgb, var(--save-color, #00E5C0) 22%, transparent);
+  border-color: var(--save-color, #00E5C0);
+  color: var(--save-color, #00E5C0);
+  transform: scale(1.1);
+}
+
+.dz-save-close:active {
+  transform: scale(0.95);
+}
+
+.dl-panel-close {
+  margin-left: auto;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: var(--text-muted, #8FAAA6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background 150ms ease, color 150ms ease, border-color 150ms ease, transform 120ms ease;
+}
+
+.dl-panel-close:hover {
+  background: color-mix(in srgb, var(--dl-color, #00E5C0) 22%, transparent);
+  border-color: var(--dl-color, #00E5C0);
+  color: var(--dl-color, #00E5C0);
+  transform: scale(1.1);
+}
+
+.dl-panel-close:active {
+  transform: scale(0.95);
+}
+
+.dz-save-icon {
+  color: var(--save-color);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 0;
+}
+
+.dz-save-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  text-align: center;
+}
+
+.dz-save-name {
+  font-size: var(--fs-control);
+  font-weight: var(--fw-medium);
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dz-save-ext {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: var(--fs-caption);
+  color: var(--save-color);
+  font-weight: var(--fw-medium);
+}
+
+.dz-save-btn {
+  width: 100%;
+  padding: 7px 0;
+  background: var(--save-color);
+  color: #0A1F1C;
+  border: none;
+  border-radius: 7px;
+  font-size: var(--fs-control);
+  font-weight: var(--fw-semibold);
+  font-family: inherit;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: opacity 150ms ease, transform 120ms ease;
+}
+
+.dz-save-btn:hover {
+  opacity: 0.88;
+  transform: translateY(-1px);
+}
+
+.dz-save-btn:active {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.dz-save-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+  transform: none;
+}
+
+/* ── ZIP Extract shortcut button — inherits the executed tool's save-color ── */
+.dz-extract-zip-btn {
+  width: 100%;
+  padding: 7px 0;
+  background: transparent;
+  color: var(--save-color);
+  border: 1.5px solid var(--save-color);
+  border-radius: 7px;
+  font-size: var(--fs-control);
+  font-weight: var(--fw-semibold);
+  font-family: inherit;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: background 150ms ease, opacity 150ms ease, transform 120ms ease;
+}
+
+.dz-extract-zip-btn:hover {
+  background: color-mix(in srgb, var(--save-color) 12%, transparent);
+  transform: translateY(-1px);
+}
+
+.dz-extract-zip-btn:active {
+  background: color-mix(in srgb, var(--save-color) 20%, transparent);
+  transform: translateY(0);
+}
+
+.dz-extract-zip-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+  transform: none;
+}
+
+/* ── Hint text below Extract ZIP button ─────────────────────────────────── */
+.dz-extract-hint {
+  margin: 0;
+  font-size: var(--fs-caption);
+  line-height: 1.4;
+  text-align: center;
+  color: color-mix(in srgb, var(--save-color) 70%, transparent);
+  padding: 0 4px;
+}
+
+.dz-save-done {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: var(--fs-subtitle);
+  font-weight: var(--fw-medium);
+  color: var(--save-color);
+}
+
+.dz-save-done--visible {
+  display: flex;
+}
+
+/* Inline error shown inside the save card on download failure (preserves card
+   so the user can retry without re-converting). */
+.dz-save-inline-err {
+  width: 100%;
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(248, 113, 113, 0.12);
+  border: 1px solid rgba(248, 113, 113, 0.35);
+  color: #f87171;
+  font-size: var(--fs-caption);
+  line-height: 1.45;
+  text-align: center;
+  word-break: break-word;
+}
+
+/* ── Error ── */
+.dz-error-wrap {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 7px;
+  background: rgba(248, 113, 113, 0.08);
+  border: 1px solid rgba(248, 113, 113, 0.25);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+
+.dz-error-wrap svg {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.dz-error-msg {
+  font-size: var(--fs-subtitle);
+  color: #F87171;
+  line-height: 1.45;
+  word-break: break-word;
+}
+
+/* ─── SPLIT INFO PANEL ───────────────────────────────────── */
+
+/* Panel sits below the drop-zone, inside .hero-card */
+.split-info-panel {
+  --split-color: #E8924A;
+
+  margin-top: 14px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+
+  /* Slide-in animation */
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity 240ms ease, transform 240ms ease;
+}
+
+.split-info-panel--visible {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Dim the panel while submitting */
+.split-info-panel--submitting {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+/* ── Header row: pages badge + change-file button ── */
+.sip-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.sip-pages-badge {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.sip-total-label strong {
+  color: var(--split-color);
+  font-weight: 600;
+}
+
+.sip-change-btn {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 3px 10px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 120ms ease, color 120ms ease;
+}
+
+.sip-change-btn:hover {
+  border-color: var(--split-color);
+  color: var(--split-color);
+}
+
+/* ── Range row: label + inputs + submit ── */
+.sip-range-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sip-range-label {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.sip-optional {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.sip-inputs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sip-input {
+  width: 76px;
+  padding: 5px 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  color: var(--text-primary);
+  font-size: 13px;
+  text-align: center;
+  outline: none;
+  font-family: inherit;
+  transition: border-color 140ms ease;
+}
+
+.sip-input:focus {
+  border-color: var(--split-color);
+}
+
+.sip-input::placeholder {
+  color: var(--text-muted);
+}
+
+/* hide number spinners */
+.sip-input::-webkit-inner-spin-button,
+.sip-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.sip-input[type=number] {
+  -moz-appearance: textfield;
+}
+
+.sip-sep {
+  font-size: var(--fs-card-title);
+  font-weight: var(--fw-semibold);
+  color: var(--text-muted);
+}
+
+.sip-split-btn {
+  margin-left: auto;
+  padding: 6px 18px;
+  font-size: var(--fs-control);
+  font-weight: var(--fw-medium);
+  font-family: inherit;
+  color: #fff;
+  background: var(--split-color);
+  border: none;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: opacity 150ms ease, transform 120ms ease;
+}
+
+.sip-split-btn:hover {
+  opacity: 0.88;
+  transform: translateY(-1px);
+}
+
+.sip-split-btn:active {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.sip-range-error {
+  display: block;
+  width: 100%;
+  font-size: 11px;
+  color: #F87171;
+  margin-top: 2px;
+}
+
+.sip-auto-hint {
+  font-size: 11px;
+  color: var(--text-muted, #888);
+  margin-top: 6px;
+  padding: 5px 8px;
+  background: rgba(0, 0, 0, 0.12);
+  border-radius: 5px;
+  line-height: 1.5;
+}
+
+.sip-auto-hint strong {
+  color: var(--split-color);
+}
+
+/* ─── PDF THUMBNAIL (Windows large-icon style) ───────────── */
+
+/* ── When a thumbnail is shown, hide the default icon + browse text + paste button ── */
+.drop-zone.dz-has-thumb .drop-icon,
+.drop-zone.dz-has-thumb .drop-main-text,
+.drop-zone.dz-has-thumb .drop-browse,
+.drop-zone.dz-has-thumb .dz-paste-btn,
+.drop-zone.dz-has-thumb .dz-phone-btn,
+.drop-zone.dz-has-thumb .dz-actions-wrap,
+.drop-zone.dz-has-thumb .drop-private,
+.drop-zone.dz-has-compress-thumb .drop-icon,
+.drop-zone.dz-has-compress-thumb .drop-main-text,
+.drop-zone.dz-has-compress-thumb .drop-browse,
+.drop-zone.dz-has-compress-thumb .dz-paste-btn,
+.drop-zone.dz-has-compress-thumb .dz-phone-btn,
+.drop-zone.dz-has-compress-thumb .dz-actions-wrap,
+.drop-zone.dz-has-compress-thumb .drop-private,
+.drop-zone.dz-has-encrypt-thumb .drop-icon,
+.drop-zone.dz-has-encrypt-thumb .drop-main-text,
+.drop-zone.dz-has-encrypt-thumb .drop-browse,
+.drop-zone.dz-has-encrypt-thumb .dz-paste-btn,
+.drop-zone.dz-has-encrypt-thumb .dz-phone-btn,
+.drop-zone.dz-has-encrypt-thumb .dz-actions-wrap,
+.drop-zone.dz-has-encrypt-thumb .drop-private,
+.drop-zone.dz-has-merge-thumbs .drop-icon,
+.drop-zone.dz-has-merge-thumbs .drop-main-text,
+.drop-zone.dz-has-merge-thumbs .drop-browse,
+.drop-zone.dz-has-merge-thumbs .dz-paste-btn,
+.drop-zone.dz-has-merge-thumbs .dz-phone-btn,
+.drop-zone.dz-has-merge-thumbs .dz-actions-wrap,
+.drop-zone.dz-has-merge-thumbs .drop-private {
+  display: none !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+}
+
+/* Clear zone background for single-thumbnail preview states */
+.drop-zone.dz-has-thumb,
+.drop-zone.dz-has-compress-thumb,
+.drop-zone.dz-has-encrypt-thumb {
+  background: transparent !important;
+  box-shadow: none !important;
+  cursor: default !important;
+}
+
+/* ── Multi-file Queue Drop Zone Layout (Merger, Images→PDF, Compressor, JPG/PNG/WEBP/SVG) ── */
+.drop-zone.dz-has-merge-thumbs,
+.drop-zone.dz-has-imgpdf-thumbs,
+.drop-zone.dz-has-imgcmp-thumbs,
+.drop-zone.dz-has-jpg-thumbs,
+.drop-zone.dz-has-png-thumbs,
+.drop-zone.dz-has-webp-thumbs,
+.drop-zone.dz-has-svg-thumbs,
+.drop-zone.dz-has-queue {
+  padding: 0 !important;
+  height: auto !important;
+  min-height: clamp(220px, 28vh, 320px) !important;
+  max-height: min(56vh, 620px) !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: flex-start !important;
+  align-items: stretch !important;
+  overflow: hidden !important;
+  background: var(--bg-card, #0f172a) !important;
+  cursor: default !important;
+  contain: layout style !important;
+}
+
+
+/* ── Queue Toolbar inside Drop Zone ── */
+.dz-queue-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 16px;
+  background: rgba(0, 0, 0, 0.28);
+  border-bottom: 1px solid color-mix(in srgb, var(--dz-color, var(--accent, #00E5C0)) 25%, var(--border, rgba(255, 255, 255, 0.08)));
+  border-top-left-radius: 11px;
+  border-top-right-radius: 11px;
+  flex-shrink: 0;
+  z-index: 4;
+  box-sizing: border-box;
+}
+
+.dz-queue-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.dz-queue-count-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  background: var(--dz-color, #00E5C0);
+  color: #0A1F1C;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.dz-queue-info-text {
+  font-size: 12px;
+  color: var(--text-muted, #8FAAA6);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dz-queue-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.dz-queue-add-btn,
+.dz-queue-clear-btn,
+.feature-card {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color var(--duration-micro) var(--ease-micro),
+              border-color var(--duration-micro) var(--ease-micro),
+              color var(--duration-micro) var(--ease-micro);
+  font-family: var(--font-sans);
+  white-space: nowrap;
+  outline: none;
+}
+
+.dz-queue-add-btn:focus-visible,
+.dz-queue-clear-btn:focus-visible,
+.feature-card:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.dz-queue-add-btn {
+  background: color-mix(in srgb, var(--dz-color, #00E5C0) 12%, transparent);
+  border: 1px solid color-mix(in srgb, var(--dz-color, #00E5C0) 35%, transparent);
+  color: var(--dz-color, #00E5C0);
+}
+
+.dz-queue-add-btn:hover {
+  background: color-mix(in srgb, var(--dz-color, #00E5C0) 22%, transparent);
+  border-color: var(--dz-color, #00E5C0);
+}
+
+.dz-queue-clear-btn {
+  background: transparent;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+  color: var(--text-muted, #8FAAA6);
+}
+
+.dz-queue-clear-btn:hover {
+  border-color: #F87171;
+  color: #F87171;
+  background: rgba(248, 113, 113, 0.08);
+}
+
+/* ── Universal Scrollable Queue Strip inside Drop Zone ── */
+.dz-merge-thumb-strip,
+.dz-imgpdf-thumb-strip,
+.dz-imgcmp-thumb-strip,
+.dz-jpg-thumb-strip,
+.dz-png-thumb-strip,
+.dz-webp-thumb-strip,
+.dz-svg-thumb-strip {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: wrap !important;
+  align-items: flex-start !important;
+  justify-content: flex-start !important;
+  gap: 16px 12px !important;
+  width: 100% !important;
+  flex: 1 1 auto !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  max-height: min(46vh, 520px) !important;
+  padding: clamp(12px, 1.4vw, 20px) !important;
+  box-sizing: border-box !important;
+  will-change: transform !important;
+  -webkit-overflow-scrolling: touch !important;
+  overscroll-behavior: auto !important;
+}
+
+
+/* Scrollbars */
+.dz-merge-thumb-strip::-webkit-scrollbar,
+.dz-imgpdf-thumb-strip::-webkit-scrollbar,
+.dz-imgcmp-thumb-strip::-webkit-scrollbar,
+.dz-jpg-thumb-strip::-webkit-scrollbar,
+.dz-png-thumb-strip::-webkit-scrollbar,
+.dz-webp-thumb-strip::-webkit-scrollbar,
+.dz-svg-thumb-strip::-webkit-scrollbar {
+  width: 6px;
+}
+
+.dz-merge-thumb-strip::-webkit-scrollbar-track,
+.dz-imgpdf-thumb-strip::-webkit-scrollbar-track,
+.dz-imgcmp-thumb-strip::-webkit-scrollbar-track,
+.dz-jpg-thumb-strip::-webkit-scrollbar-track,
+.dz-png-thumb-strip::-webkit-scrollbar-track,
+.dz-webp-thumb-strip::-webkit-scrollbar-track,
+.dz-svg-thumb-strip::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 4px;
+}
+
+.dz-merge-thumb-strip::-webkit-scrollbar-thumb,
+.dz-imgpdf-thumb-strip::-webkit-scrollbar-thumb,
+.dz-imgcmp-thumb-strip::-webkit-scrollbar-thumb,
+.dz-jpg-thumb-strip::-webkit-scrollbar-thumb,
+.dz-png-thumb-strip::-webkit-scrollbar-thumb,
+.dz-webp-thumb-strip::-webkit-scrollbar-thumb,
+.dz-svg-thumb-strip::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--dz-color, var(--accent, #00E5C0)) 50%, var(--border, rgba(255, 255, 255, 0.2)));
+  border-radius: 4px;
+}
+
+.dz-merge-thumb-strip::-webkit-scrollbar-thumb:hover,
+.dz-imgpdf-thumb-strip::-webkit-scrollbar-thumb:hover,
+.dz-imgcmp-thumb-strip::-webkit-scrollbar-thumb:hover,
+.dz-jpg-thumb-strip::-webkit-scrollbar-thumb:hover,
+.dz-png-thumb-strip::-webkit-scrollbar-thumb:hover,
+.dz-webp-thumb-strip::-webkit-scrollbar-thumb:hover,
+.dz-svg-thumb-strip::-webkit-scrollbar-thumb:hover {
+  background: var(--dz-color, var(--accent, #00E5C0));
+}
+
+.dz-pdf-thumb-wrap {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+/* Container that holds the frame + the absolute-positioned × button */
+.dz-pdf-thumb-card {
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.dz-pdf-thumb-frame {
+  width: clamp(82px, 6.5vw, 112px);
+  height: clamp(106px, 8.4vw, 145px);
+  /* A4-ish aspect ratio */
+  border-radius: 6px;
+  overflow: hidden;
+  background: #fff;
+  display: block;
+}
+
+.dz-pdf-thumb-icon {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.dz-pdf-thumb-img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  object-position: top center;
+  border-radius: 2px;
+}
+
+.dz-pdf-thumb-name {
+  font-size: 11px;
+  color: var(--text-primary);
+  max-width: clamp(100px, 8.5vw, 145px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: center;
+}
+
+/* ── Remove (×) button — anchored to .dz-pdf-thumb-card ── */
+.dz-pdf-thumb-remove {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1.5px solid var(--thumb-color, #E8924A);
+  background: #0e1a26;
+  color: var(--thumb-color, #E8924A);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background 160ms ease, color 160ms ease, transform 160ms ease;
+  pointer-events: auto;
+  z-index: 10;
+  box-shadow: 0 0 0 2px #0e1a26;
+}
+
+.dz-pdf-thumb-remove:hover {
+  background: var(--thumb-color, #E8924A);
+  color: #fff;
+  transform: scale(1.15);
+}
+
+/* ─── BREADCRUMB BAR ─────────────────────────────────────── */
+
+#breadcrumb-bar {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  height: 28px;
+  padding: 0 2px;
+}
+
+.bc-segment {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.bc-label {
+  color: var(--text-muted);
+  font-weight: 400;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  transition: color 120ms ease;
+  white-space: nowrap;
+}
+
+.bc-label--active {
+  color: #7a9490;
+  font-weight: 500;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  padding-left: 8px;
+  border-left: 2px solid var(--accent);
+}
+
+.bc-sep {
+  display: inline-flex;
+  align-items: center;
+  margin: 0 5px;
+  color: rgba(143, 170, 166, 0.4);
+  font-size: 11px;
+  line-height: 1;
+  user-select: none;
+}
+
+/* ─── RIGHT COLUMN WRAPPER ───────────────────────────────── */
+
+.dash-right {
+  width: clamp(280px, 24vw, 400px);
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* ─── RECENT CONVERSIONS PANEL ───────────────────────────── */
+
+.recent-panel {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px;
+}
+
+.recent-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.recent-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.recent-view-all {
+  font-size: 12px;
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.recent-list {
+  list-style: none;
+}
+
+.recent-item {
+  display: flex;
+  align-items: center;
+  height: 48px;
+  gap: 10px;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  border-radius: 6px;
+  transition: background-color 150ms ease, transform 120ms ease;
+}
+
+.recent-item:last-child {
+  border-bottom: none;
+}
+
+.recent-item:hover {
+  background: rgba(0, 229, 192, 0.06);
+}
+
+.recent-item:hover .file-name {
+  color: var(--accent);
+}
+
+.recent-item:active {
+  transform: scale(0.99);
+}
+
+.recent-empty-compact {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 36px 16px;
+  gap: 10px;
+  color: var(--text-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.recent-empty-compact .recent-empty-icon {
+  color: var(--text-muted);
+  opacity: 0.6;
+}
+
+.file-type-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--icon-bg);
+  color: var(--icon-color);
+  font-size: var(--fs-badge);
+  font-weight: var(--fw-semibold);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  letter-spacing: 0.03em;
+}
+
+.file-type-icon--archive,
+.file-type-icon--doc {
+  padding: 0;
+  overflow: hidden;
+  width: 32px !important;
+  height: 40px !important;
+  border-radius: 4px !important;
+}
+
+.file-type-icon--archive .archive-family-file-svg {
+  width: 32px;
+  height: 40px;
+  flex: 0 0 auto;
+  display: block;
+}
+
+/* Scale the 90×116 doc thumb down to fit the 32×40 slot.
+   viewBox present → overriding width/height scales it correctly. */
+.file-type-icon--doc .sidebar-doc-thumb-svg,
+.file-type-icon--doc .win-doc-thumb-icon {
+  width: 32px !important;
+  height: 40px !important;
+  display: block;
+  flex: 0 0 auto;
+}
+
+.file-type-icon--doc.file-type-icon--img {
+  height: 32px !important;
+  background: #1e293b;
+}
+
+.file-type-icon--doc .win-img-placeholder {
+  width: 32px !important;
+  height: 32px !important;
+  display: block;
+  flex: 0 0 auto;
+}
+
+.file-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.file-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition: color 150ms ease;
+}
+
+.file-conv {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.file-meta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.file-time {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.check-icon {
+  color: var(--accent);
+  display: block;
+}
+
+/* ─── DOWNLOAD PANEL ─────────────────────────────────────── */
+
+/*
+ * .dl-panel is always present in the DOM.
+ * --dl-color / --dl-bg are injected by JS when a tool is active.
+ * States:
+ *   default         → idle placeholder
+ *   .dl-panel--active    → tool selected (ready to receive output)
+ *   .dl-panel--ready     → conversion done, download available
+ *   .dl-panel--saving    → save dialog in progress
+ */
+
+.dl-panel {
+  --dl-color: #00E5C0;
+  --dl-bg: rgba(0, 229, 192, 0.08);
+
+  display: none;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  transition: border-color 240ms ease;
+}
+
+.dl-panel--active {
+  display: block;
+}
+
+/* ── Themed top accent bar ── */
+.dl-panel::before {
+  content: '';
+  display: block;
+  height: 3px;
+  background: var(--dl-color);
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+
+.dl-panel--active::before,
+.dl-panel--ready::before {
+  opacity: 1;
+}
+
+/* ── Inner padding wrapper ── */
+.dl-panel-inner {
+  padding: 18px 20px 20px;
+}
+
+/* ── Idle placeholder ── */
+.dl-panel-idle {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 26px 20px;
+  min-height: 110px;
+}
+
+.dl-panel-idle-icon {
+  color: var(--text-muted);
+  opacity: 0.35;
+}
+
+.dl-panel-idle-text {
+  font-size: 12px;
+  color: var(--text-muted);
+  opacity: 0.5;
+  letter-spacing: 0.02em;
+}
+
+/* When active/ready hide the idle placeholder */
+.dl-panel--active .dl-panel-idle,
+.dl-panel--ready .dl-panel-idle {
+  display: none;
+}
+
+/* ── Header row (tool icon + tool name) ── */
+.dl-panel-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.dl-panel-tool-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--dl-bg);
+  color: var(--dl-color);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.dl-panel-tool-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dl-panel-status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dl-color);
+  flex-shrink: 0;
+  opacity: 0.5;
+}
+
+.dl-panel--ready .dl-panel-status-dot {
+  opacity: 1;
+  animation: dlDotPulse 1.8s ease infinite;
+}
+
+@keyframes dlDotPulse {
+
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--dl-color) 55%, transparent);
+  }
+
+  50% {
+    box-shadow: 0 0 0 5px transparent;
+  }
+}
+
+/* ── Waiting state (tool active, no file yet) ── */
+.dl-panel-waiting {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--dl-bg);
+  border: 1px dashed color-mix(in srgb, var(--dl-color) 35%, transparent);
+  border-radius: 8px;
+  font-size: 12px;
+  color: color-mix(in srgb, var(--dl-color) 70%, var(--text-muted));
+}
+
+.dl-panel-waiting svg {
+  flex-shrink: 0;
+  opacity: 0.7;
+}
+
+/* Hide waiting when file is ready */
+.dl-panel--ready .dl-panel-waiting {
+  display: none;
+}
+
+/* ── File info block (filename + size/ext) ── */
+.dl-file-block {
+  display: none;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  background: var(--dl-bg);
+  border: 1px solid color-mix(in srgb, var(--dl-color) 30%, transparent);
+  border-radius: 8px;
+  margin-bottom: 12px;
+}
+
+.dl-panel--ready .dl-file-block {
+  display: flex;
+}
+
+.dl-file-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dl-file-ext {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  color: var(--dl-color);
+  font-weight: 500;
+}
+
+/* ── Save button ── */
+.dl-save-btn {
+  display: none;
+  width: 100%;
+  padding: 9px 0;
+  background: var(--dl-color);
+  color: #0A1F1C;
+  border: none;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  font-family: inherit;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: opacity 150ms ease, transform 120ms ease, filter 150ms ease;
+  pointer-events: auto;
+}
+
+.dl-panel--ready .dl-save-btn {
+  display: block;
+}
+
+.dl-save-btn:hover {
+  opacity: 0.88;
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+}
+
+.dl-save-btn:active {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.dl-save-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+  transform: none;
+  filter: none;
+}
+
+/* ── Saved confirmation row ── */
+.dl-saved-row {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--dl-color);
+  font-weight: 500;
+  opacity: 0;
+  transition: opacity 300ms ease;
+}
+
+.dl-panel--saved .dl-saved-row {
+  display: flex;
+  opacity: 1;
+}
+
+/* ── Slide-in animation for the inner content ── */
+@keyframes dlPanelIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.dl-panel--active .dl-panel-inner,
+.dl-panel--ready .dl-panel-inner {
+  animation: dlPanelIn 280ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* ─── EXPLORE TOOLS ──────────────────────────────────────── */
+
+.explore-section {
+  margin-top: 12px;
+}
+
+.explore-swap-fade {
+  animation: exploreSwapFade 120ms var(--ease-out);
+}
+
+@keyframes exploreSwapFade {
+  from {
+    opacity: 0.75;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.explore-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.explore-icon {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.explore-title {
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--text-primary);
+}
+
+.tools-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(clamp(200px, 18vw, 270px), 1fr));
+  grid-auto-rows: 1fr;
+  gap: clamp(12px, 1.2vw, 20px);
+}
+
+.tool-card {
+  background: var(--bg-card);
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  padding: 16px;
+  min-height: 136px;
+  height: 100%;
+  box-sizing: border-box;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease, transform 120ms ease;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.tool-card:hover {
+  border-color: rgba(0, 229, 192, 0.6);
+  background: #162F2B;
+  transform: translateY(-1px);
+}
+
+.tool-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tool-icon-box {
+  line-height: 0;
+}
+
+.tool-icon-box svg {
+  width: 26px;
+  height: 26px;
+}
+
+.tool-arrow {
+  font-size: 18px;
+  color: var(--text-muted);
+  line-height: 1;
+}
+
+.tool-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text-primary);
+  margin-top: 12px;
+}
+
+.tool-formats {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 4px;
+}
+
+.tool-count {
+  font-size: 12px;
+  color: var(--accent);
+  margin-top: 8px;
+  font-weight: 500;
+}
+
+/* ─── FEATURES STRIP ─────────────────────────────────────── */
+
+.features-strip {
+  margin-top: clamp(12px, 1.4vh, 18px);
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: clamp(10px, 1.1vh, 14px) clamp(14px, 1.5vw, 22px);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(clamp(150px, 14vw, 220px), 1fr));
+  gap: clamp(10px, 1.2vw, 20px);
+}
+
+.feature-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.feature-icon {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.feature-label {
+  font-size: clamp(12px, 0.95vw, 13px);
+  font-weight: 500;
+  color: var(--text-primary);
+  line-height: 1.3;
+}
+
+.feature-desc {
+  font-size: clamp(10.5px, 0.8vw, 11.5px);
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+/* ─── BACKGROUND JOB PROGRESS BAR (FLOATING BOTTOM-RIGHT) ──── */
+
+.bg-job-bar {
+  --bg-job-color: #00E5C0;
+  --bg-job-bg: rgba(0, 229, 192, 0.12);
+
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 9998;
+  min-width: 0;
+  max-width: calc(100vw - 32px);
+  width: clamp(380px, 30vw, 480px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  pointer-events: auto;
+  max-height: calc(100vh - 120px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 4px;
+  scrollbar-width: none;
+  touch-action: none;
+  transition: bottom var(--duration-normal) var(--ease-out), opacity var(--duration-fast) ease-out;
+}
+
+.bg-job-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.bg-job-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 13px 16px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-shadow: none;
+  animation: bgJobCardFadeIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  transition: border-color var(--duration-fast) ease-out, transform var(--duration-micro) ease-out;
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.bg-job-card:active {
+  cursor: grabbing;
+}
+
+.bg-job-card:hover {
+  border-color: var(--border-hover);
+  box-shadow: none;
+}
+
+/* While dragging */
+.bg-job-bar.panel-dragging {
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grabbing !important;
+  opacity: 0.96;
+}
+
+.bg-job-bar.panel-dragging .bg-job-card {
+  cursor: grabbing !important;
+  box-shadow: none;
+  transform: scale(1.01);
+}
+
+@keyframes bgJobCardFadeIn {
+  from { opacity: 0; transform: translateY(14px) scale(0.98); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.bg-job-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+}
+
+.bg-job-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 160px;
+  flex: 1 1 160px;
+  overflow: hidden;
+}
+
+.bg-job-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+  background: var(--bg-job-bg);
+  color: var(--bg-job-color);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+
+.bg-job-icon svg {
+  width: 18px;
+  height: 18px;
+  max-width: 18px;
+  max-height: 18px;
+  display: block;
+  flex-shrink: 0;
+  color: currentColor;
+}
+
+.bg-job-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary, #ffffff);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bg-job-badge-container {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.bg-job-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 12px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.bg-job-badge--running {
+  background: color-mix(in srgb, var(--bg-job-color) 15%, transparent);
+  color: var(--bg-job-color);
+  border: 1px solid color-mix(in srgb, var(--bg-job-color) 32%, transparent);
+}
+
+.bg-job-badge--done {
+  background: rgba(52, 211, 153, 0.16);
+  color: #34D399;
+  border: 1px solid rgba(52, 211, 153, 0.35);
+}
+
+.bg-job-badge--error {
+  background: rgba(248, 113, 113, 0.16);
+  color: #F87171;
+  border: 1px solid rgba(248, 113, 113, 0.35);
+}
+
+.bg-job-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-right: 5px;
+  animation: bgJobDotPulse 1.4s ease-in-out infinite;
+}
+
+@keyframes bgJobDotPulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.7);
+  }
+}
+
+.bg-job-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.bg-job-pct {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--bg-job-color);
+  min-width: 36px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.bg-job-action-container {
+  display: inline-flex;
+  align-items: center;
+}
+
+.bg-job-btn {
+  padding: 4px 12px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+  line-height: 1.4;
+  white-space: nowrap;
+  transition: transform 140ms ease, filter 140ms ease, box-shadow 140ms ease;
+}
+
+.bg-job-btn--view {
+  background: var(--bg-job-bg);
+  color: var(--bg-job-color);
+  border: 1px solid color-mix(in srgb, var(--bg-job-color) 35%, transparent);
+}
+
+.bg-job-btn--view:hover {
+  filter: brightness(1.2);
+  transform: translateY(-1px);
+}
+
+.bg-job-btn--save {
+  background: var(--bg-job-color);
+  color: #08110e;
+  font-weight: 600;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+.bg-job-btn--save:hover {
+  filter: brightness(1.15);
+  transform: translateY(-1px);
+}
+
+.bg-job-btn--dismiss {
+  background: rgba(255, 255, 255, 0.08);
+  color: #94a3b8;
+}
+
+.bg-job-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.bg-job-file {
+  font-size: 11px;
+  color: var(--text-secondary, #cbd5e1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.3;
+}
+
+.bg-job-track {
+  width: 100%;
+  height: 5px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.bg-job-fill {
+  height: 100%;
+  border-radius: 8px;
+  transition: width 240ms cubic-bezier(0.4, 0, 0.2, 1);
+  box-shadow: none;
+}
+
+/* ✕ Close button */
+.bg-job-close-x {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: transparent;
+  color: #64748b;
+  border: none;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 120ms ease, color 120ms ease, transform 120ms ease;
+}
+
+.bg-job-close-x:hover {
+  background: rgba(248, 113, 113, 0.15);
+  color: #F87171;
+  transform: scale(1.08);
+}
+
+.bg-job-close-x:active {
+  transform: scale(0.92);
+}
+/* Drag grip dots affordance */
+.bg-job-drag-grip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 22px;
+  color: #64748b;
+  opacity: 0.35;
+  transition: opacity 0.15s ease, color 0.15s ease;
+  cursor: grab;
+  flex-shrink: 0;
+  user-select: none;
+}
+
+.bg-job-card:hover .bg-job-drag-grip {
+  opacity: 0.8;
+  color: var(--text-secondary, #cbd5e1);
+}
+
+.bg-job-bar.panel-dragging .bg-job-drag-grip {
+  opacity: 1;
+  color: var(--bg-job-color);
+  cursor: grabbing;
+}
+
+.bg-job-card button,
+.bg-job-btn,
+.bg-job-close-x {
+  cursor: pointer;
+}
+

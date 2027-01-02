@@ -25,7 +25,7 @@ def compute_sha256(file_path):
 
 def copy_frontend_assets(package_dir):
     """Copy frontend mobile assets to package directory"""
-    frontend_src = Path(__file__).parent.parent.parent / "frontend" / "mobile"
+    frontend_src = Path(__file__).parent.parent.parent / "renderer" / "mobile"
     frontend_dst = package_dir / "frontend" / "mobile"
     frontend_dst.mkdir(parents=True, exist_ok=True)
     

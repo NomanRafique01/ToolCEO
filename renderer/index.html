@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ToolCEO</title>
+
+  <style>
+    html,
+    body {
+      background: #081918;
+    }
+  </style>
+
+  <!--
+    Stylesheet load order is intentional:
+      1. base       – CSS custom properties + global reset
+      2. layout     – fixed structural shells (sidebar, topbar, main)
+      3. sidebar    – logo, nav items, status card
+      4. dashboard  – dashboard panel components
+      5. documents  – documents conversion panel
+      6. audio      – audio conversion panel
+      7. cards      – universal master card design system
+  -->
+  <link rel="stylesheet" href="styles/base.css" />
+  <link rel="stylesheet" href="styles/layout.css" />
+  <link rel="stylesheet" href="styles/sidebar.css" />
+  <link rel="stylesheet" href="styles/dashboard.css" />
+  <link rel="stylesheet" href="styles/documents.css" />
+  <link rel="stylesheet" href="styles/audio.css" />
+  <link rel="stylesheet" href="styles/cards.css" />
+  <link rel="stylesheet" href="styles/mobile_transfer.css" />
+  <!-- Tool-specific stylesheets -->
+  <link rel="stylesheet" href="tools/documents/pdf_tools/splitter/splitter.css" />
+  <link rel="stylesheet" href="tools/shared/pdfPagePreview.css" />
+  <link rel="stylesheet" href="tools/shared/ScrollToStartButton.css" />
+  <link rel="stylesheet" href="tools/documents/pdf_tools/merger/merger.css" />
+  <link rel="stylesheet" href="tools/archives/archive_create.css" />
+  <link rel="stylesheet" href="tools/archives/archive_extract.css" />
+  <link rel="stylesheet" href="tools/archives/archive_inspector.css" />
+  <link rel="stylesheet" href="tools/archives/archive_splitter.css" />
+  <link rel="stylesheet" href="tools/archives/archive_merger.css" />
+  <link rel="stylesheet" href="tools/archives/archive_protect.css" />
+  <link rel="stylesheet" href="tools/archives/archive_duplicate.css" />
+  <link rel="stylesheet" href="tools/documents/pdf_tools/compressor/compressor.css" />
+  <link rel="stylesheet" href="tools/documents/pdf_tools/encrypt/encrypt.css" />
+  <link rel="stylesheet" href="tools/documents/pdf_tools/rotate/rotate.css" />
+  <link rel="stylesheet" href="tools/documents/pdf_tools/editor/editor.css" />
+  <link rel="stylesheet" href="tools/documents/pdf_tools/water_mark/water_mark.css" />
+  <link rel="stylesheet" href="tools/documents/pdf_tools/extractor/extractor.css" />
+  <link rel="stylesheet" href="tools/documents/pdf_tools/add_pages/add_pages.css" />
+  <link rel="stylesheet" href="tools/documents/pdf_convertor/pdf_word/pdf_word.css" />
+  <link rel="stylesheet" href="tools/documents/pdf_convertor/pdf_excel/pdf_excel.css" />
+  <link rel="stylesheet" href="tools/documents/pdf_convertor/pdf_html/pdf_html.css" />
+  <link rel="stylesheet" href="tools/documents/pdf_convertor/pdf_txt/pdf_txt.css" />
+  <link rel="stylesheet" href="tools/documents/pdf_convertor/pdf_ppt/pdf_ppt.css" />
+  <link rel="stylesheet" href="tools/documents/pdf_convertor/pdf_images/pdf_images.css" />
+  <link rel="stylesheet" href="tools/documents/pdf_convertor/images_pdf/images_pdf.css" />
+  <!-- eBook conversion tools — single shared stylesheet for all 37 tools -->
+  <link rel="stylesheet" href="tools/ebooks/shared/ebook_base.css" />
+  <!-- DOCX conversion tools — shared thumbnail + panel styles -->
+  <link rel="stylesheet" href="tools/documents/docx_convertor/docx_convertor.css" />
+  <!-- PPTX conversion tools — shared thumbnail + panel styles -->
+  <link rel="stylesheet" href="tools/documents/pptx_convertor/pptx_convertor.css" />
+  <!-- XLSX conversion tools — shared thumbnail + panel styles -->
+  <link rel="stylesheet" href="tools/documents/xlsx_convertor/xlsx_convertor.css" />
+  <!-- TXT conversion tools — shared thumbnail + panel styles -->
+  <link rel="stylesheet" href="tools/documents/txt_convertor/txt_convertor.css" />
+  <!-- ODT conversion tools — shared thumbnail + panel styles -->
+  <link rel="stylesheet" href="tools/documents/odt_convertor/odt_convertor.css" />
+  <!-- CSV conversion tools — shared thumbnail + panel styles -->
+  <link rel="stylesheet" href="tools/documents/csv_convertor/csv_convertor.css" />
+  <!-- Archive Convert tools — shared thumbnail + panel styles -->
+  <link rel="stylesheet" href="tools/archives/archive_convert.css" />
+  <!-- Images category — HD preview drop zone -->
+  <link rel="stylesheet" href="tools/images/image_preview.css" />
+  <!-- Image Compressor — panel, slider, stats bar -->
+  <link rel="stylesheet" href="tools/images/image_compressor/image_compressor.css" />
+  <!-- JPG Convertor — multi-image queue strip + panel -->
+  <link rel="stylesheet" href="tools/images/jpg_convertor/jpg_convertor.css" />
+  <!-- Audio Trimmer — CapCut-style waveform timeline & trim controls -->
+  <link rel="stylesheet" href="tools/audio/audio_trimmer.css" />
+  <!-- Audio Compressor — audio thumbnail and compressor-panel refinements -->
+  <link rel="stylesheet" href="tools/audio/audio_compressor.css" />
+  <!-- Audio Recorder — studio & background floating recorder -->
+  <link rel="stylesheet" href="tools/audio/audio_recorder.css" />
+  <!-- Beat Lab — DJ rotary knob rack & effects studio -->
+  <link rel="stylesheet" href="tools/audio/beat_lab.css" />
+  <!-- Modules page -->
+  <link rel="stylesheet" href="styles/modules.css" />
+  <link rel="stylesheet" href="styles/features.css" />
+  <link rel="stylesheet" href="styles/updates.css" />
+  <!-- Module download panel -->
+  <link rel="stylesheet" href="styles/module-download.css" />
+  <!-- Notification banner -->
+  <link rel="stylesheet" href="styles/notification-banner.css" />
+
+  <link rel="stylesheet" href="styles/exit-confirm.css" />
+  <!-- Recent conversions history page -->
+  <link rel="stylesheet" href="styles/recent.css" />
+  <!-- All Tools master directory -->
+  <link rel="stylesheet" href="styles/all-tools.css" />
+  <!-- About page -->
+  <link rel="stylesheet" href="styles/about.css" />
+  <!-- Header search bar & command launcher -->
+  <link rel="stylesheet" href="styles/header-search.css" />
+  <!-- Slice Cutter — custom crop tool panel -->
+  <link rel="stylesheet" href="tools/custom/slice_cutter/slice_cutter.css" />
+</head>
+<body>
+
+  <!-- ════════════════════════════════════════════════════════
+       SIDEBAR
+       ════════════════════════════════════════════════════════ -->
+  <aside id="sidebar">
+
+    <!-- Navigation -->
+    <nav class="sidebar-nav">
+
+      <!-- CONVERT section -->
+      <div class="nav-section">
+        <span class="nav-section-label">Convert</span>
+        <ul class="nav-list">
+
+          <li class="nav-item active" data-label="Dashboard">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="#00E5C0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <rect x="3" y="3" width="7" height="9" rx="1.5" fill="#00E5C0" fill-opacity="0.16"/>
+              <rect x="14" y="3" width="7" height="5" rx="1.5"/>
+              <rect x="14" y="12" width="7" height="9" rx="1.5" fill="#00E5C0" fill-opacity="0.16"/>
+              <rect x="3" y="16" width="7" height="5" rx="1.5"/>
+            </svg>
+            <span>Dashboard</span>
+          </li>
+
+          <li class="nav-item" data-label="Documents">
+            <svg class="nav-icon" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M3 4h8a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z" stroke="#FF6B6B" stroke-width="1.3"/>
+              <path d="M5 2h6a1 1 0 0 1 1 1v1" stroke="#FF6B6B" stroke-width="1.3" stroke-linecap="round"/>
+              <line x1="4" y1="8"  x2="10" y2="8"  stroke="#FF6B6B" stroke-width="1.1" stroke-linecap="round"/>
+              <line x1="4" y1="10" x2="8"  y2="10" stroke="#FF6B6B" stroke-width="1.1" stroke-linecap="round"/>
+            </svg>
+            <span>Documents</span>
+          </li>
+
+          <li class="nav-item" data-label="Images">
+            <svg class="nav-icon" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="1" y="2" width="14" height="12" rx="2" stroke="#A78BFA" stroke-width="1.3"/>
+              <circle cx="5.5" cy="6" r="1.5" stroke="#A78BFA" stroke-width="1.1"/>
+              <path d="M1 12l4-4 3 3 2-2 5 4" stroke="#A78BFA" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>Images</span>
+          </li>
+
+          <li class="nav-item" data-label="Audio">
+            <svg class="nav-icon" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <line x1="8"  y1="2"  x2="8"  y2="14" stroke="#FB923C" stroke-width="1.4" stroke-linecap="round"/>
+              <line x1="5"  y1="4"  x2="5"  y2="12" stroke="#FB923C" stroke-width="1.4" stroke-linecap="round"/>
+              <line x1="11" y1="4"  x2="11" y2="12" stroke="#FB923C" stroke-width="1.4" stroke-linecap="round"/>
+              <line x1="2"  y1="6"  x2="2"  y2="10" stroke="#FB923C" stroke-width="1.4" stroke-linecap="round"/>
+              <line x1="14" y1="6"  x2="14" y2="10" stroke="#FB923C" stroke-width="1.4" stroke-linecap="round"/>
+            </svg>
+            <span>Audio</span>
+          </li>
+
+          <li class="nav-item" data-label="Video">
+            <svg class="nav-icon" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect x="1" y="3" width="10" height="10" rx="1.5" stroke="#38BDF8" stroke-width="1.3"/>
+              <path d="M11 6.5l4-2v7l-4-2V6.5Z" stroke="#38BDF8" stroke-width="1.3" stroke-linejoin="round"/>
+              <line x1="1" y1="6" x2="11" y2="6" stroke="#38BDF8" stroke-width="1.1"/>
+              <line x1="4" y1="3" x2="4"  y2="6" stroke="#38BDF8" stroke-width="1.1"/>
+              <line x1="7" y1="3" x2="7"  y2="6" stroke="#38BDF8" stroke-width="1.1"/>
+            </svg>
+            <span>Video</span>
+          </li>
+
+          <li class="nav-item" data-label="Ebooks">
+            <svg class="nav-icon" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M8 13s-4-2-7-2V3c3 0 7 2 7 2s4-2 7-2v8c-3 0-7 2-7 2Z" stroke="#FBBF24" stroke-width="1.3" stroke-linejoin="round"/>
+              <line x1="8" y1="5" x2="8" y2="13" stroke="#FBBF24" stroke-width="1.1" stroke-linecap="round"/>
+            </svg>
+            <span>Ebooks</span>
+          </li>
+
+          <li class="nav-item" data-label="Archives">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="#84CC16" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <rect x="2.5" y="4" width="19" height="4.5" rx="1.4" fill="#84CC16" fill-opacity="0.14"/>
+              <path d="M4.5 8.5v9.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8.5"/>
+              <path d="M9.5 13h5"/>
+            </svg>
+            <span>Archives</span>
+          </li>
+
+          <li class="nav-item" data-label="Data">
+            <svg class="nav-icon" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <ellipse cx="8" cy="4" rx="5" ry="2" stroke="#F472B6" stroke-width="1.3"/>
+              <path d="M3 4v4c0 1.1 2.24 2 5 2s5-.9 5-2V4" stroke="#F472B6" stroke-width="1.3"/>
+              <path d="M3 8v4c0 1.1 2.24 2 5 2s5-.9 5-2V8" stroke="#F472B6" stroke-width="1.3"/>
+            </svg>
+            <span>Data</span>
+          </li>
+
+          <li class="nav-item" data-label="Custom Tools">
+            <svg class="nav-icon" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <line x1="2" y1="4" x2="14" y2="4" stroke="#C49A6C" stroke-width="1.3" stroke-linecap="round"/>
+              <circle cx="5" cy="4" r="1.5" fill="#0d1b18" stroke="#C49A6C" stroke-width="1.2"/>
+              <line x1="2" y1="8" x2="14" y2="8" stroke="#C49A6C" stroke-width="1.3" stroke-linecap="round"/>
+              <circle cx="11" cy="8" r="1.5" fill="#0d1b18" stroke="#C49A6C" stroke-width="1.2"/>
+              <line x1="2" y1="12" x2="14" y2="12" stroke="#C49A6C" stroke-width="1.3" stroke-linecap="round"/>
+              <circle cx="7" cy="12" r="1.5" fill="#0d1b18" stroke="#C49A6C" stroke-width="1.2"/>
+            </svg>
+            <span>Custom Tools</span>
+          </li>
+
+          <li class="nav-item" data-label="All Tools">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="#00E5C0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+              <path d="M9 6V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V6"/>
+              <rect x="3" y="6" width="18" height="14" rx="2.5" fill="#00E5C0" fill-opacity="0.14"/>
+              <path d="M3 11.5h18"/>
+              <path d="M9.5 11.5v2a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-2"/>
+            </svg>
+            <span>All Tools</span>
+          </li>
+
+        </ul>
+      </div>
+
+      <!-- OTHER section -->
+      <div class="nav-section">
+        <span class="nav-section-label">Other</span>
+        <ul class="nav-list">
+
+          <li class="nav-item" data-label="Recent">
+            <svg class="nav-icon" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <circle cx="8" cy="8" r="6" stroke="#F472B6" stroke-width="1.3"/>
+              <line x1="8" y1="5" x2="8"  y2="8"  stroke="#F472B6" stroke-width="1.3" stroke-linecap="round"/>
+              <line x1="8" y1="8" x2="11" y2="10" stroke="#F472B6" stroke-width="1.3" stroke-linecap="round"/>
+            </svg>
+            <span>Recent</span>
+          </li>
+
+          <li class="nav-item" data-label="Favorites">
+            <svg class="nav-icon" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M8 2l1.6 3.6 3.9.4-2.9 2.7.8 3.9L8 10.8l-3.4 1.8.8-3.9L2.5 6l3.9-.4L8 2Z" stroke="#F59E0B" stroke-width="1.2" stroke-linejoin="round"/>
+            </svg>
+            <span>Favorites</span>
+          </li>
+
+        </ul>
+      </div>
+
+      <!-- SYSTEM section -->
+      <div class="nav-section">
+        <span class="nav-section-label">System</span>
+        <ul class="nav-list">
+
+          <li class="nav-item" data-label="Modules">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="#00E5C0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
+            <span>Modules</span>
+          </li>
+
+          <li class="nav-item" data-label="Features">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="#38BDF8" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M11 3.5 13.1 9.1 18.7 11.2 13.1 13.3 11 18.9 8.9 13.3 3.3 11.2 8.9 9.1 11 3.5Z"/>
+              <path d="M19 3.5v3M17.5 5h3M18.5 17v2.5M17.25 18.25h2.5"/>
+            </svg>
+            <span>Features</span>
+          </li>
+
+          <li class="nav-item" data-label="Updates">
+            <svg class="nav-icon" viewBox="0 0 24 24" fill="none" stroke="#C49A6C" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" xmlns="http://www.w3.org/2000/svg">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+              <polyline points="21 3 21 9 15 9"/>
+              <path d="M12 16V9M9.5 11.5 12 9l2.5 2.5"/>
+            </svg>
+            <span>Updates</span>
+            <span id="sidebar-update-dot" class="nav-update-dot" hidden aria-label="Update available"></span>
+          </li>
+
+          <li class="nav-item" data-label="About">
+            <svg class="nav-icon" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <circle cx="8" cy="8" r="6.5" stroke="#FB7185" stroke-width="1.3"/>
+              <line x1="8" y1="7" x2="8" y2="11" stroke="#FB7185" stroke-width="1.4" stroke-linecap="round"/>
+              <circle cx="8" cy="5" r="0.8" fill="#FB7185"/>
+            </svg>
+            <span>About</span>
+          </li>
+
+        </ul>
+      </div>
+    </nav>
+
+    <!-- Offline status card -->
+    <div class="sidebar-status">
+      <svg class="status-icon" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M8 1.5L2 4v4.5C2 12 5 14.5 8 15.5c3-1 6-3.5 6-7V4L8 1.5Z" stroke="#00E5C0" stroke-width="1.3" stroke-linejoin="round"/>
+        <path d="M5.5 8l2 2 3-3" stroke="#00E5C0" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div class="status-body">
+        <span class="status-title">System Offline</span>
+        <span class="status-subtitle">All conversions are done locally on your device.</span>
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- ════════════════════════════════════════════════════════
+       TOP BAR
+       ════════════════════════════════════════════════════════ -->
+  <header id="topbar">
+    <!-- Logo — left portion aligned with sidebar width -->
+    <div class="topbar-logo">
+      <div class="logo-icon-wrap">
+        <img src="assets/icon.png" class="logo-icon" alt="ToolCEO" />
+      </div>
+      <span class="logo-name">ToolCEO</span>
+    </div>
+
+    <!-- Header Draggable Spacer -->
+    <div class="topbar-spacer"></div>
+
+    <!-- Header Search Bar Area (aligned above Recent Conversions panel) -->
+    <div class="topbar-search-area">
+      <div class="header-search-wrap" id="header-search-wrap">
+        <div class="header-search-box">
+          <svg class="header-search-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"/>
+            <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <input
+            type="text"
+            id="header-search-input"
+            class="header-search-input"
+            placeholder="Search tools, conversions, formats..."
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button type="button" id="header-search-clear" class="header-search-clear" title="Clear search" aria-label="Clear search" style="display: none;">
+            <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+
+        <!-- Search Dropdown Results / Quick Suggestions Panel -->
+        <div class="header-search-dropdown" id="header-search-dropdown" style="display: none;">
+          <!-- Dropdown Header: Quick Filter Chips -->
+          <div class="header-search-filters">
+            <span class="header-search-filters-label">Filter:</span>
+            <button type="button" class="header-search-chip active" data-filter="all">All</button>
+            <button type="button" class="header-search-chip" data-filter="document">Documents</button>
+            <button type="button" class="header-search-chip" data-filter="image">Images</button>
+            <button type="button" class="header-search-chip" data-filter="audio">Audio</button>
+            <button type="button" class="header-search-chip" data-filter="ebook">eBooks</button>
+            <button type="button" class="header-search-chip" data-filter="archive">Archives</button>
+          </div>
+
+          <!-- Dropdown Results / Suggestions List -->
+          <div class="header-search-results" id="header-search-results">
+            <!-- Results rendered dynamically via JS -->
+          </div>
+
+          <!-- Dropdown Footer Hints -->
+          <div class="header-search-footer">
+            <span class="header-search-hint"><span>↵</span> Select</span>
+            <span class="header-search-hint"><span>↑↓</span> Navigate</span>
+            <span class="header-search-hint"><span>ESC</span> Dismiss</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ════════════════════════════════════════════════════════
+       MAIN CONTENT
+       ════════════════════════════════════════════════════════ -->
+  <main id="main-content">
+    <div id="dashboard-panel">
+
+      <!-- ── TWO-COLUMN ROW ─────────────────────────────── -->
+      <div class="dash-columns">
+
+        <!-- LEFT COLUMN -->
+        <div class="dash-left">
+
+          <!-- Hero Drop Zone Card -->
+          <div class="hero-card">
+            <div class="hero-card-header">
+              <div>
+                <div class="hero-title">Your workspace is ready</div>
+                <div class="hero-subtitle">High-performance offline conversion engine. Fully private, zero cloud dependency.</div>
+              </div>
+              <span class="hero-hint" style="display:none;"></span>
+            </div>
+
+            <div class="drop-zone" id="drop-zone">
+              <input type="file" id="file-input" multiple accept="*/*" />
+              <svg class="drop-icon" viewBox="0 0 48 48" width="48" height="48" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <rect x="8" y="4" width="26" height="34" rx="3" stroke="#00C4A7" stroke-width="1.5"/>
+                <path d="M34 4l6 6H34V4Z" stroke="#00C4A7" stroke-width="1.5" stroke-linejoin="round"/>
+                <line x1="24" y1="46" x2="24" y2="34" stroke="#00C4A7" stroke-width="1.5" stroke-linecap="round"/>
+                <line x1="18" y1="40" x2="24" y2="34" stroke="#00C4A7" stroke-width="1.5" stroke-linecap="round"/>
+                <line x1="30" y1="40" x2="24" y2="34" stroke="#00C4A7" stroke-width="1.5" stroke-linecap="round"/>
+              </svg>
+              <span class="drop-main-text">Select or drop a file to begin</span>
+              <span class="drop-browse">or click to browse</span>
+              <span class="drop-private">Your files never leave your device.</span>
+              <div class="dz-actions-wrap">
+                <button type="button" class="dz-paste-btn" id="dz-paste-btn" title="Paste file from clipboard">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
+                    <rect x="8" y="2" width="8" height="4" rx="1" ry="1"/>
+                  </svg>
+                  <span>Paste File</span>
+                </button>
+                <button type="button" class="dz-phone-btn" id="dz-phone-btn" title="Send files from phone via QR code" hidden>
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="5" y="2" width="14" height="20" rx="2" ry="2"/>
+                    <line x1="12" y1="18" x2="12.01" y2="18"/>
+                  </svg>
+                  <span>From Phone</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Quick Convert -->
+          <nav id="breadcrumb-bar" aria-label="Breadcrumb"></nav>
+
+        </div><!-- /dash-left -->
+
+        <!-- RIGHT COLUMN — Recent Conversions + Download Panel -->
+        <div class="dash-right">
+
+          <div class="recent-panel">
+            <div class="recent-header">
+              <span class="recent-title">Recent Conversions</span>
+              <span class="recent-view-all">View All</span>
+            </div>
+            <ul class="recent-list" id="dashboard-recent-list"></ul>
+            <div class="recent-empty-compact" id="dashboard-recent-empty" style="display: none;">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" class="recent-empty-icon">
+                <circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/>
+                <path d="M12 7v5l3 3" stroke-linecap="round"/>
+              </svg>
+              <span>No recent conversions yet</span>
+            </div>
+          </div><!-- /recent-panel -->
+
+          <!-- ── DOWNLOAD PANEL — hidden by CSS; shown via JS when a conversion completes ── -->
+          <div id="download-panel" class="dl-panel">
+            <!-- idle placeholder (shown when no conversion is ready) -->
+            <div class="dl-panel-idle">
+              <svg class="dl-panel-idle-icon" width="28" height="28" viewBox="0 0 24 24" fill="none"
+                   xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                <path d="M12 3v13M7 11l5 5 5-5" stroke="currentColor" stroke-width="1.6"
+                      stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M5 20h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+              </svg>
+              <span class="dl-panel-idle-text">Output will appear here</span>
+            </div>
+          </div><!-- /download-panel -->
+
+        </div><!-- /dash-right -->
+
+      </div><!-- /dash-columns -->
+
+      <!-- ── EXPLORE TOOLS ──────────────────────────────── -->
+      <div class="explore-section" id="explore-section">
+        <div class="explore-header">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" class="explore-icon">
+            <path d="M8 1l1.8 4.1L14 6l-3 2.9.7 4.1L8 11l-3.7 2 .7-4.1L2 6l4.2-.9L8 1Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+          </svg>
+          <span class="explore-title">Explore Tools</span>
+        </div>
+
+        <div class="tools-grid">
+
+          <!-- Documents — red #FF6B6B, matches sidebar -->
+          <div class="tool-card" data-nav="Documents" style="--fmt-color:#FF6B6B; --fmt-bg:rgba(255,107,107,0.15)">
+            <div class="tool-card-top">
+              <div class="tool-icon-box">
+                <svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+                  <path d="M3 4h8a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z" stroke="currentColor" stroke-width="1.3"/>
+                  <path d="M5 2h6a1 1 0 0 1 1 1v1" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                  <line x1="4" y1="8"  x2="10" y2="8"  stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+                  <line x1="4" y1="10" x2="8"  y2="10" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+                </svg>
+              </div>
+              <span class="tool-arrow">›</span>
+            </div>
+            <div class="tool-name">Documents</div>
+            <div class="tool-formats">PDF, DOCX, XLSX, PPTX & more</div>
+            <div class="tool-count">55 tools</div>
+          </div>
+
+          <!-- Images — violet #A78BFA, matches sidebar -->
+          <div class="tool-card" data-nav="Images" style="--fmt-color:#A78BFA; --fmt-bg:rgba(167,139,250,0.15)">
+            <div class="tool-card-top">
+              <div class="tool-icon-box">
+                <svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+                  <rect x="1" y="2" width="14" height="12" rx="2" stroke="currentColor" stroke-width="1.3"/>
+                  <circle cx="5.5" cy="6" r="1.5" stroke="currentColor" stroke-width="1.1"/>
+                  <path d="M1 12l4-4 3 3 2-2 5 4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+              </div>
+              <span class="tool-arrow">›</span>
+            </div>
+            <div class="tool-name">Images</div>
+            <div class="tool-formats">JPG, PNG, WEBP, SVG & more</div>
+            <div class="tool-count">27 tools</div>
+          </div>
+
+          <!-- Audio — orange #FB923C, matches sidebar -->
+          <div class="tool-card" data-nav="Audio" style="--fmt-color:#FB923C; --fmt-bg:rgba(251,146,60,0.15)">
+            <div class="tool-card-top">
+              <div class="tool-icon-box">
+                <svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+                  <line x1="8"  y1="2"  x2="8"  y2="14" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+                  <line x1="5"  y1="4"  x2="5"  y2="12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+                  <line x1="11" y1="4"  x2="11" y2="12" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+                  <line x1="2"  y1="6"  x2="2"  y2="10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+                  <line x1="14" y1="6"  x2="14" y2="10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+                </svg>
+              </div>
+              <span class="tool-arrow">›</span>
+            </div>
+            <div class="tool-name">Audio</div>
+            <div class="tool-formats">MP3, WAV, FLAC, AAC & more</div>
+            <div class="tool-count">59 tools</div>
+          </div>
+
+          <!-- Video — sky #38BDF8, matches sidebar -->
+          <div class="tool-card" data-nav="Video" style="--fmt-color:#38BDF8; --fmt-bg:rgba(56,189,248,0.15)">
+            <div class="tool-card-top">
+              <div class="tool-icon-box">
+                <svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+                  <rect x="1" y="3" width="10" height="10" rx="1.5" stroke="currentColor" stroke-width="1.3"/>
+                  <path d="M11 6.5l4-2v7l-4-2V6.5Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+                  <line x1="1" y1="6" x2="11" y2="6" stroke="currentColor" stroke-width="1.1"/>
+                  <line x1="4" y1="3" x2="4"  y2="6" stroke="currentColor" stroke-width="1.1"/>
+                  <line x1="7" y1="3" x2="7"  y2="6" stroke="currentColor" stroke-width="1.1"/>
+                </svg>
+              </div>
+              <span class="tool-arrow">›</span>
+            </div>
+            <div class="tool-name">Video</div>
+            <div class="tool-formats">MP4, MKV, AVI, MOV & more</div>
+            <div class="tool-count">Coming Soon</div>
+          </div>
+
+          <!-- Ebooks — amber #FBBF24, matches sidebar -->
+          <div class="tool-card" data-nav="Ebooks" style="--fmt-color:#FBBF24; --fmt-bg:rgba(251,191,36,0.15)">
+            <div class="tool-card-top">
+              <div class="tool-icon-box">
+                <svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+                  <path d="M8 13s-4-2-7-2V3c3 0 7 2 7 2s4-2 7-2v8c-3 0-7 2-7 2Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/>
+                  <line x1="8" y1="5" x2="8" y2="13" stroke="currentColor" stroke-width="1.1" stroke-linecap="round"/>
+                </svg>
+              </div>
+              <span class="tool-arrow">›</span>
+            </div>
+            <div class="tool-name">Ebooks</div>
+            <div class="tool-formats">EPUB, MOBI, AZW3, PDF & more</div>
+            <div class="tool-count">42 tools</div>
+          </div>
+
+          <!-- Archives — lime #84CC16, matches sidebar -->
+          <div class="tool-card" data-nav="Archives" style="--fmt-color:#84CC16; --fmt-bg:rgba(132,204,22,0.15)">
+            <div class="tool-card-top">
+              <div class="tool-icon-box">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="2.5" y="4" width="19" height="4.5" rx="1.4" fill="currentColor" fill-opacity="0.14"/>
+                  <path d="M4.5 8.5v9.5a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8.5"/>
+                  <path d="M9.5 13h5"/>
+                </svg>
+              </div>
+              <span class="tool-arrow">›</span>
+            </div>
+            <div class="tool-name">Archives</div>
+            <div class="tool-formats">ZIP, RAR, 7Z, TAR & more</div>
+            <div class="tool-count">48 tools</div>
+          </div>
+
+          <!-- Data — pink #F472B6, matches sidebar -->
+          <div class="tool-card" data-nav="Data" style="--fmt-color:#F472B6; --fmt-bg:rgba(244,114,182,0.15)">
+            <div class="tool-card-top">
+              <div class="tool-icon-box">
+                <svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+                  <ellipse cx="8" cy="4" rx="5" ry="2" stroke="currentColor" stroke-width="1.3"/>
+                  <path d="M3 4v4c0 1.1 2.24 2 5 2s5-.9 5-2V4" stroke="currentColor" stroke-width="1.3"/>
+                  <path d="M3 8v4c0 1.1 2.24 2 5 2s5-.9 5-2V8" stroke="currentColor" stroke-width="1.3"/>
+                </svg>
+              </div>
+              <span class="tool-arrow">›</span>
+            </div>
+            <div class="tool-name">Data</div>
+            <div class="tool-formats">CSV, JSON, XML, SQL & more</div>
+            <div class="tool-count">Coming Soon</div>
+          </div>
+
+          <!-- Custom Tools — light brown #C49A6C -->
+          <div class="tool-card" data-nav="Custom Tools" style="--fmt-color:#C49A6C; --fmt-bg:rgba(196,154,108,0.15)">
+            <div class="tool-card-top">
+              <div class="tool-icon-box">
+                <svg width="26" height="26" viewBox="0 0 16 16" fill="none">
+                  <line x1="2" y1="4" x2="14" y2="4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                  <circle cx="5" cy="4" r="1.5" fill="#0d1b18" stroke="currentColor" stroke-width="1.2"/>
+                  <line x1="2" y1="8" x2="14" y2="8" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                  <circle cx="11" cy="8" r="1.5" fill="#0d1b18" stroke="currentColor" stroke-width="1.2"/>
+                  <line x1="2" y1="12" x2="14" y2="12" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/>
+                  <circle cx="7" cy="12" r="1.5" fill="#0d1b18" stroke="currentColor" stroke-width="1.2"/>
+                </svg>
+              </div>
+              <span class="tool-arrow">›</span>
+            </div>
+            <div class="tool-name">Custom Tools</div>
+            <div class="tool-formats">Custom utilities &amp; workflows</div>
+            <div class="tool-count">3 tools</div>
+          </div>
+
+          <!-- All Tools — accent green #00E5C0, matches dashboard/sidebar active -->
+          <div class="tool-card tool-card--all" data-nav="All Tools" style="--fmt-color:#00E5C0; --fmt-bg:rgba(0,229,192,0.15)">
+            <div class="tool-card-top">
+              <div class="tool-icon-box">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9 6V4.5A1.5 1.5 0 0 1 10.5 3h3A1.5 1.5 0 0 1 15 4.5V6"/>
+                  <rect x="3" y="6" width="18" height="14" rx="2.5" fill="currentColor" fill-opacity="0.14"/>
+                  <path d="M3 11.5h18"/>
+                  <path d="M9.5 11.5v2a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-2"/>
+                </svg>
+              </div>
+              <span class="tool-arrow">›</span>
+            </div>
+            <div class="tool-name">All Tools</div>
+            <div class="tool-formats">Explore full suite of conversion tools</div>
+            <div class="tool-count">234 tools</div>
+          </div>
+
+        </div><!-- /tools-grid -->
+      </div><!-- /explore-section -->
+
+      <!-- ── FEATURES STRIP ─────────────────────────────── -->
+      <div class="features-strip">
+
+        <div class="feature-item">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" class="feature-icon">
+            <path d="M10 2L4 5v5c0 4 2.67 7.4 6 8.5 3.33-1.1 6-4.5 6-8.5V5L10 2Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+          </svg>
+          <span class="feature-label">100% Offline</span>
+          <span class="feature-desc">No internet required. Your data stays private.</span>
+        </div>
+
+        <div class="feature-item">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" class="feature-icon">
+            <rect x="5" y="9" width="10" height="8" rx="2" stroke="currentColor" stroke-width="1.5"/>
+            <path d="M7 9V6a3 3 0 0 1 6 0v3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            <circle cx="10" cy="13" r="1" fill="currentColor"/>
+          </svg>
+          <span class="feature-label">Private & Secure</span>
+          <span class="feature-desc">All processing happens locally on your device.</span>
+        </div>
+
+        <div class="feature-item">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" class="feature-icon">
+            <path d="M11 2L4 11h6l-1 7 7-9h-6l1-7Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/>
+          </svg>
+          <span class="feature-label">Blazing Fast</span>
+          <span class="feature-desc">Optimized engine for high performance.</span>
+        </div>
+
+        <div class="feature-item">
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" class="feature-icon">
+            <rect x="2"  y="2"  width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.5"/>
+            <rect x="11" y="2"  width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.5"/>
+            <rect x="2"  y="11" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.5"/>
+            <rect x="11" y="11" width="7" height="7" rx="1.5" stroke="currentColor" stroke-width="1.5"/>
+          </svg>
+          <span class="feature-label">Cross-Format</span>
+          <span class="feature-desc">Supports 100+ formats across 7 categories.</span>
+        </div>
+
+      </div><!-- /features-strip -->
+
+    </div><!-- /dashboard-panel -->
+
+  </main>
+
+  <!-- Floating Background Job Progress Bar (Bottom-Right) -->
+  <div id="bg-job-bar" class="bg-job-bar" style="display:none"></div>
+
+  <!--
+    JS entry point loaded as an ES module so it can import
+    the individual script files using native browser modules.
+  -->
+  <!-- Offline PDF.js Core Engine & Worker -->
+  <script src="vendor/pdfjs/pdf.min.js"></script>
+  <script src="vendor/pdfjs/pdf.worker.min.js"></script>
+  <script>
+    window.TOOLCEO_BACKEND_PORT = (window.toolceoConfig && window.toolceoConfig.backendPort) || 8765;
+    window.TOOLCEO_BACKEND_URL = (window.toolceoConfig && window.toolceoConfig.backendUrl) || ('http://127.0.0.1:' + window.TOOLCEO_BACKEND_PORT);
+  </script>
+  <script type="module" src="scripts/main.js"></script>
+
+</body>
+</html>

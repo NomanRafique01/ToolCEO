@@ -70,7 +70,7 @@ def verify_package():
     
     # Check frontend assets
     print("\nChecking frontend assets...")
-    frontend_dir = script_dir.parent.parent / "frontend" / "mobile"
+    frontend_dir = script_dir.parent.parent / "renderer" / "mobile"
     frontend_files = [
         (frontend_dir / "mobile_upload.css", "Mobile CSS"),
         (frontend_dir / "mobile_upload.js", "Mobile JavaScript"),
